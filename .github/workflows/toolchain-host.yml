@@ -1,0 +1,92 @@
+name: Build native toolchain for one host
+on:
+  workflow_call:
+    inputs:
+      host:
+        type: string
+        required: true
+      runner:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 180
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/build/ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 1200M
+    steps:
+      - uses: actions/checkout@v4
+      - id: pin
+        run: echo "rev=$(cat llvm/REVISION)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: llvm/llvm-project
+          ref: ${{ steps.pin.outputs.rev }}
+          path: build/upstream
+          sparse-checkout: |
+            llvm
+            clang
+            cmake
+            third-party
+      - run: python3 llvm/prepare.py build/upstream
+      - uses: actions/cache/restore@v4
+        id: tools
+        with:
+          path: build/toolchain
+          key: tools-v2-${{ inputs.host }}-${{ hashFiles('llvm/**', 'native/**') }}
+      - if: steps.tools.outputs.cache-hit != 'true'
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then sudo apt-get update && sudo apt-get install -y ccache; else brew install ccache; fi
+      - if: steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        id: objects
+        with:
+          path: build/ccache
+          key: clang-objects-v1-${{ inputs.host }}-${{ steps.pin.outputs.rev }}-${{ hashFiles('llvm/**', 'native/**') }}
+          restore-keys: clang-objects-v1-${{ inputs.host }}-${{ steps.pin.outputs.rev }}-
+      - if: steps.tools.outputs.cache-hit != 'true'
+        id: compile
+        run: bash llvm/build.sh build/upstream build/obj build/toolchain
+        env:
+          METAL_CCACHE: '1'
+          CC: clang
+          CXX: clang++
+          CMAKE_POLICY_VERSION_MINIMUM: '3.5'
+      - if: always() && steps.compile.outcome != 'skipped' && steps.objects.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/ccache
+          key: ${{ steps.objects.outputs.cache-primary-key }}
+      - if: steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/toolchain
+          key: ${{ steps.tools.outputs.cache-primary-key }}
+      - name: Preserve native tool permissions
+        run: tar -czf build/llvm-${{ inputs.host }}.tar.gz -C build/toolchain .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: llvm-${{ inputs.host }}
+          path: build/llvm-${{ inputs.host }}.tar.gz
+      - name: Test Metal code generation
+        run: |
+          set -euxo pipefail
+          build/toolchain/clang -target spir64 -x metal -dM -E - </dev/null | grep -F '#define __SWEETPAD_METAL__ 1'
+          build/toolchain/clang -target spir64 -x metal -emit-llvm -S build/upstream/clang/test/CodeGen/sweetpad-metal-fragment.metal -o build/helper.ll
+          cat build/helper.ll
+          grep -F 'call void @air.discard_fragment()' build/helper.ll
+          grep -F 'call i1 @air.simd_is_helper_thread()' build/helper.ll
+          build/toolchain/clang -target spir64 -x metal -emit-llvm -S build/upstream/clang/test/CodeGen/sweetpad-metal-barrier.metal -o build/barrier.ll
+          cat build/barrier.ll
+          grep -F 'call void @air.wg.barrier(i32 2, i32 5, i32 1)' build/barrier.ll
+          grep -F 'call void @air.simdgroup.barrier(i32 4, i32 5, i32 4)' build/barrier.ll
+          grep -F 'call void @air.atomic.fence(i32 1, i32 5, i32 2)' build/barrier.ll
+          build/toolchain/opt -passes=metal-infer-address-spaces -S build/upstream/llvm/test/Transforms/InferAddressSpaces/metal.ll -o build/spaces.ll
+          cat build/spaces.ll
+          grep -F 'load i32, i32 addrspace(3)*' build/spaces.ll
+          build/toolchain/clang -x c++ -DEXPECT_DISABLED -fsyntax-only build/upstream/clang/test/CodeGen/sweetpad-metal-fragment.metal

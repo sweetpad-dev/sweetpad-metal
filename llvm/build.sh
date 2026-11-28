@@ -9,6 +9,9 @@ args=(-G Ninja -DCMAKE_BUILD_TYPE=Release '-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBU
   -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBEDIT=OFF -DCLANG_ENABLE_STATIC_ANALYZER=OFF
   -DCLANG_ENABLE_ARCMT=OFF -DLLVM_PARALLEL_LINK_JOBS=1 -DLLVM_ENABLE_ASSERTIONS=OFF)
 if [[ $(uname -s) == Darwin ]]; then args+=(-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0); fi
+if [[ ${METAL_CCACHE:-0} == 1 ]]; then
+  args+=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+fi
 cmake -S "$src/llvm" -B "$out" "${args[@]}"
 cmake --build "$out" --parallel "${BUILD_JOBS:-4}" --target clang opt llvm-as llvm-dis llvm-link llvm-config
 mkdir -p "$stage"

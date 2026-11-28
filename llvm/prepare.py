@@ -2,8 +2,10 @@
 """Apply the ordered series to an unmodified checkout of the pinned upstream tree."""
 
 from pathlib import Path
+import os
 import subprocess
 import sys
+import tempfile
 
 here = Path(__file__).resolve().parent
 source = Path(sys.argv[1]).resolve()
@@ -27,5 +29,12 @@ if (
 ):
     sys.exit("llvm/series must list every patch exactly once")
 patches = [str(here / "patches" / name) for name in names]
-git("apply", "--check", "--index", *patches)
-git("apply", "--index", *patches)
+# Later patches may change lines introduced by earlier patches. Validate the
+# complete series on a private index before writing anything to the checkout.
+with tempfile.TemporaryDirectory() as temp:
+    env = {**os.environ, "GIT_INDEX_FILE": str(Path(temp) / "index")}
+    git("read-tree", "HEAD", env=env)
+    for patch in patches:
+        git("apply", "--cached", patch, env=env)
+for patch in patches:
+    git("apply", "--index", patch)
