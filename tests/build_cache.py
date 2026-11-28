@@ -88,6 +88,7 @@ def fingerprint(args, prefix, linker, version, here):
         if os.environ.get("SWEETPAD_METAL_LLVM"):
             installed.add(Path(os.environ["SWEETPAD_METAL_LLVM"]))
         for folder in installed:
+            tree(folder / "resources/include")
             for tool in ("clang", "opt", "llvm-dis", "llvm-as", "llvm-link", "metal-air-opt"):
                 add(folder / tool)
         for tool in ("clang++", "opt", "llvm-dis", "llvm-as", "llvm-link", "metal-air-opt"):

@@ -96,6 +96,28 @@ def resolve_binding_indices(source, compiler):
     return ATTR.sub(substitute, source)
 
 
+def native_texture_ir(entries, compiler, headers, source, flags):
+    """Use Clang's own bodies, ABI and registrations when it can lower every entry."""
+    if (not entries or any(e.kind != "kernel" for e in entries)
+            or not any("texture" in p.attrs for e in entries for p in e.params)
+            or not (headers / "metal_texture").is_file()):
+        return None
+    result = subprocess.run([*compiler, "-isystem", headers, "-fno-discard-value-names", "-S", "-emit-llvm",
+                             "-O1", "-fno-exceptions", "-fno-rtti", "-fno-ident", "-Werror=unknown-attributes",
+                             "-Xclang", "-cl-single-precision-constant", *flags, source, "-o", "-"],
+                            capture_output=True, text=True)
+    if result.returncode:
+        return None
+    ir = result.stdout
+    group = re.search(r"^!air\.kernel = !\{([^}]*)\}", ir, re.M)
+    if group is None:
+        return None
+    nodes = dict(re.findall(r"^!(\d+) = !\{void \([^\n]*?\)\* @([\w.$]+), !\d+, !\d+\}", ir, re.M))
+    if {nodes.get(n) for n in re.findall(r"!(\d+)", group[1])} != {entry.name for entry in entries}:
+        return None
+    return ir.replace("spir_func ", "")
+
+
 def compile_air(args, work):
     triple, level = target_info(args.target)
     if args.std is None:
@@ -164,6 +186,11 @@ def compile_air(args, work):
     stages = [Stage(e, structs, aliases, md) for e in entries]
     math = ["-ffast-math"] if args.math_mode == "fast" else ["-ffp-contract=off"]
     diag = ["--serialize-diagnostics", args.diagnostics] if args.diagnostics else []
+    if native and not function_constants:
+        direct = native_texture_ir(entries, base, bundled_llvm() / "resources/include", source,
+                                   [f"-D__METAL_VERSION__={version}", *defines, *math, *diag])
+        if direct is not None:
+            return finalize_air(direct, Metadata(), args, work, triple, level, language, qualified_methods=False)
     src = work / "shader.cpp"
     # All attributed interfaces must have been lowered above. Reject stray semantic annotations.
     supported = {
@@ -301,6 +328,10 @@ def compile_air(args, work):
     if any('%"struct.metal::_imageblock_base"' in t for s in stages for t, p in s.parameters):
         ir += '\n%struct._imageblock_t = type opaque\n%"struct.metal::_imageblock_base" = type { %struct._imageblock_t addrspace(4)* }\n'
     ir += "\n" + "\n".join(s.llvm() for s in stages)
+    return finalize_air(ir, md, args, work, triple, level, language, qualified_methods)
+
+
+def finalize_air(ir, md, args, work, triple, level, language, qualified_methods):
     md.add("version", integer(2), integer(level), integer(0))
     md.add("language_version", string("Metal"), integer(language[0]), integer(language[1]), integer(0))
     if level == 9 and "-apple-macosx" in triple:

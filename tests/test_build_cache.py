@@ -2,8 +2,9 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from types import SimpleNamespace
 
-from build_cache import Cache, key, source_key
+from build_cache import Cache, fingerprint, key, source_key
 
 
 class BuildCacheTests(unittest.TestCase):
@@ -14,6 +15,21 @@ class BuildCacheTests(unittest.TestCase):
         self.outputs = [self.root / "shader.air", self.root / "shader.metallib"]
         for file in self.outputs:
             file.write_bytes(file.name.encode())
+
+    def test_compiler_identity_includes_native_metal_headers(self):
+        bundle = self.root / "bundle"
+        tools = bundle / "bin"
+        tools.mkdir(parents=True)
+        include = bundle / "libexec/llvm/resources/include"
+        include.mkdir(parents=True)
+        header = include / "metal_texture"
+        args = SimpleNamespace(compiler="linux", target="air64-apple-macosx27.0", tools=tools)
+        def identity():
+            return fingerprint(args, [str(tools / "metal")], [str(tools / "metallib")], "test", self.root)
+        header.write_text("first")
+        first = identity()
+        header.write_text("second")
+        self.assertNotEqual(first, identity())
 
     def test_content_flags_toolchain_fresh_and_output_integrity(self):
         source = self.root / "shader.metal"

@@ -1,0 +1,241 @@
+diff --git a/clang/include/clang/Basic/Attr.td b/clang/include/clang/Basic/Attr.td
+index d1f031d..6081211 100644
+--- a/clang/include/clang/Basic/Attr.td
++++ b/clang/include/clang/Basic/Attr.td
+@@ -1230,6 +1230,14 @@ def MetalResourceBinding : InheritableParamAttr {
+   let Documentation = [Undocumented];
+ }
+ 
++def MetalThreadPositionInGrid : InheritableParamAttr {
++  let Spellings = [CXX11<"", "thread_position_in_grid", 2>];
++  let Subjects = SubjectList<[ParmVar], ErrorDiag>;
++  let LangOpts = [Metal];
++  let Documentation = [Undocumented];
++  let SimpleHandler = 1;
++}
++
+ def OpenCLUnrollHint : StmtAttr {
+   let Spellings = [GNU<"opencl_unroll_hint">];
+   let Subjects = SubjectList<[ForStmt, CXXForRangeStmt, WhileStmt, DoStmt],
+diff --git a/clang/lib/CodeGen/CGMetal.cpp b/clang/lib/CodeGen/CGMetal.cpp
+new file mode 100644
+index 0000000..48f0d21
+--- /dev/null
++++ b/clang/lib/CodeGen/CGMetal.cpp
+@@ -0,0 +1,124 @@
++//===--- CGMetal.cpp - Metal resource ABI --------------------------------===//
++//
++// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
++// See https://llvm.org/LICENSE.txt for license information.
++// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
++//
++//===----------------------------------------------------------------------===//
++
++#include "CGMetal.h"
++#include "CodeGenModule.h"
++#include "clang/AST/Attr.h"
++#include "clang/AST/DeclTemplate.h"
++#include "llvm/IR/Constants.h"
++#include "llvm/IR/Metadata.h"
++
++using namespace clang;
++using namespace clang::CodeGen;
++
++QualType clang::CodeGen::getMetalResourceHandle(QualType T) {
++  const auto *RD = T->getAsCXXRecordDecl();
++  if (!RD || !(RD = RD->getDefinition()) || RD->field_empty())
++    return {};
++  const auto *NS = dyn_cast<NamespaceDecl>(RD->getDeclContext());
++  if (!NS || !NS->getParent()->isTranslationUnit() || NS->getName() != "metal")
++    return {};
++  auto I = RD->field_begin();
++  const FieldDecl *Field = *I++;
++  if (I != RD->field_end() || Field->getName() != "__handle" ||
++      !Field->getType()->isPointerType())
++    return {};
++  StringRef Name = RD->getName();
++  if (Name != "sampler" && Name != "texture2d" &&
++      Name != "texture2d_ms" && Name != "texture2d_ms_array")
++    return {};
++  return Field->getType();
++}
++
++void clang::CodeGen::emitMetalKernelMetadata(CodeGenModule &CGM,
++                                            const FunctionDecl &D,
++                                            llvm::Function &Fn) {
++  // Only advertise a native AIR entry when every argument can be described.
++  if (Fn.arg_size() != D.getNumParams() || !D.getReturnType()->isVoidType())
++    return;
++  ASTContext &AST = CGM.getContext();
++  llvm::LLVMContext &C = CGM.getLLVMContext();
++  auto I32 = [&](uint64_t N) -> llvm::Metadata * {
++    return llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(CGM.Int32Ty, N));
++  };
++  auto Text = [&](StringRef S) { return llvm::MDString::get(C, S); };
++  PrintingPolicy Policy(AST.getPrintingPolicy());
++  Policy.SuppressScope = true;
++  Policy.SuppressTagKeyword = true;
++  SmallVector<llvm::Metadata *, 8> Inputs;
++  for (const ParmVarDecl *P : D.parameters()) {
++    const auto *A = P->getAttr<MetalResourceBindingAttr>();
++    QualType Ty = P->getType();
++    if (!A && P->hasAttr<MetalThreadPositionInGridAttr>()) {
++      std::string TypeName = Ty.getUnqualifiedType().getAsString(Policy);
++      if (TypeName != "uint" && TypeName != "uint2" && TypeName != "uint3" &&
++          TypeName != "ushort" && TypeName != "ushort2" && TypeName != "ushort3")
++        return;
++      Inputs.push_back(llvm::MDNode::get(C, {I32(Inputs.size()), Text("air.thread_position_in_grid"),
++          Text("air.arg_type_name"), Text(TypeName), Text("air.arg_name"), Text(P->getName())}));
++      continue;
++    }
++    if (!A)
++      return;
++    StringRef Kind(A->getSpelling());
++    std::string TypeName;
++    SmallVector<llvm::Metadata *, 18> Fields{I32(Inputs.size()),
++                                            Text(("air." + Kind).str())};
++    if (Kind == "buffer" && Ty->isReferenceType()) {
++      if (Ty->getPointeeType()->isIncompleteType())
++        return;
++      Fields.append({Text("air.buffer_size"),
++                     I32(AST.getTypeSizeInChars(Ty->getPointeeType()).getQuantity())});
++    }
++    Fields.append({Text("air.location_index"), I32(A->getIndex()), I32(1)});
++    if (Kind == "texture" || Kind == "sampler") {
++      if (getMetalResourceHandle(Ty).isNull())
++        return;
++      const auto *RD = Ty->getAsCXXRecordDecl();
++      if (Kind == "sampler") {
++        if (RD->getName() != "sampler")
++          return;
++        TypeName = "sampler";
++      } else {
++        const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
++        if (!Spec || Spec->getTemplateArgs().size() != 2)
++          return;
++        const auto &Args = Spec->getTemplateArgs();
++        static const StringRef Accesses[] = {"sample", "read", "write", "read_write"};
++        unsigned Access = Args[1].getAsIntegral().getZExtValue();
++        if (Access >= 4)
++          return;
++        Fields.push_back(Text(("air." + Accesses[Access]).str()));
++        TypeName = (Spec->getName() + "<" + Args[0].getAsType().getAsString(Policy) +
++                    ", " + Accesses[Access] + ">").str();
++      }
++    } else if (Kind == "buffer" && (Ty->isPointerType() || Ty->isReferenceType())) {
++      QualType Element = Ty->getPointeeType();
++      unsigned AS = AST.getTargetAddressSpace(Element);
++      if ((AS != 1 && AS != 2) || Element->isIncompleteType() ||
++          (!Element->isBuiltinType() && !Element->isVectorType()))
++        return;
++      Fields.append({Text(AS == 2 || Element.isConstQualified() ? "air.read" : "air.read_write"),
++                     Text("air.address_space"), I32(AS), Text("air.arg_type_size"),
++                     I32(AST.getTypeSizeInChars(Element).getQuantity()), Text("air.arg_type_align_size"),
++                     I32(AST.getTypeAlignInChars(Element).getQuantity())});
++      TypeName = Element.getUnqualifiedType().getAsString(Policy);
++    } else {
++      return;
++    }
++    Fields.append({Text("air.arg_type_name"), Text(TypeName),
++                   Text("air.arg_name"), Text(P->getName())});
++    Inputs.push_back(llvm::MDNode::get(C, Fields));
++  }
++  auto *Entry = llvm::MDNode::get(C, {llvm::ValueAsMetadata::get(&Fn),
++                                      llvm::MDNode::get(C, {}),
++                                      llvm::MDNode::get(C, Inputs)});
++  Fn.getParent()->getOrInsertNamedMetadata("air.kernel")->addOperand(Entry);
++  for (auto &Arg : Fn.args())
++    Arg.setName("a" + std::to_string(Arg.getArgNo()));
++}
+diff --git a/clang/lib/CodeGen/CGMetal.h b/clang/lib/CodeGen/CGMetal.h
+new file mode 100644
+index 0000000..e52a63b
+--- /dev/null
++++ b/clang/lib/CodeGen/CGMetal.h
+@@ -0,0 +1,24 @@
++//===--- CGMetal.h - Metal resource ABI -------------------------*- C++ -*-===//
++//
++// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
++// See https://llvm.org/LICENSE.txt for license information.
++// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
++//
++//===----------------------------------------------------------------------===//
++
++#ifndef LLVM_CLANG_LIB_CODEGEN_CGMETAL_H
++#define LLVM_CLANG_LIB_CODEGEN_CGMETAL_H
++
++#include "clang/AST/Type.h"
++
++namespace llvm { class Function; }
++namespace clang {
++class FunctionDecl;
++namespace CodeGen {
++class CodeGenModule;
++QualType getMetalResourceHandle(QualType T);
++void emitMetalKernelMetadata(CodeGenModule &CGM, const FunctionDecl &D,
++                             llvm::Function &Fn);
++}
++}
++#endif
+diff --git a/clang/lib/CodeGen/CMakeLists.txt b/clang/lib/CodeGen/CMakeLists.txt
+index c0b486d..9c893b4 100644
+--- a/clang/lib/CodeGen/CMakeLists.txt
++++ b/clang/lib/CodeGen/CMakeLists.txt
+@@ -52,6 +52,7 @@ add_clang_library(clangCodeGen
+   CGExprScalar.cpp
+   CGGPUBuiltin.cpp
+   CGLoopInfo.cpp
++  CGMetal.cpp
+   CGNonTrivialStruct.cpp
+   CGObjC.cpp
+   CGObjCGNU.cpp
+diff --git a/clang/lib/CodeGen/CodeGenModule.cpp b/clang/lib/CodeGen/CodeGenModule.cpp
+index c82b4f1..5eae1cc 100644
+--- a/clang/lib/CodeGen/CodeGenModule.cpp
++++ b/clang/lib/CodeGen/CodeGenModule.cpp
+@@ -15,6 +15,7 @@
+ #include "CGCUDARuntime.h"
+ #include "CGCXXABI.h"
+ #include "CGCall.h"
++#include "CGMetal.h"
+ #include "CGDebugInfo.h"
+ #include "CGObjCRuntime.h"
+ #include "CGOpenCLRuntime.h"
+@@ -5066,6 +5067,7 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
+             Index(A->getIndex()), llvm::MDString::get(Ctx, P->getName())}));
+     }
+     Fn->setMetadata("sweetpad.metal.kernel", llvm::MDNode::get(Ctx, Bindings));
++    emitMetalKernelMetadata(*this, *D, *Fn);
+   }
+ 
+   if (const ConstructorAttr *CA = D->getAttr<ConstructorAttr>())
+diff --git a/clang/lib/CodeGen/TargetInfo.cpp b/clang/lib/CodeGen/TargetInfo.cpp
+index d83bc9e..501b957 100644
+--- a/clang/lib/CodeGen/TargetInfo.cpp
++++ b/clang/lib/CodeGen/TargetInfo.cpp
+@@ -12,6 +12,7 @@
+ //===----------------------------------------------------------------------===//
+ 
+ #include "TargetInfo.h"
++#include "CGMetal.h"
+ #include "ABIInfo.h"
+ #include "CGBlocks.h"
+ #include "CGCXXABI.h"
+@@ -10337,6 +10338,17 @@ namespace {
+ class CommonSPIRABIInfo : public DefaultABIInfo {
+ public:
+   CommonSPIRABIInfo(CodeGenTypes &CGT) : DefaultABIInfo(CGT) { setCCs(); }
++  void computeInfo(CGFunctionInfo &FI) const override {
++    DefaultABIInfo::computeInfo(FI);
++    if (!getContext().getLangOpts().Metal)
++      return;
++    // AIR takes resource handles directly. Other records retain the SPIR ABI.
++    for (auto &I : FI.arguments()) {
++      QualType Handle = getMetalResourceHandle(I.type);
++      if (!Handle.isNull())
++        I.info = ABIArgInfo::getDirect(CGT.ConvertType(Handle));
++    }
++  }
+ 
+ private:
+   void setCCs();

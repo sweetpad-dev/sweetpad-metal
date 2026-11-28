@@ -7,3 +7,4 @@
 0007-metal-vector-components.patch
 0008-metal-texture-kernels.patch
 0009-metal-record-temporaries.patch
+0010-metal-kernel-resource-abi.patch
