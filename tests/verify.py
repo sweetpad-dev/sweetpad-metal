@@ -154,6 +154,10 @@ KHRONOS_RUNTIME = {
     "frag/buffer-read-write.texture-buffer-native.msl21.frag": "khronos-texture-buffer",
     "comp/modf.comp": "khronos-modf",
     "frag/modf-access-tracking-function.frag": "khronos-modf-attachments",
+    "comp/copy-array-of-arrays.comp": "khronos-copy-array",
+    "frag/constant-array.frag": "khronos-constant-array",
+    "frag/gather-compare-const-offsets.frag": "khronos-gather-offsets",
+    "vert/return-array.vert": "khronos-return-array",
 }
 EXPECTED.update(
     {
@@ -183,6 +187,10 @@ EXPECTED.update(
         "khronos-texture-buffer": [4,11,53,129,255,90],
         "khronos-modf": [0xbf400000,0x80000000,0,0x80000000,777],
         "khronos-modf-attachments": [64,128,191,0,0,0,0,255],
+        "khronos-copy-array": [4,0x40f00000,0x40f00000,777],
+        "khronos-constant-array": [83,83,83,83],
+        "khronos-gather-offsets": [0,1,1,1,0,0,1,1,0,0,0,1],
+        "khronos-return-array": [255,0,0,255,256],
         "khronos-barycentric": [
             0x0b9f, 0x20b5, 0, 0, 0x0b75, 0x208a, 0x359f, 0,
             0x0b4a, 0x2060, 0x3575, 0x4a8a, 0x0b20, 0x2035, 0x354a, 0x4a60],

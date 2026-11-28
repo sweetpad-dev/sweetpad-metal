@@ -96,6 +96,16 @@ class DriverTests(unittest.TestCase):
                 if space != "thread":
                     self.assertIn("modf", result.stderr)
 
+    def test_explicitly_deleted_constant_copy(self):
+        source = self.work / "deleted-copy.metal"
+        source.write_text("#include <metal_stdlib>\n"
+                          "struct Value { int n; Value() = default; Value(const constant Value&) = delete; };\n"
+                          "int read(constant Value &source) { Value local = source; return local.n; }\n")
+        for mode in ("macos-metal2.4", "metal4.1"):
+            with self.subTest(mode=mode):
+                result = self.compile(source, "-std=" + mode, success=False)
+                self.assertIn("call to deleted constructor", result.stderr)
+
     def air_ir(self):
         local = os.environ.get("SWEETPAD_METAL_TOOLS")
         dis = Path(local).resolve().parent / "libexec/llvm/llvm-dis" if local else None

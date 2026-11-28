@@ -89,7 +89,8 @@ def boolean_vectors(scalars):
     return "\n".join(lines)
 
 
-def stdlib(language, qualified_methods=False, storage_copies=False, *, math_available=True, bool_vectors=False):
+def stdlib(language, qualified_methods=False, storage_copies=False, *, constant_copies=False,
+           math_available=True, bool_vectors=False):
     lines = [
         """
 typedef unsigned char uchar;
@@ -113,7 +114,15 @@ namespace metal {
         '__is_trivially_assignable(__sp_storage_type&, const __sp_storage_type&), "nontrivial Metal storage copy"); '
         "__builtin_memmove(this, &from, sizeof(T));"
     )
-    lines.append("#define SP_COPY(T) " + (storage_operators("T", copy_body) if storage_copies else ""))
+    members = storage_operators("T", copy_body) if storage_copies else ""
+    if constant_copies:
+        # OpenCL's generic address space excludes constant storage. A defaulted
+        # overload lets Clang copy each member, including arrays of records,
+        # and retains aggregate initialization and deleted-member diagnostics.
+        members += (" T() = default; T(const T&) = default; T(T&&) = default;"
+                    " T& operator=(const T&) = default; T& operator=(T&&) = default;"
+                    " T(const __constant T&) = default;")
+    lines.append("#define SP_COPY(T) " + members)
     if qualified_methods:
         lines.append("""
 #pragma OPENCL EXTENSION cl_khr_fp16 : enable
@@ -133,6 +142,9 @@ typedef _Float16 half;
 """)
     lines.append("""
 template<class T> using __sp_thread_value = thread T;
+template<class T, bool = __is_class(T)> struct __sp_call_result { using type = T; };
+template<class T> struct __sp_call_result<T, true> { using type = thread T; };
+#define __sp_thread_call(F, ...) static_cast<typename __sp_call_result<decltype(F(__VA_ARGS__))>::type>(F(__VA_ARGS__))
 namespace std {
 template<class T> class initializer_list {
     const thread T *first;
@@ -241,12 +253,16 @@ class Entry:
     attrs: dict
 
 
-def dependent_constructors(head, body):
+def dependent_constructors(head, body, template_aliases):
     """Supply stock Clang's missing Metal functional cast after template substitution."""
     # Keep the type expression intact so Clang resolves the vector element and
     # count at the point of instantiation. Ordinary declarations stay untouched.
     body = re.sub(r"(?<![\w:])((?:metal\s*::\s*)?vec\s*<[^<>{};()]+>)\s*\(",
                   r"__sp_vector_parts<\1>::make(", body)
+    if template_aliases:
+        aliases = "|".join(sorted(template_aliases))
+        body = re.sub(r"(?<![\w.:>])((?:" + aliases + r")\s*<[^<>{};()]+>)\s*\(",
+                      r"__sp_vector_parts<\1>::make(", body)
     template = re.match(r"\s*template\s*<", head)
     if not template or not head.rstrip().endswith(")"):
         return body
@@ -280,7 +296,9 @@ static inline auto __sp_construct(A&&... a) -> decltype(__sp_construct_impl<D>(0
 
 
 def vector_components():
-    parts = ["template<class D> struct __sp_vector_parts;"]
+    parts = ["""template<class D> struct __sp_vector_parts {
+        template<class... A> static inline D make(A&&... a) { return D(static_cast<A&&>(a)...); }
+    };"""]
     for base in sorted(SCALARS.keys() - {"bool"}):
         for lanes in (2, 3, 4):
             vec = f"{base}{lanes}"
@@ -309,6 +327,11 @@ def parse(source, language, *, native_vectors=False):
     # Inspect only declaration boundaries. Leave expressions and function bodies to Clang.
     structs, aliases, entries, chunks = {}, {}, [], []
     thread_constructors = set(re.findall(r"\bbool[234]\b", source)) if not native_vectors else set()
+    record_functions = set()
+    template_aliases = set(re.findall(r"\btemplate\s*<[^;{}]+?>\s*using\s+(" + NAME + r")\s*=", source))
+    record_types = set(re.findall(r"\b(?:struct|class)\s+(" + NAME + r")\s*\{", source))
+    record_result = r"\b((?:depth|texture)\w*|" + "|".join(sorted(record_types) or ["(?!)"]) + r")"
+    record_result += r"(?:\s*<[^{}();]+>)?\s+(" + NAME + r")\s*\("
     source = re.sub(r"^\s*#pragma[^\n]*", "", source, flags=re.M)
     start, i = 0, 0
     while i < len(source):
@@ -341,7 +364,14 @@ def parse(source, language, *, native_vectors=False):
             head = value_parameter_spaces(head, language)
             body = load_constant_fields(head, body, structs)
             if not native_vectors:
-                body = dependent_constructors(head, body)
+                body = dependent_constructors(head, body, template_aliases)
+                if record_functions and head.rstrip().endswith(")"):
+                    # A Metal record returned by value lives in thread storage.
+                    # Keep references intact when a helper has other overloads.
+                    calls = r"(?<![\w.:>])(" + "|".join(sorted(record_functions)) + r")\s*\("
+                    body = re.sub(calls, r"__sp_thread_call(\1, ", body)
+                if head.rstrip().endswith(")") and (returned := re.search(record_result, head)):
+                    record_functions.add(returned[2])
                 if thread_constructors and head.rstrip().endswith(")"):
                     # Stock CLC++ gives an unqualified temporary a different
                     # address space from a named local. Preserve overload selection.

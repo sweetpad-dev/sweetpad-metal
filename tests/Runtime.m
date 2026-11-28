@@ -317,6 +317,70 @@ static NSArray *khronosModfAttachments(void) {
     return values;
 }
 
+static NSArray *arrayFragmentPixel(NSString *vertex, void (^configure)(id<MTLRenderCommandEncoder>)) {
+    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA32Float
+        width:1 height:1 mipmapped:NO];
+    td.usage = MTLTextureUsageRenderTarget;
+    td.storageMode = MTLStorageModeShared;
+    id<MTLTexture> target = [gpu newTextureWithDescriptor:td];
+    MTLRenderPipelineDescriptor *pipeline = [MTLRenderPipelineDescriptor new];
+    pipeline.colorAttachments[0].pixelFormat = td.pixelFormat;
+    pipeline.vertexFunction = function(consumer, vertex);
+    pipeline.fragmentFunction = function(candidate, @"main0");
+    NSError *error = nil;
+    id<MTLRenderPipelineState> state = [gpu newRenderPipelineStateWithDescriptor:pipeline error:&error];
+    require(state != nil, error.description);
+    MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture = target;
+    pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+    pass.colorAttachments[0].clearColor = MTLClearColorMake(-1,-1,-1,-1);
+    pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:pass];
+    [enc setRenderPipelineState:state];
+    if (configure) configure(enc);
+    [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [enc endEncoding];
+    finish(cmd);
+    float pixel[4];
+    [target getBytes:pixel bytesPerRow:sizeof(pixel) fromRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0];
+    return @[@(pixel[0]),@(pixel[1]),@(pixel[2]),@(pixel[3])];
+}
+
+static NSArray *khronosGatherOffsets(void) {
+    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
+        width:32 height:32 mipmapped:NO];
+    td.storageMode = MTLStorageModePrivate;
+    td.usage = MTLTextureUsageShaderRead;
+    id<MTLTexture> texture = [gpu newTextureWithDescriptor:td];
+    id<MTLBuffer> stripes = [gpu newBufferWithLength:32*256 options:MTLResourceStorageModeShared];
+    for (unsigned y=0; y<32; ++y) {
+        float *row = (float *)((char *)stripes.contents + y*256);
+        for (unsigned x=0; x<32; ++x)
+            row[x] = x<10 ? 0.125f : x<14 ? 0.375f : x<18 ? 0.625f : 0.875f;
+    }
+    id<MTLCommandBuffer> upload = [queue commandBuffer];
+    id<MTLBlitCommandEncoder> blit = [upload blitCommandEncoder];
+    [blit copyFromBuffer:stripes sourceOffset:0 sourceBytesPerRow:256 sourceBytesPerImage:32*256
+        sourceSize:MTLSizeMake(32,32,1) toTexture:texture destinationSlice:0 destinationLevel:0
+        destinationOrigin:MTLOriginMake(0,0,0)];
+    [blit endEncoding];
+    finish(upload);
+    MTLSamplerDescriptor *sd = [MTLSamplerDescriptor new];
+    sd.compareFunction = MTLCompareFunctionLess;
+    id<MTLSamplerState> sampler = [gpu newSamplerStateWithDescriptor:sd];
+    NSMutableArray *result = [NSMutableArray new];
+    for (unsigned threshold=1; threshold<=3; ++threshold) {
+        const float reference = threshold * 0.25f;
+        [result addObjectsFromArray:arrayFragmentPixel(@"gatherVertex", ^(id<MTLRenderCommandEncoder> enc) {
+            [enc setVertexBytes:&reference length:sizeof(reference) atIndex:0];
+            [enc setFragmentTexture:texture atIndex:0];
+            [enc setFragmentSamplerState:sampler atIndex:0];
+        })];
+    }
+    return result;
+}
+
 static NSArray *textureShapes(void) {
     MTLTextureDescriptor *d = [MTLTextureDescriptor new];
     d.textureType = MTLTextureType1D;
@@ -703,9 +767,9 @@ static id<MTLRenderPipelineState> rasterPipeline(BOOL mesh) {
             vd.attributes[0].bufferIndex = 0;
             vd.layouts[0].stride = 16;
             d.vertexDescriptor = vd;
-        } else if ([kind isEqual:@"khronos-vertex"]) {
+        } else if ([kind isEqual:@"khronos-vertex"] || [kind isEqual:@"khronos-return-array"]) {
             d.vertexFunction = function(candidate, @"main0");
-            d.fragmentFunction = function(consumer, @"copiedColor");
+            d.fragmentFunction = function(consumer, [kind isEqual:@"khronos-return-array"] ? @"clipColor" : @"copiedColor");
             MTLVertexDescriptor *vd = [MTLVertexDescriptor vertexDescriptor];
             for (unsigned i = 0; i < 2; i++) {
                 vd.attributes[i].format = MTLVertexFormatFloat4;
@@ -803,6 +867,11 @@ static NSArray *draw(void) {
         [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     } else if ([kind isEqual:@"khronos-vertex"]) {
         const float data[][8] = {{-1,-1,0,1, 0,1,1,1}, {3,-1,0,1, 0,1,1,1}, {-1,3,0,1, 0,1,1,1}};
+        [enc setVertexBytes:data length:sizeof(data) atIndex:0];
+        [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    } else if ([kind isEqual:@"khronos-return-array"]) {
+        const float data[][8] = {{97,97,97,97,-11,-11,-10,-9}, {97,97,97,97,-7,-11,-10,-9},
+                                 {97,97,97,97,-11,-7,-10,-9}};
         [enc setVertexBytes:data length:sizeof(data) atIndex:0];
         [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     } else {
@@ -1449,6 +1518,14 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     else if ([kind isEqual:@"khronos-cube-copy"]) values = khronosCubeCopy();
     else if ([kind isEqual:@"khronos-texture-buffer"]) values = khronosTextureBuffer();
     else if ([kind isEqual:@"khronos-modf-attachments"]) values = khronosModfAttachments();
+    else if ([kind isEqual:@"khronos-constant-array"]) values = arrayFragmentPixel(@"arrayIndexVertex", nil);
+    else if ([kind isEqual:@"khronos-gather-offsets"]) values = khronosGatherOffsets();
+    else if ([kind isEqual:@"khronos-copy-array"]) {
+        const uint32_t initial[] = {99,0x40500000,0x40f00000,777};
+        id<MTLBuffer> valuesBuffer = words(initial, 4);
+        runRecordKernel(@[valuesBuffer]);
+        values = readWords(valuesBuffer, 4);
+    }
     else if ([kind isEqual:@"packed-vectors"]) values = packedVectors();
     else if ([kind isEqual:@"fast-math"]) values = fastMath();
     else if ([kind isEqual:@"high-multiply"]) values = highMultiply();

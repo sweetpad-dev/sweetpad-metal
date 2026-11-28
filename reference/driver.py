@@ -162,6 +162,8 @@ def compile_air(args, work):
     structs, aliases, entries, source_text = parse(specialized, language, native_vectors=native)
     md = Metadata()
     stages = [Stage(e, structs, aliases, md) for e in entries]
+    math = ["-ffast-math"] if args.math_mode == "fast" else ["-ffp-contract=off"]
+    diag = ["--serialize-diagnostics", args.diagnostics] if args.diagnostics else []
     src = work / "shader.cpp"
     # All attributed interfaces must have been lowered above. Reject stray semantic annotations.
     supported = {
@@ -240,12 +242,9 @@ def compile_air(args, work):
         + "\n"
         + "\n".join(s.cpp() for s in stages)
     )
-    math = ["-ffast-math"] if args.math_mode == "fast" else ["-ffp-contract=off"]
-    diag = ["--serialize-diagnostics", args.diagnostics] if args.diagnostics else []
-
-    def frontend(qualified, storage_copies=False):
+    def frontend(qualified, storage_copies, constant_copies):
         src.write_text(
-            stdlib(language, qualified, storage_copies, math_available=not texture_header_only,
+            stdlib(language, qualified, storage_copies, constant_copies=constant_copies, math_available=not texture_header_only,
                    bool_vectors=bool(re.search(r"\bbool[234]\b", pre)))
             + aggregates(pre, storage_copies)
             + implementation
@@ -280,15 +279,21 @@ def compile_air(args, work):
             ]
         ).decode()
 
-    try:
-        ir = frontend(qualified_methods)
-    except ValueError as error:
-        if "no viable overloaded '='" not in str(error) or "address space" not in str(error):
-            raise
-        # The stock C++ ABI has a single 'this' address space. Ask Clang's
-        # address-space-aware frontend to synthesize Metal's aggregate assignment.
-        qualified_methods = True
-        ir = frontend(qualified_methods, storage_copies=True)
+    storage_copies = constant_copies = False
+    while True:
+        try:
+            ir = frontend(qualified_methods, storage_copies, constant_copies)
+            break
+        except ValueError as error:
+            message = str(error)
+            if not storage_copies and "no viable overloaded '='" in message and "address space" in message:
+                storage_copies = True
+            elif (not constant_copies and "no matching constructor" in message
+                  and "cannot bind reference in address space '__constant'" in message):
+                constant_copies = True
+            else:
+                raise
+            qualified_methods = True
     ir = threadgroup.allocations(ir.replace("spir_func ", ""))
     ir = constants.initializers(ir, function_constants, md)
     ir = texture_intrinsics(ir, depth_wrappers)

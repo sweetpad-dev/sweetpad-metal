@@ -17,6 +17,16 @@ vertex KhronosVertex khronosVertices(uint i [[vertex_id]]) {
     return {float4(p[i], 0, 1), float4(0.25, 0.5, 0.75, 1)};
 }
 struct CopiedVertex { float4 color [[user(locn1)]]; };
+struct ArrayIndexVertex { float4 position [[position]]; int index [[user(locn0), flat]]; };
+vertex ArrayIndexVertex arrayIndexVertex(uint i [[vertex_id]]) {
+    const float2 p[] = {float2(-1,-1), float2(3,-1), float2(-1,3)};
+    return {float4(p[i], 0, 1), 0};
+}
+struct GatherVertex { float4 position [[position]]; float2 uv [[user(locn0)]]; float2 reference [[user(locn1)]]; };
+vertex GatherVertex gatherVertex(uint i [[vertex_id]], constant float &reference [[buffer(0)]]) {
+    const float2 p[] = {float2(-1,-1), float2(3,-1), float2(-1,3)};
+    return {float4(p[i], 0, 1), float2(0.5), float2(reference, 0)};
+}
 fragment float4 copiedColor(CopiedVertex in [[stage_in]]) { return in.color; }
 
 struct InterpolationVertex {
