@@ -1,0 +1,59 @@
+From da76f38c75b6130efc65148faa1da6e6af63395a Mon Sep 17 00:00:00 2001
+From: Yevhenii Hyzyla <hyzyla@gmail.com>
+Date: Sat, 28 Nov 2026 19:36:59 +0100
+Subject: [PATCH] clang: convert same-lane Metal vector constructors element by
+ element
+
+---
+ clang/lib/Sema/SemaCast.cpp                      | 16 ++++++++++++++++
+ .../CodeGen/sweetpad-metal-vector-cast.metal     | 11 +++++++++++
+ 2 files changed, 27 insertions(+)
+ create mode 100644 clang/test/CodeGen/sweetpad-metal-vector-cast.metal
+
+diff --git a/clang/lib/Sema/SemaCast.cpp b/clang/lib/Sema/SemaCast.cpp
+index 7ef1732..a7c2611 100644
+--- a/clang/lib/Sema/SemaCast.cpp
++++ b/clang/lib/Sema/SemaCast.cpp
+@@ -3251,6 +3251,22 @@ ExprResult Sema::BuildCXXFunctionalCastExpr(TypeSourceInfo *CastTypeInfo,
+                                             Expr *CastExpr,
+                                             SourceLocation RPLoc) {
+   assert(LPLoc.isValid() && "List-initialization shouldn't get here.");
++  // A Metal vector constructor converts equal-length vectors lane by lane.
++  // This also applies to a dependent type after template instantiation.
++  if (getLangOpts().Metal) {
++    const auto *Dst = Type->getAs<ExtVectorType>();
++    const auto *Src = CastExpr->getType()->getAs<ExtVectorType>();
++    if (Dst && Src && Dst->getNumElements() == Src->getNumElements() &&
++        !Context.hasSameUnqualifiedType(Dst->getElementType(),
++                                        Src->getElementType())) {
++      ExprResult Value = DefaultLvalueConversion(CastExpr);
++      if (Value.isInvalid())
++        return ExprError();
++      return SemaConvertVectorExpr(Value.get(), CastTypeInfo,
++                                   CastTypeInfo->getTypeLoc().getBeginLoc(),
++                                   RPLoc);
++    }
++  }
+   CastOperation Op(*this, Type, CastExpr);
+   Op.DestRange = CastTypeInfo->getTypeLoc().getSourceRange();
+   Op.OpRange = SourceRange(Op.DestRange.getBegin(), CastExpr->getEndLoc());
+diff --git a/clang/test/CodeGen/sweetpad-metal-vector-cast.metal b/clang/test/CodeGen/sweetpad-metal-vector-cast.metal
+new file mode 100644
+index 0000000..bf0224a
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-vector-cast.metal
+@@ -0,0 +1,11 @@
++// RUN: %clang -target spir64 -x metal -O1 -S -emit-llvm %s -o - | FileCheck %s
++using F3 = float __attribute__((ext_vector_type(3)));
++using H3 = _Float16 __attribute__((ext_vector_type(3)));
++using U3 = unsigned __attribute__((ext_vector_type(3)));
++template<class T, class S> T convert(S v) { return T(v); }
++H3 narrow(F3 v) { return convert<H3>(v); }
++F3 widen(H3 v) { return convert<F3>(v); }
++U3 numeric(F3 v) { return convert<U3>(v); }
++// CHECK: fptrunc <3 x float>
++// CHECK: fpext <3 x half>
++// CHECK: fptoui <3 x float>
+-- 
+2.54.0 (Apple Git-157)
+

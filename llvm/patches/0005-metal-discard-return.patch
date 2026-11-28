@@ -1,0 +1,37 @@
+From 60435eb3d7d2a72f3c7c96768399d126ea7f48de Mon Sep 17 00:00:00 2001
+From: Yevhenii Hyzyla <hyzyla@gmail.com>
+Date: Sat, 28 Nov 2026 19:36:59 +0100
+Subject: [PATCH] clang: preserve LLVM void for Metal fragment discard
+
+---
+ clang/lib/CodeGen/CGBuiltin.cpp | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/clang/lib/CodeGen/CGBuiltin.cpp b/clang/lib/CodeGen/CGBuiltin.cpp
+index 0b1a5dc..6f7e3c6 100644
+--- a/clang/lib/CodeGen/CGBuiltin.cpp
++++ b/clang/lib/CodeGen/CGBuiltin.cpp
+@@ -3038,7 +3038,10 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
+   case Builtin::BI__builtin_metal_simd_is_helper_thread:
+   case Builtin::BI__builtin_metal_discard_fragment: {
+     bool Query = BuiltinID == Builtin::BI__builtin_metal_simd_is_helper_thread;
+-    auto *Ty = llvm::FunctionType::get(ConvertType(E->getType()), false);
++    // ConvertType(void) is the byte-sized storage representation. AIR discard
++    // has the LLVM void return type and produces no scalar value.
++    auto *Ty = llvm::FunctionType::get(Query ? ConvertType(E->getType()) : VoidTy,
++                                      false);
+     auto Callee = CGM.getModule().getOrInsertFunction(
+         Query ? "air.simd_is_helper_thread" : "air.discard_fragment", Ty);
+     auto *Fn = cast<llvm::Function>(Callee.getCallee());
+@@ -3048,7 +3051,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
+       Fn->setConvergent();
+     auto *Call = Builder.CreateCall(Callee);
+     Call->setAttributes(Fn->getAttributes());
+-    return RValue::get(Call);
++    return Query ? RValue::get(Call) : RValue::get(nullptr);
+   }
+   case Builtin::BI__builtin_readcyclecounter: {
+     Function *F = CGM.getIntrinsic(Intrinsic::readcyclecounter);
+-- 
+2.54.0 (Apple Git-157)
+
