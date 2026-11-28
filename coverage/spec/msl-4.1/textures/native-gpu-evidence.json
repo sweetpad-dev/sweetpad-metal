@@ -1,25 +1,25 @@
 {
   "builds": {
-    "candidate": "1c15387d1e6b750d7146bb9316f72cc0b55e4e31675f5d90a9545fe66fb72f4d",
-    "xcode": "3c11b1e551ab35fd7404d111e06ee6e1ccb2aaf7bf9137d0c177290eea705db2"
+    "candidate": "7e405fa8af98acf91e8b727d4a13dbbc2762ae7b5b19f309a08da4443e2d918e",
+    "xcode": "24354db26b32e699d4a0a78e3542651773cf7e941bb792da816969514e8c5847"
   },
-  "compilerSha256": "89ab7d085eeb65956ffdb1d06a99b0b15aa840768152e1969c93ef121e16a8a8",
+  "compilerSha256": "d5d5adbcce21f70d5092c899f72bef224e55db6c71eb730b3afc608c69c21674",
   "engine": {
-    "commit": "940bc85a7f17720f02c229d261a45b8a86d0b4f5",
+    "commit": "07d6d1266696961ca94dafcbde2154eba7f38138",
     "engine": "patched LLVM",
     "host": "linux-aarch64",
-    "llvmDirectory": "/Users/hyzyla_home/Developer/sweetpad-metal/build/local-native/toolchain-v10",
+    "llvmDirectory": "/Users/hyzyla_home/Developer/sweetpad-metal/build/local-native/toolchain-v14",
     "version": "0.1.0-dev"
   },
   "executables": {
-    "metal": "fddb3e247970a1eaa18ce03d82b537261d8b81a9afaf4f74e0e0d7d68c93a03d",
-    "metallib": "fddb3e247970a1eaa18ce03d82b537261d8b81a9afaf4f74e0e0d7d68c93a03d"
+    "metal": "28ad40c3b95f9a94a88dbd01297540125985d0947db5e9ca020138837febca44",
+    "metallib": "28ad40c3b95f9a94a88dbd01297540125985d0947db5e9ca020138837febca44"
   },
   "gpuHarness": {
-    "consumerLibrary": "c4379e46852f78ea2a08ac97ba0292d5bdb3664c4452bef2be9f0a33faa1655b",
-    "consumerSource": "07390815d62b8229dbb21f6e0aef750b5b2004599869b9191ed1697dd4de9683",
-    "runtimeBinary": "78f15edb3a501ff3ecbedbc8e56f272cb787d008b65beb67f20e58adb6d2e131",
-    "runtimeSource": "9369154891318a6d1e32d4eaaa2e98f48a4b0dedb059005555612c75975b3f7e"
+    "consumerLibrary": "3a9aa02f2540ffec6ccb0bb7731e86e725ebda41affc4c4f7052c7a6f05dc50b",
+    "consumerSource": "2dea18cc697c2eac8fcb0a256757f3ff57cf65838ec4e79768e32766afbf17ae",
+    "runtimeBinary": "db034f7b97aa934798ea6e291b27a1e4130c1822d359b8430021af8ef967fb15",
+    "runtimeSource": "4aa1ee7456f61696a3e50c645ee2df38651d81079a6ceaa5199f382d040d7ec5"
   },
   "khronosRevision": "78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4",
   "mode": "4.1",
@@ -30,9 +30,9 @@
     "xcode": "Xcode 27.2\nBuild version 27B5019j"
   },
   "reportSha256": {
-    "bindings.json": "5fbde68e2425b79e305e8cc3eab553c784380f9847b3b567f870f9ce2c39fe71",
-    "gpu/comparison.json": "7e598a4049ce180effc1b29730f2acb1d36a605c6d59fbb91cfab570645ac9cb",
-    "project/adoption.json": "7080e67881b572a1f5fd5f4b3609cd6bdf823f30d264786022d56e53ecfe4cd3"
+    "bindings.json": "6db5e7aa914521e1b4ae1dbd759532de362d4e7d9096ba7c042b464611292f4e",
+    "gpu/comparison.json": "3cbe401678d0bce2eb04ad25e29473b2e7a5b2f068bb1b4adcbf8a87310d8505",
+    "project/adoption.json": "0246953e5c080d3d373b4f6a761b5ce6fd51afd64b65e3f96bd4b25f0f38c9ac"
   },
   "tests": {
     "multisample": {
@@ -121,6 +121,57 @@
         23,
         24,
         4294967295
+      ]
+    },
+    "texture-sampling": {
+      "directFunctions": [
+        "sampleChannels"
+      ],
+      "exportSha256": "63fd0704f00dc5ae6685b0eb2f3f2e1533caa91e87d77964f25919bcfde3e698",
+      "file": "tests/TextureSampling.metal",
+      "functions": [
+        "sampleChannels"
+      ],
+      "gpu": "Apple M3 Pro",
+      "libraryKey": "stages/texture-sampling",
+      "librarySha256": "daf6717fcbb7a2d9c89c8c564c5f1802eb8ce8b30accfd055f92c2151679777c",
+      "native": [
+        36,
+        37,
+        29,
+        28,
+        336,
+        337,
+        329,
+        328,
+        26,
+        136,
+        236,
+        777,
+        1,
+        101,
+        201,
+        301
+      ],
+      "registrationSha256": "d39bd4d21262c24e68531cee5e2c1a74d2e6396ca4df30f300eeb9e94579ee9a",
+      "sourceSha256": "e6c49f668a6fcb5aa0192b7f1817a3f04885190f98c33d64adbcacbb25cac652",
+      "xcode": [
+        36,
+        37,
+        29,
+        28,
+        336,
+        337,
+        329,
+        328,
+        26,
+        136,
+        236,
+        777,
+        1,
+        101,
+        201,
+        301
       ]
     }
   }

@@ -22,6 +22,8 @@ using ushort2 = ushort __attribute__((ext_vector_type(2)));
 using float2 = float __attribute__((ext_vector_type(2)));
 using float4 = float __attribute__((ext_vector_type(4)));
 enum class access { sample, read, write, read_write };
+enum class component { x, y, z, w };
+#define METAL_CONST_ARG(c) __attribute__((enable_if(__builtin_constant_p(c), "argument must be known at compile time")))
 
 namespace __texture {
 using sampler_handle = _sampler_t __attribute__((address_space(2))) *;
@@ -31,6 +33,7 @@ using multisample_array = _texture_2d_ms_array_t device *;
 sampler_handle read_sampler() asm("air.get_read_sampler") __attribute__((const));
 void write(plane, uint2, float4, uint, uint) asm("air.write_texture_2d.v4f32");
 void write(plane, ushort2, float4, ushort, uint) asm("air.write_texture_2d.i16.v4f32");
+void fence(plane) asm("air.fence_texture_2d");
 uint width(plane, uint) asm("air.get_width_texture_2d") __attribute__((pure));
 uint height(plane, uint) asm("air.get_height_texture_2d") __attribute__((pure));
 uint width(multisample) asm("air.get_width_texture_2d_ms") __attribute__((pure));
@@ -45,6 +48,8 @@ uint layers(multisample_array) asm("air.get_array_size_texture_2d_ms_array") __a
 struct sampler { __texture::sampler_handle __handle; };
 struct level { float value; explicit level(float v) : value(v) {} };
 struct bias { float value; explicit bias(float v) : value(v) {} };
+struct min_lod_clamp { float value; explicit min_lod_clamp(float v) : value(v) {} };
+struct gradient2d { float2 dx, dy; gradient2d(float2 x, float2 y) : dx(x), dy(y) {} };
 
 template<class T, access A = access::sample> struct texture2d {
     static_assert(__is_same(T, float), "native texture2d element type is not implemented");
@@ -52,6 +57,7 @@ template<class T, access A = access::sample> struct texture2d {
 
     uint get_width(uint lod = 0) const { return __texture::width(__handle, lod); }
     uint get_height(uint lod = 0) const { return __texture::height(__handle, lod); }
+    void fence() const { __texture::fence(__handle); }
 
     float4 read(uint2 p, uint lod = 0) const __attribute__((enable_if(A != access::write, "read access required"))) {
         return __builtin_metal_read_2d_f32(__handle, __texture::read_sampler(), p, int2{}, lod, uint(A));
@@ -84,6 +90,26 @@ template<class T, access A = access::sample> struct texture2d {
     float4 sample(sampler s, float2 uv, bias b, int2 offset = {}) const
         __attribute__((enable_if(A == access::sample, "sample access required"))) {
         return __builtin_metal_sample_2d_f32(__handle, s.__handle, uv, true, offset, false, b.value, 0.f, uint(A));
+    }
+    float4 gather(sampler s, float2 uv, int2 offset = {}, component c = component::x) const
+        __attribute__((enable_if(A == access::sample, "sample access required"))) METAL_CONST_ARG(c) {
+        return __builtin_metal_gather_2d_f32(__handle, s.__handle, uv, true, offset, uint(c), uint(A));
+    }
+    float4 sample(sampler s, float2 uv, min_lod_clamp m, int2 offset = {}) const
+        __attribute__((enable_if(A == access::sample, "sample access required"))) {
+        return __builtin_metal_sample_2d_f32(__handle, s.__handle, uv, true, offset, false, 0.f, m.value, uint(A));
+    }
+    float4 sample(sampler s, float2 uv, bias b, min_lod_clamp m, int2 offset = {}) const
+        __attribute__((enable_if(A == access::sample, "sample access required"))) {
+        return __builtin_metal_sample_2d_f32(__handle, s.__handle, uv, true, offset, false, b.value, m.value, uint(A));
+    }
+    float4 sample(sampler s, float2 uv, gradient2d g, min_lod_clamp m, int2 offset = {}) const
+        __attribute__((enable_if(A == access::sample, "sample access required"))) {
+        return __builtin_metal_sample_grad_2d_f32(__handle, s.__handle, uv, g.dx, g.dy, m.value, true, offset, uint(A));
+    }
+    float4 sample(sampler s, float2 uv, gradient2d g, int2 offset = {}) const
+        __attribute__((enable_if(A == access::sample, "sample access required"))) {
+        return sample(s, uv, g, min_lod_clamp(0.f), offset);
     }
 };
 

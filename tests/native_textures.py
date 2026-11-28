@@ -12,10 +12,10 @@ CLANG = Path(sys.argv[1]).resolve()
 SOURCE = Path(__file__).with_name("NativeTexture.metal")
 
 
-def compile_shader(version, *flags, rejected=None):
+def compile_shader(version, *flags, rejected=None, source=SOURCE):
     command = [CLANG, "-target", "spir64", "-x", "metal", "-std=c++17" if version >= 400 else "-std=c++14",
                f"-D__METAL_VERSION__={version}", "-Werror=unknown-attributes", "-S", "-emit-llvm", "-O1",
-               *flags, SOURCE, "-o", "-"]
+               *flags, source, "-o", "-"]
     result = subprocess.run(command, capture_output=True, text=True)
     if rejected:
         errors = [line for line in result.stderr.splitlines() if "error:" in line]
@@ -33,6 +33,11 @@ def require(ir, *expected):
 
 
 for version in (240, 300, 310, 320, 400, 410):
+    gather = compile_shader(version, source=SOURCE.with_name("TextureSampling.metal"))
+    require(gather, "!sweetpad.metal.kernel", "@air.gather_texture_2d.v4f32(", "@air.fence_texture_2d(")
+    observed = [line for line in gather.splitlines() if "call " in line and "@air.gather_texture_2d.v4f32(" in line]
+    if not all(any(f"i32 {channel}, i32 0)" in line for line in observed) for channel in range(4)):
+        raise ValueError("direct color gather lost its selected component")
     ir = compile_shader(version)
     require(ir, "@nativeReads(", "!sweetpad.metal.kernel", '@air.read_texture_2d.i16.v4f32(',
             '@air.read_texture_2d_ms.i16.v4f32(', '@air.read_texture_2d_ms_array.i16.v4f32(')
@@ -69,7 +74,7 @@ if len(sys.argv) > 2:
         obj = Path(tmp) / "result.air"
         lib = Path(tmp) / "result.metallib"
         for mode in ("2.4", "3.0", "3.1", "3.2", "4.0", "4.1"):
-            sources = {"multisample": "Multisample.metal"}
+            sources = {"multisample": "Multisample.metal", "texture-sampling": "TextureSampling.metal"}
             if mode == "4.1":
                 sources["multisample-sampler"] = "MultisampleSampler.metal"
             for name, file in sources.items():
@@ -84,4 +89,4 @@ if len(sys.argv) > 2:
                 if (mode not in oracle["registrations"][key].get(registrations, [])
                         or mode not in oracle["exports"][key].get(exports, [])):
                     raise ValueError(f"direct {name} in MSL {mode} differs from the pinned Xcode library")
-    print("Seven linked native kernel libraries matched the pinned Xcode exports and resource bindings.")
+    print("Thirteen linked native texture libraries matched the pinned Xcode exports and resource bindings.")

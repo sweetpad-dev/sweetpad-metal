@@ -94,6 +94,7 @@ def declarations(kind, air_type):
     lines = [
         f"struct _{air_type}_t;",
         f"using {handle} = _{air_type}_t __attribute__((address_space(1))) *;",
+        f'void sp_fence({handle}) asm("air.fence_{air_type}");',
         f"namespace metal {{template<class T, access A = access::sample> struct {kind};}}",
     ]
     dims = ["width"] + ([] if one_d else ["height"]) + (["depth"] if kind == "texture3d" else [])
@@ -118,8 +119,12 @@ def declarations(kind, air_type):
             lines += ["#if __METAL_VERSION__ >= 310", *atomic_decls, "#endif"]
         lines += [
             f'extern "C" {vec} sp_sample_{key}({handle}, sp_sampler, {uv}, {slice_type}'
-            f'{offset + ", " if has_offset else ""}bool, float);',
+            f'{offset + ", " if has_offset else ""}bool, float, float);',
         ]
+        gather = kind.startswith(("texture2d", "texturecube"))
+        if gather:
+            lines.append(f'extern "C" {vec} sp_gather_{key}({handle}, sp_sampler, {uv}, {slice_type}'
+                         f'{offset + ", " if has_offset else ""}uint);')
         for index, tag, abi in (("uint", "", ""), ("ushort", "_short", ".i16")):
             pixel = coord.replace("uint", index)
             io_types = ", ".join([pixel, *(index for _ in indices)])
@@ -131,11 +136,12 @@ def declarations(kind, air_type):
             ]
         if not one_d:
             lines.append(f'extern "C" {vec} sp_sample_grad_{key}({handle}, sp_sampler, {uv}, {slice_type}'
-                         f'{uv}, {uv}{", " + offset if has_offset else ""});')
+                         f'{uv}, {uv}{", " + offset if has_offset else ""}, float);')
         for code, access in enumerate(ACCESS):
             lines += [
                 f"namespace metal {{ template<> struct {kind}<{scalar}, access::{access}> {{",
                 f"{handle} handle;",
+                "void fence() const { sp_fence(handle); }",
             ]
             for query, takes_lod in queries:
                 param = "uint lod=0" if takes_lod else ""
@@ -148,18 +154,24 @@ def declarations(kind, air_type):
                 prefix = f"handle, s.handle, uv, {slice_arg}"
                 offset_param = f", {offset} offset={{}}" if has_offset else ""
                 offset_arg = "offset, " if has_offset else ""
-                variants = [("", "false", "0")]
+                variants = [("", "false", "0", "0")]
                 if not one_d:
-                    variants.extend([(", level l", "true", "l.value"), (", bias b", "false", "b.value")])
-                for option, flag, value in variants:
+                    variants.extend([(", level l", "true", "l.value", "0"), (", bias b", "false", "b.value", "0"),
+                                     (", min_lod_clamp m", "false", "0", "m.value"),
+                                     (", bias b, min_lod_clamp m", "false", "b.value", "m.value")])
+                for option, flag, value, minimum in variants:
                     lines.append(
                         f"{vec} sample({params}{option}{offset_param}) const {{ "
-                        f"return sp_sample_{key}({prefix}{offset_arg}{flag},{value}); }}"
+                        f"return sp_sample_{key}({prefix}{offset_arg}{flag},{value},{minimum}); }}"
                     )
+                if gather:
+                    lines.append(f"{vec} gather({params}{offset_param}, component c=component::x) const "
+                                 f"METAL_CONST_ARG(c) {{ return sp_gather_{key}({prefix}{offset_arg}uint(c)); }}")
                 if not one_d:
                     gradient = "gradientcube" if cube else "gradient" + dim + "d"
-                    lines.append(f"{vec} sample({params}, {gradient} g{offset_param}) const {{ "
-                                 f"return sp_sample_grad_{key}({prefix}g.dx,g.dy{',offset' if has_offset else ''}); }}")
+                    for option, minimum in (("", "0"), (", min_lod_clamp m", "m.value")):
+                        lines.append(f"{vec} sample({params}, {gradient} g{option}{offset_param}) const {{ "
+                                     f"return sp_sample_grad_{key}({prefix}g.dx,g.dy{',offset' if has_offset else ''},{minimum}); }}")
                     for clamp in ("clamped", "unclamped"):
                         name = f"calculate_{clamp}_lod"
                         lines.append(f"float {name}(sampler s, {uv} uv) const {{ "
@@ -299,7 +311,8 @@ def buffer_declarations():
     lines = ["struct _texture_buffer_1d_t;",
              f"using {handle} = _texture_buffer_1d_t __attribute__((address_space(1))) *;",
              "namespace metal {template<class T, access A=access::read> struct texture_buffer;}",
-             f'uint sp_buffer_width({handle}) asm("air.get_width_texture_buffer_1d") __attribute__((pure));']
+             f'uint sp_buffer_width({handle}) asm("air.get_width_texture_buffer_1d") __attribute__((pure));',
+             f'void sp_fence({handle}) asm("air.fence_texture_buffer_1d");']
     for scalar, (_, suffix) in TEXELS.items():
         vec = scalar + "4"
         read = f"sp_read_texture_buffer_{scalar}"
@@ -309,7 +322,8 @@ def buffer_declarations():
         for access in ("read", "write", "read_write"):
             code = ACCESS.index(access)
             lines += [f"namespace metal {{template<> struct texture_buffer<{scalar}, access::{access}> {{ {handle} handle;",
-                      "uint get_width() const {return sp_buffer_width(handle);}"]
+                      "uint get_width() const {return sp_buffer_width(handle);}",
+                      "void fence() const {sp_fence(handle);}"]
             if access != "write":
                 lines += [f"{vec} read(uint p) const {{return {read}(handle,sp_get_read_sampler(),p,{code});}}",
                           "#if __METAL_VERSION__ >= 410",
@@ -320,15 +334,19 @@ def buffer_declarations():
     return "\n".join(lines) + "\n"
 
 
-TEXTURE_TYPES = """
+CONST_ARG = '#define METAL_CONST_ARG(c) __attribute__((enable_if(__builtin_constant_p(c), "argument must be known at compile time")))\n'
+
+TEXTURE_TYPES = CONST_ARG + """
 struct _sampler_t;
 using sp_sampler = _sampler_t __attribute__((address_space(2))) *;
 sp_sampler sp_get_read_sampler() asm("air.get_read_sampler") __attribute__((const));
 namespace metal {
 enum class access { sample, read, write, read_write };
+enum class component { x, y, z, w };
 struct sampler { sp_sampler handle; };
 struct level { float value; explicit level(float v) : value(v) {} };
 struct bias { float value; explicit bias(float v) : value(v) {} };
+struct min_lod_clamp { float value; explicit min_lod_clamp(float v) : value(v) {} };
 struct gradient2d { float2 dx, dy; gradient2d(float2 x, float2 y) : dx(x), dy(y) {} };
 struct gradient3d { float3 dx, dy; gradient3d(float3 x, float3 y) : dx(x), dy(y) {} };
 struct gradientcube { float3 dx, dy; gradientcube(float3 x, float3 y) : dx(x), dy(y) {} };
@@ -371,6 +389,14 @@ def texture_library(source):
             header = buffer_declarations()
         else:
             header = declarations(kind, native)
+        # OpenCL's generic address space excludes constant memory. A handle
+        # stored in a constant argument buffer supports the same operations.
+        if re.search(r"\b(?:__)?constant\b", source):
+            def with_constant_overload(match):
+                method = match[0]
+                return (method + "\n#ifdef __OPENCL_CPP_VERSION__\n" +
+                        method.replace(") const", ") const __constant", 1) + "\n#endif")
+            header = re.sub(r"^[^#\n]+\) const[^\n]*\{[^\n]+\}$", with_constant_overload, header, flags=re.M)
         headers.append(header)
     return "\n".join(headers), wrappers
 
@@ -389,7 +415,7 @@ def texel_wrapper(operation, symbol, kind, scalar):
     dim = 3 if cube or kind == "texture3d" else 2
     sample_coord = "float" if one_d else f"<{dim} x float>"
     pixel_coord = index if one_d or kind == "texture_buffer" else f"<{2 if cube else dim} x {index}>"
-    sampled = operation in {"sample", "sample_grad"}
+    sampled = operation in {"sample", "sample_grad", "gather"}
     coords = [(sample_coord if sampled else pixel_coord) + " %xy"]
     if cube and not sampled:
         coords.append(index + " %face")
@@ -401,11 +427,14 @@ def texel_wrapper(operation, symbol, kind, scalar):
         signature = [*base, *coords]
         if operation == "sample_grad":
             gradient = [sample_coord + " %dx", sample_coord + " %dy"]
-            signature += [*gradient, *offset]
-            operands = [*coords, *gradient, "float 0.0", *address_offset, "i32 0"]
+            signature += [*gradient, *offset, "float %minimum"]
+            operands = [*coords, *gradient, "float %minimum", *address_offset, "i32 0"]
+        elif operation == "gather":
+            signature += [*offset, "i32 %component"]
+            operands = [*coords, *address_offset, "i32 %component", "i32 0"]
         else:
-            signature += [*offset, "i1 %explicit", "float %lod"]
-            operands = [*coords, *address_offset, "i1 %explicit", "float %lod", "float 0.0", "i32 0"]
+            signature += [*offset, "i1 %explicit", "float %lod", "float %minimum"]
+            operands = [*coords, *address_offset, "i1 %explicit", "float %lod", "float %minimum", "i32 0"]
     elif kind in MULTISAMPLE:
         signature = [*base, *coords, index + " %sample"]
         operands = [*coords, index + " %sample", "i32 1"]
@@ -435,7 +464,7 @@ define internal {vec} {symbol}({", ".join(signature)}) alwaysinline {{
 
 def texture_intrinsics(ir, depth_wrappers):
     pattern = (
-        r"^declare [^\n@]*(@sp_(sample_grad|sample|read_short|read)_(texture(?:_buffer|(?:1d|2d|3d|cube)(?:_ms)?(?:_array)?))_(float|half|int|uint))\([^\n]*$"
+        r"^declare [^\n@]*(@sp_(sample_grad|sample|gather|read_short|read)_(texture(?:_buffer|(?:1d|2d|3d|cube)(?:_ms)?(?:_array)?))_(float|half|int|uint))\([^\n]*$"
     )
     ir = re.sub(pattern, lambda m: texel_wrapper(m[2], m[1], m[3], m[4]), ir, flags=re.M)
     ir = re.sub(

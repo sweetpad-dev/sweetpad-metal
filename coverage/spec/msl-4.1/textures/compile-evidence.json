@@ -1,5 +1,160 @@
 {
   "cases": {
+    "dynamic-component": {
+      "native": {
+        "diagnostic": "no matching member function for call to 'gather'",
+        "outcome": "rejected"
+      },
+      "python": {
+        "diagnostic": "no matching member function for call to 'gather'",
+        "outcome": "rejected"
+      },
+      "xcode": {
+        "diagnostic": "no matching member function for call to 'gather'",
+        "outcome": "rejected"
+      }
+    },
+    "explicit-level-and-clamp": {
+      "native": {
+        "diagnostic": "no matching member function for call to 'sample'",
+        "outcome": "rejected"
+      },
+      "python": {
+        "diagnostic": "no matching member function for call to 'sample'",
+        "outcome": "rejected"
+      },
+      "xcode": {
+        "diagnostic": "no matching member function for call to 'sample'",
+        "outcome": "rejected"
+      }
+    },
+    "fence/read": {
+      "native": {
+        "airIntrinsic": "air.fence_texture_2d",
+        "kernelParameters": [
+          "i32 0, !\"texture\", i32 0, !\"tex\"",
+          "i32 1, !\"sampler\", i32 0, !\"filter\"",
+          "i32 2, !\"buffer\", i32 0, !\"out\""
+        ],
+        "outcome": "accepted"
+      },
+      "python": {
+        "outcome": "accepted"
+      },
+      "xcode": {
+        "outcome": "accepted"
+      }
+    },
+    "fence/read_write": {
+      "native": {
+        "airIntrinsic": "air.fence_texture_2d",
+        "kernelParameters": [
+          "i32 0, !\"texture\", i32 0, !\"tex\"",
+          "i32 1, !\"sampler\", i32 0, !\"filter\"",
+          "i32 2, !\"buffer\", i32 0, !\"out\""
+        ],
+        "outcome": "accepted"
+      },
+      "python": {
+        "outcome": "accepted"
+      },
+      "xcode": {
+        "outcome": "accepted"
+      }
+    },
+    "fence/sample": {
+      "native": {
+        "airIntrinsic": "air.fence_texture_2d",
+        "kernelParameters": [
+          "i32 0, !\"texture\", i32 0, !\"tex\"",
+          "i32 1, !\"sampler\", i32 0, !\"filter\"",
+          "i32 2, !\"buffer\", i32 0, !\"out\""
+        ],
+        "outcome": "accepted"
+      },
+      "python": {
+        "outcome": "accepted"
+      },
+      "xcode": {
+        "outcome": "accepted"
+      }
+    },
+    "fence/write": {
+      "native": {
+        "airIntrinsic": "air.fence_texture_2d",
+        "kernelParameters": [
+          "i32 0, !\"texture\", i32 0, !\"tex\"",
+          "i32 1, !\"sampler\", i32 0, !\"filter\"",
+          "i32 2, !\"buffer\", i32 0, !\"out\""
+        ],
+        "outcome": "accepted"
+      },
+      "python": {
+        "outcome": "accepted"
+      },
+      "xcode": {
+        "outcome": "accepted"
+      }
+    },
+    "gather/read": {
+      "native": {
+        "diagnostic": "no matching member function for call to 'gather'",
+        "outcome": "rejected"
+      },
+      "python": {
+        "diagnostic": "no member named 'gather' in 'metal::texture2d<float, access::read>'",
+        "outcome": "rejected"
+      },
+      "xcode": {
+        "diagnostic": "no member named 'gather' in 'metal::texture2d<float, metal::access::read, metal::memory_coherence_threadgroup>'",
+        "outcome": "rejected"
+      }
+    },
+    "gather/read_write": {
+      "native": {
+        "diagnostic": "no matching member function for call to 'gather'",
+        "outcome": "rejected"
+      },
+      "python": {
+        "diagnostic": "no member named 'gather' in 'metal::texture2d<float, access::read_write>'",
+        "outcome": "rejected"
+      },
+      "xcode": {
+        "diagnostic": "no member named 'gather' in 'metal::texture2d<float, metal::access::read_write, metal::memory_coherence_threadgroup>'",
+        "outcome": "rejected"
+      }
+    },
+    "gather/sample": {
+      "native": {
+        "airIntrinsic": "air.gather_texture_2d.v4f32",
+        "kernelParameters": [
+          "i32 0, !\"texture\", i32 0, !\"tex\"",
+          "i32 1, !\"sampler\", i32 0, !\"filter\"",
+          "i32 2, !\"buffer\", i32 0, !\"out\""
+        ],
+        "outcome": "accepted"
+      },
+      "python": {
+        "outcome": "accepted"
+      },
+      "xcode": {
+        "outcome": "accepted"
+      }
+    },
+    "gather/write": {
+      "native": {
+        "diagnostic": "no matching member function for call to 'gather'",
+        "outcome": "rejected"
+      },
+      "python": {
+        "diagnostic": "no member named 'gather' in 'metal::texture2d<float, access::write>'",
+        "outcome": "rejected"
+      },
+      "xcode": {
+        "diagnostic": "no member named 'gather' in 'metal::texture2d<float, metal::access::write, metal::memory_coherence_threadgroup>'",
+        "outcome": "rejected"
+      }
+    },
     "multisample-sampler/4.0": {
       "native": {
         "diagnostic": "no matching member function for call to 'read'",
@@ -235,7 +390,7 @@
     }
   },
   "native": {
-    "binary": "89ab7d085eeb65956ffdb1d06a99b0b15aa840768152e1969c93ef121e16a8a8",
+    "binary": "d5d5adbcce21f70d5092c899f72bef224e55db6c71eb730b3afc608c69c21674",
     "compiler": "clang version 14.0.6 (https://github.com/llvm/llvm-project.git f28c006a5895fc0e329fe15fead81e37457cb1d1)",
     "metalDialectMacro": true,
     "target": "spir64"
@@ -247,31 +402,33 @@
     "xcode": "Xcode 27.2\nBuild version 27B5019j"
   },
   "python": {
-    "binary": "fe1e054179a19c3eeab21dc912f841970b0d237a7a8353ebda4d3f545f5411a3",
+    "binary": "949b72faad2d32779cd532f3e308d2e51cf5152985c46ee647c20cb459880aef",
     "compiler": "sweetpad-metal 0.1.0-dev (Python reference and system LLVM 14)",
-    "linker": "fe1e054179a19c3eeab21dc912f841970b0d237a7a8353ebda4d3f545f5411a3",
+    "linker": "949b72faad2d32779cd532f3e308d2e51cf5152985c46ee647c20cb459880aef",
     "manifest": {
-      "commit": "05982b0823da08a7dec332d5bb722add1e545559",
+      "commit": "07d6d1266696961ca94dafcbde2154eba7f38138",
       "engine": "Python reference and system LLVM 14",
       "host": "linux-aarch64",
       "version": "0.1.0-dev"
     },
     "referenceFiles": {
-      "air.py": "a935a938cce4dd5c4f5b8d2d5002f148f37c3f9e7eec42429f7c1289ef9d90f1",
+      "air.py": "7b65ae1ddc8c6a7b84a284cd2153431e7fe891e33b1fb3f6d239fa95fd370425",
       "atomic.py": "b421b33ba8b9b507649bb18ba31157a38313314b05078f8be62eb46eb1bfa9ec",
       "constants.py": "093d0d4f94f7a772b1e96a7978e400b0cf1d9aa73ce2a6f1b24f6eb0a5c8037d",
-      "driver.py": "0d15bd0e45372ff14cf5e62f557922ac59ae5c37e57f26265a6aaf5fd68fd3b5",
+      "driver.py": "debe46a4c1a1acd6873a97019ff28525570d3729a9200fa3a020d216aba41c8c",
       "entry.py": "d4526daaf349225b4374173ff1e2b78db93ea60149b11755a5f8e330e54c545d",
-      "library.py": "b80a24653c71a53769ce756b021d0b4ecc04e0927f68e51b4ee1173eddd4b8cd",
-      "msl.py": "e79f025004e2a1013889c591c0953b395cb6909547789609bf74a0752fa9b934",
-      "numerics.py": "506b6abb5335215046e8ca908a86b9ad2646500f5816d69293001ec3178c4fb8",
-      "resources.py": "c264c6da0d3a39afe0f9ed5e6f797ebd27ee285a0be0eb55eb7067c9ee9cd0cc",
-      "stages.py": "20f66561f9a0d82087dc1641e849cc757ad33418b1e3fce72c72663f9fc0b2a7",
+      "layouts.py": "373970ad81abfa96e749ad5315d53bbe07a81e0509eacc948f7cd5a18f284ea9",
+      "library.py": "613ab8425b4fcdf1e7fd329533ec59efc2119af1388452c5cb049b80d2e71822",
+      "msl.py": "ff92334048831f32d17e2bd6913b2608b854ec954e7058c21d717fc9ea812d43",
+      "numerics.py": "1bb9001d52abf6d0c14099a5ccf0da4f0512b18e8977601fc9c03d93634d71ef",
+      "relations.py": "79d02e834a0336b332c337c29cb17ecd73353aeb67fae6cd4c7b7f28f8d67dc1",
+      "resources.py": "bc04faa12fc9a1f04f1a5d223b677a55e8b64df89441cf921f01986057a2f2c9",
+      "stages.py": "15579486f5720e0706a86bd20e967fd72911257d1c6964bfb9c22d61bca75e38",
       "threadgroup.py": "96052648992318aeba74b4edbc235c33adeda011db9639925f76383cead6f166"
     }
   },
   "sources": {
     "header.metal": "e9b3e3cb93f38c65194b92f0d4e6d9e4c1be6544f82a24a03111144f699755e0",
-    "probe.metal": "0935e13feff0f7537d2792ff192900f4c7c5a0a9b3fd91125405da443cb8789e"
+    "probe.metal": "c5991f22a656eac0f160f2d165c963ba75a5564bb72203046a0fd0590234d67a"
   }
 }

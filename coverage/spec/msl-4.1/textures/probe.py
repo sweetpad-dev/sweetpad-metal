@@ -13,6 +13,8 @@ ACCESS = {
     "sample": ("sample",),
     "read": ("sample", "read", "read_write"),
     "write": ("write", "read_write"),
+    "gather": ("sample",),
+    "fence": ("sample", "read", "write", "read_write"),
 }
 OPERANDS = ("sample", "read", "write", "read_write")
 
@@ -49,6 +51,9 @@ def cases():
         yield "multisample-sampler/" + version, version, "probe.metal", [
             "-DMULTISAMPLE"
         ], "accepted" if version == "4.1" else "rejected", "read"
+    for name, define, token in (("dynamic-component", "DYNAMIC_COMPONENT", "gather"),
+                                ("explicit-level-and-clamp", "EXPLICIT_CLAMP", "sample")):
+        yield name, "4.1", "probe.metal", ["-DTEX_ACCESS=sample", "-D" + define], "rejected", token
 
 
 def compile_and_link(compiler, linker, mode, defines, source, expected_token, work):
@@ -77,7 +82,7 @@ def native_case(compiler, key, mode, defines, source, token, work):
         operation = key.split("/")[0]
         operation = {"texture-header": "read", "multisample-sampler": "read"}.get(operation, operation)
         shape = "2d_ms" if key.startswith("multisample-") else "2d"
-        symbol = f"air.{operation}_texture_{shape}.v4f32"
+        symbol = f"air.{operation}_texture_{shape}" + ("" if operation == "fence" else ".v4f32")
         if not re.search(r"\bcall [^\n]*@" + re.escape(symbol) + r"\(", ir):
             raise ValueError(f"{key}: direct Clang omitted {symbol}")
         signature = re.search(r"^define [^\n]*@inspect\([^\n]*!sweetpad\.metal\.kernel !(\d+)", ir, re.M)

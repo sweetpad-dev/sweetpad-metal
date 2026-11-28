@@ -1,0 +1,63 @@
+diff --git a/clang/include/clang/Basic/Builtins.def b/clang/include/clang/Basic/Builtins.def
+--- a/clang/include/clang/Basic/Builtins.def
++++ b/clang/include/clang/Basic/Builtins.def
+@@ -1685,6 +1685,8 @@
+ LANGBUILTIN(__builtin_metal_read_ms_array_f32, "E4fv*1v*2E2UiUiUiUi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_read_ms_array_i16_f32, "E4fv*1v*2E2UsUsUsUi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_sample_2d_f32, "E4fv*1v*2E2fbE2ibffUi", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_sample_grad_2d_f32, "E4fv*1v*2E2fE2fE2ffbE2iUi", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_gather_2d_f32, "E4fv*1v*2E2fbE2iUiUi", "n", METAL_LANG)
+
+ // Builtins for os_log/os_trace
+ BUILTIN(__builtin_os_log_format_buffer_size, "zcC*.", "p:0:nut")
+diff --git a/clang/lib/CodeGen/CGBuiltin.cpp b/clang/lib/CodeGen/CGBuiltin.cpp
+--- a/clang/lib/CodeGen/CGBuiltin.cpp
++++ b/clang/lib/CodeGen/CGBuiltin.cpp
+@@ -3021,6 +3021,8 @@
+   case Builtin::BI__builtin_metal_read_ms_i16_f32:
+   case Builtin::BI__builtin_metal_read_ms_array_f32:
+   case Builtin::BI__builtin_metal_read_ms_array_i16_f32:
++  case Builtin::BI__builtin_metal_sample_grad_2d_f32:
++  case Builtin::BI__builtin_metal_gather_2d_f32:
+   case Builtin::BI__builtin_metal_sample_2d_f32: {
+     StringRef Handle, Operation;
+     switch (BuiltinID) {
+@@ -3051,6 +3053,14 @@
+     case Builtin::BI__builtin_metal_sample_2d_f32:
+       Handle = "struct._texture_2d_t";
+       Operation = "air.sample_texture_2d.v4f32";
++      break;
++    case Builtin::BI__builtin_metal_sample_grad_2d_f32:
++      Handle = "struct._texture_2d_t";
++      Operation = "air.sample_texture_2d_grad.v4f32";
++      break;
++    case Builtin::BI__builtin_metal_gather_2d_f32:
++      Handle = "struct._texture_2d_t";
++      Operation = "air.gather_texture_2d.v4f32";
+       break;
+     default: llvm_unreachable("not a Metal texel operation");
+     }
+diff --git a/clang/test/CodeGen/sweetpad-metal-gather.metal b/clang/test/CodeGen/sweetpad-metal-gather.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-gather.metal
+@@ -0,0 +1,19 @@
++// RUN: %clang_cc1 -triple spir64 -x metal -O1 -emit-llvm -o - %s | FileCheck %s
++using float2 = float __attribute__((ext_vector_type(2)));
++using float4 = float __attribute__((ext_vector_type(4)));
++using int2 = int __attribute__((ext_vector_type(2)));
++using tex = void __attribute__((address_space(1))) *;
++using samp = void __attribute__((address_space(2))) *;
++extern "C" float4 gather(tex t, samp s, float2 uv, int2 offset) {
++  return __builtin_metal_gather_2d_f32(t, s, uv, true, offset, 3, 0);
++}
++extern "C" float4 grad(tex t, samp s, float2 uv, float2 dx, float2 dy, float minimum) {
++  return __builtin_metal_sample_grad_2d_f32(t, s, uv, dx, dy, minimum, true, int2{}, 0);
++}
++// CHECK-LABEL: @gather(
++// CHECK: call { <4 x float>, i8 } @air.gather_texture_2d.v4f32(
++// CHECK-SAME: i32 3, i32 0)
++// CHECK: extractvalue { <4 x float>, i8 }
++// CHECK-LABEL: @grad(
++// CHECK: call { <4 x float>, i8 } @air.sample_texture_2d_grad.v4f32(
++// CHECK: extractvalue { <4 x float>, i8 }

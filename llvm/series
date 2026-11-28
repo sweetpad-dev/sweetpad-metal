@@ -11,3 +11,4 @@
 0011-metal-simdgroup-inputs.patch
 0012-metal-buffer-record-layouts.patch
 0013-metal-operator-temporaries.patch
+0014-metal-texture-gather.patch

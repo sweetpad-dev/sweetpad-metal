@@ -20,7 +20,7 @@ import threadgroup
 from library import Module, TARGET, library, unresolved_symbols, wrapped
 from msl import ATTR, attributes, materialize_conditional_records, parse, split, stdlib
 from numerics import aggregates, functions
-from resources import texture_library, texture_intrinsics
+from resources import CONST_ARG, texture_library, texture_intrinsics
 from stages import GPU_TYPES, LAYOUT, Metadata, Stage, integer, interpolants, string
 
 
@@ -142,7 +142,7 @@ def compile_air(args, work):
         header.parent.mkdir(exist_ok=True)
         header.touch()
         if name in ("metal_stdlib", "metal_texture", "metal_simdgroup", "metal_integer"):
-            header.write_text(f"#pragma sweetpad_header {name}\n")
+            header.write_text(f"#pragma sweetpad_header {name}\n" + (CONST_ARG if name in ("metal_stdlib", "metal_texture") else ""))
         if name == "simd/simd.h":
             header.write_text("\n".join(
                 f"#define vector_{base}{lanes} {base}{lanes}"
@@ -355,8 +355,11 @@ def compile_air(args, work):
                 qualified_methods = True
             elif not storage_copies and "no viable overloaded '='" in message and "address space" in message:
                 storage_copies = True
-            elif (not constant_copies and "no matching constructor" in message
-                  and "cannot bind reference in address space '__constant'" in message):
+            elif (not constant_copies and (
+                    "no matching constructor" in message and "cannot bind reference in address space '__constant'" in message
+                    or qualified_methods and "candidate disabled: argument must be known at compile time" in message)):
+                # enable_if first converts every argument. An unrelated record
+                # passed by value from constant storage can hide a viable overload.
                 constant_copies = True
             else:
                 raise

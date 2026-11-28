@@ -47,6 +47,37 @@ class DriverTests(unittest.TestCase):
             source.write_text(prefix + f"kernel void f(uint x [[{attr}]], uint y [[{attr}]]) {{}}\n")
             self.assertIn("duplicate", self.compile(source, success=False).stderr)
 
+    def test_texture_gather_overloads(self):
+        src = self.work / "gather.metal"
+        for kind, coord, slice_arg, offset, legal in (
+                ("texture1d", "0.5f", "", "", False), ("texture3d", "float3(0.5f)", "", ", int3(0)", False),
+                ("texture2d", "float2(0.5f)", "", ", int2(0)", True),
+                ("texture2d_array", "float2(0.5f)", ", 1u", ", int2(0)", True),
+                ("texturecube", "float3(1,0,0)", "", "", True),
+                ("texturecube_array", "float3(1,0,0)", ", 1u", "", True)):
+            for scalar in ("float", "half", "uint", "int") if legal else ("float",):
+                src.write_text("#include <metal_texture>\nusing namespace metal;\n"
+                    f"kernel void k({kind}<{scalar}> t [[texture(1)]], sampler s [[sampler(3)]], "
+                    f"device {scalar}4 *out [[buffer(0)]]) {{ *out = t.gather(s, {coord}{slice_arg}{offset}, component::z); }}")
+                with self.subTest(kind=kind, scalar=scalar):
+                    result = self.compile(src, "-std=metal4.1", success=legal)
+                    if not legal:
+                        self.assertIn("gather", result.stderr)
+
+    def test_texture_component_must_be_constant(self):
+        src = self.work / "component.metal"
+        prefix = ("#include <metal_stdlib>\nusing namespace metal;\n"
+                  "template<class T> float4 fetch(T t, sampler s, component c) METAL_CONST_ARG(c) "
+                  "{ return t.gather(s, float2(0.5f), int2(0), component::w); }\n"
+                  "kernel void k(texture2d<float> t [[texture(0)]], sampler s [[sampler(0)]], "
+                  "device float4 *out [[buffer(0)]]) { *out = ")
+        for call in ("t.gather(s,float2(0),int2(0),component(uint(out->x)))",
+                     "fetch(t,s,component(uint(out->x)))", "t.sample(s,float2(0),level(1),min_lod_clamp(2))"):
+            src.write_text(prefix + call + "; }")
+            self.assertIn(call.split("(")[0].split(".")[-1], self.compile(src,"-std=metal4.1",success=False).stderr)
+        src.write_text(prefix + "fetch(t,s,component::w); }")
+        self.compile(src,"-std=metal4.1")
+
     def test_swift_build_flags_dependencies_and_link_target(self):
         header = self.work / "value.h"
         header.write_text("#define STEP 3u\n")

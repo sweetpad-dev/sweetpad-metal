@@ -16,6 +16,9 @@ from bindings import export_signature, extract as registrations
 
 GPU_TESTS = {
     "texture-io": "tests/Textures.metal",
+    "texture-sampling": "tests/TextureSampling.metal",
+    "texture-mip-clamp": "tests/TextureMipClamp.metal",
+    "khronos-color-gather-array": "tests/upstream/spirv-cross/reference/shaders-msl/frag/gather-const-offsets.frag",
     "depth-sampling": "tests/Depth.metal",
     "multisample": "tests/Multisample.metal",
     "multisample-sampler": "tests/MultisampleSampler.metal",
@@ -28,6 +31,7 @@ GPU_TESTS = {
     "khronos-depth": "tests/upstream/spirv-cross/reference/shaders-msl/frag/sample-depth-separate-image-sampler.frag",
 }
 ARTIFACTS = ("gpu/comparison.json", "bindings.json", "project/adoption.json")
+DIRECT_TESTS = ("multisample", "multisample-sampler", "texture-sampling")
 
 
 def load(path):
@@ -59,7 +63,7 @@ def capture(run, native_candidate=None, xcode=None):
     if set(report["corpusCounts"]) != {"2.4", "3.0", "3.1", "3.2", "4.0", "4.1"}:
         raise ValueError("incomplete feedback run")
     tests = {}
-    names = ("multisample", "multisample-sampler") if native_candidate else GPU_TESTS
+    names = DIRECT_TESTS if native_candidate else GPU_TESTS
     if native_candidate:
         dumper = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--find", "metal-objdump"], text=True).strip()
         if build_evidence(load(native_candidate / "results.json")) != report["builds"]["candidate"]:

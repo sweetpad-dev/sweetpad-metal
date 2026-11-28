@@ -67,7 +67,7 @@ def validate(gpu, comp, native):
             and re.fullmatch(r"[0-9a-f]{64}", comp["native"]["binary"]), "missing direct Clang identity")
     require(set(gpu["tests"]) == set(evidence.GPU_TESTS), "incomplete GPU snapshot")
     require(native["engine"]["engine"] == "patched LLVM" and native["compilerSha256"] == comp["native"]["binary"]
-            and set(native["tests"]) == {"multisample", "multisample-sampler"}, "incomplete direct GPU snapshot")
+            and set(native["tests"]) == set(evidence.DIRECT_TESTS), "incomplete direct GPU snapshot")
     for name, file in evidence.GPU_TESTS.items():
         data = gpu["tests"][name]
         path = ROOT / file

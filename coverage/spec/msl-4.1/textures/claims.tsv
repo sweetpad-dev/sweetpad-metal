@@ -5,9 +5,9 @@ texture2d.get_height(uint)	texture-io	11
 height-result	texture-io	11	multisample	9
 texture2d.get_num_mip_levels()	texture-io	11
 mip-count-result	texture-io	11
-texture2d.read(uint2,uint)	texture-io	12	access-read	15
+texture2d.read(uint2,uint)	texture-io	12	texture-sampling	11
 vector-uint	texture-io	12	multisample	13
-texture2d.write(vec4<T>,uint2,uint)	texture-io	13	access-write	17
+texture2d.write(vec4<T>,uint2,uint)	texture-io	13	texture-sampling	9
 texture2d_array.sample(sampler,float2,uint,level,int2)	texture-io	15
 sampling option.level(float)	texture-io	15
 lod-level	texture-io	15
@@ -71,3 +71,19 @@ depthcube.gather_compare(sampler,float3,float)	depth-cube	13
 sample-count-result	multisample	11
 texture_buffer.read(uint)	khronos-texture-buffer	14
 texture_buffer.write(vec4<T>,uint)	khronos-texture-buffer	15
+texture2d.gather(sampler,float2,int2,component)	texture-sampling	6
+texture2d_array.gather(sampler,float2,uint,int2,component)	khronos-color-gather-array	115
+gather-access	access-gather	19
+gather-footprint	texture-sampling	6
+gather-order	texture-sampling	6
+gather-channel	texture-sampling	7
+sample-offset-default	texture-sampling	6
+gather-lod-other-stage	texture-sampling	6
+read_write texture.fence()	texture-sampling	10
+fence-visibility	texture-sampling	11
+sampling option.min_lod_clamp(float)	texture-mip-clamp	8
+sampling option.bias(float)	texture-mip-clamp	9
+texture2d.sample(sampler,float2,min_lod_clamp,int2)	texture-mip-clamp	8
+texture2d.sample(sampler,float2,bias,min_lod_clamp,int2)	texture-mip-clamp	9
+texture2d.sample(sampler,float2,gradient2d,min_lod_clamp,int2)	texture-mip-clamp	10
+lod-min-clamp	texture-mip-clamp	8

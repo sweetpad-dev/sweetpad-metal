@@ -52,24 +52,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "1b40a2210d744603157cb315b08852cec4300110e52feb645700751e515862aa": [
-    {
-      "diagnostic": "no member named 'fence' in 'metal::texture2d_array<float, access::read_write>'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "desktop-only/frag/image-ms.desktop.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "1c511ebd18616c3ae9f007314c1253f02e93b10e2971d2c0fd1cb98a39f99bb6": [
     {
       "diagnostic": "unsupported Metal declaration 'float4 samples[Value]'",
@@ -157,60 +139,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "40f15d7f0e0efef04a4764588b7cf2d55f396043eb73954ee726de5aa81fd72b": [
-    {
-      "diagnostic": "no member named 'gather' in 'metal::texture2d<float, access::sample>'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "frag/gather-offset.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "467e431515ebe4c1a8fe0037c7db51b483f174ab19404c6cfb5242f1c5e6bdb2": [
-    {
-      "diagnostic": "no member named 'fence' in 'metal::texture2d<float, access::read_write>'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "asm/comp/image-load-store-short-vector.invalid.asm.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "6036889afe91d352a3340ff62ed8ac573de8a47da577a25224e77ebe825f82c5": [
-    {
-      "diagnostic": "use of undeclared identifier 'min_lod_clamp'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "asm/frag/min-lod.msl22.asm.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "6499aec227aa8df8cf30b0303e18587e6c63f2b7860ee46542839df03da3d4f1": [
     {
       "diagnostic": "use of undeclared identifier 'tan'",
@@ -242,24 +170,6 @@
       ],
       "paths": [
         "vert/return-array.force-native-array.vert"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "87c749e0c116b2224791bd8b1642c81e8cccdf8df4b063f811b8ed8619564301": [
-    {
-      "diagnostic": "unknown type name 'component'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "frag/gather-const-offsets.frag"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"
@@ -501,24 +411,6 @@
       ],
       "paths": [
         "frag/ray-query-object-in-function.spv14.vk.msl24.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "f3ffc5114f7283a30c0ca9809e125470ef2b1f87d85d9107c64ad2fe9cdfa7e9": [
-    {
-      "diagnostic": "no matching member function for call to 'write'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "comp/metal3_1_regression_patch.replace-recursive-inputs.msl3.argument.comp"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"

@@ -4718,6 +4718,26 @@
         "4.1"
       ]
     },
+    "stages/texture-mip-clamp": {
+      "329d1bc1db0d755beb2495b607e593c26e64644bc93860d40688721066650d8b": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/texture-sampling": {
+      "63fd0704f00dc5ae6685b0eb2f3f2e1533caa91e87d77964f25919bcfde3e698": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
     "stages/texture-shapes": {
       "606b7884554bcc80104d8fe0635a212d03cbf8660fe8e735e69b16794304f465": [
         "2.4",
@@ -4827,6 +4847,8 @@
     "stages/subgroup": "1751cb2d559e365566767d325db94026ff9ff8af49e8c7fc3ecccc1c40d03afe",
     "stages/texture-atomics": "848a981af97d756059f497d2e518636f15ce58081b9d941a845e290650d3f9a1",
     "stages/texture-io": "ae370589e477e194afe740ae54844339e22c75e5f12bbd58bdb155c8d08d92b1",
+    "stages/texture-mip-clamp": "b8b6e02e27f39a08397977db00f0b19cf759c7ac558cf58b3034d81a15bdc485",
+    "stages/texture-sampling": "e5621617bf8d474656d2487787e7eb4be3af155c6316b02d1b8cda9a267c0a96",
     "stages/texture-shapes": "69f963800341698bee9e3b50d4f4555cdcffc8861c1b5e478a1968c64c376013",
     "stages/threadgroup": "0268ff58e0385eb84b26bbd7083960ca160b06ded36b23e5611c064c5d6c3137",
     "stages/tile": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
@@ -9546,6 +9568,26 @@
     },
     "stages/texture-io": {
       "a4cc451aca1635ba4a8b8ff35466d3d1fcd5108a4fecea7f37e93ff59572e324": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/texture-mip-clamp": {
+      "4b85419de41688564846f0c5fc90fdd3fa7f14cd5c5718d0d664eecde7ab3351": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/texture-sampling": {
+      "d39bd4d21262c24e68531cee5e2c1a74d2e6396ca4df30f300eeb9e94579ee9a": [
         "2.4",
         "3.0",
         "3.1",

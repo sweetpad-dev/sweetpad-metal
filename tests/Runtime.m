@@ -664,6 +664,152 @@ static NSArray *arrayFragmentPixel(NSString *vertex, void (^configure)(id<MTLRen
     return fragmentPixel(vertex, function(candidate, @"main0"), configure);
 }
 
+static id<MTLTexture> samplingTexture(unsigned width, unsigned layers, BOOL mipmapped, MTLTextureUsage usage) {
+    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA32Float
+        width:width height:width mipmapped:mipmapped];
+    if (layers > 1) { td.textureType = MTLTextureType2DArray; td.arrayLength = layers; }
+    td.usage = usage;
+    td.storageMode = MTLStorageModeShared;
+    id<MTLTexture> image = [gpu newTextureWithDescriptor:td];
+    require(image != nil, @"RGBA32Float test texture");
+    for (unsigned level=0; level<td.mipmapLevelCount; ++level) {
+        unsigned side = width >> level;
+        NSMutableData *data = [NSMutableData dataWithLength:side*side*4*sizeof(float)];
+        float *texels = data.mutableBytes;
+        for (unsigned layer=0; layer<layers; ++layer) {
+            for (unsigned p=0; p<side*side; ++p) for (unsigned c=0; c<4; ++c)
+                texels[4*p+c] = 1 + p + 100*c + 2048*layer + 128*level;
+            [image replaceRegion:MTLRegionMake2D(0,0,side,side) mipmapLevel:level slice:layer
+                withBytes:texels bytesPerRow:side*16 bytesPerImage:side*side*16];
+        }
+    }
+    return image;
+}
+
+static NSArray *floatTexel(id<MTLTexture> image, unsigned x, unsigned y, unsigned layer) {
+    float pixel[4];
+    [image getBytes:pixel bytesPerRow:16 bytesPerImage:16 fromRegion:MTLRegionMake2D(x,y,1,1) mipmapLevel:0 slice:layer];
+    return @[@(pixel[0]),@(pixel[1]),@(pixel[2]),@(pixel[3])];
+}
+
+static id<MTLSamplerState> nearestMipSampler(void) {
+    MTLSamplerDescriptor *sd = [MTLSamplerDescriptor new];
+    sd.minFilter = sd.magFilter = MTLSamplerMinMagFilterNearest;
+    sd.mipFilter = MTLSamplerMipFilterNearest;
+    return [gpu newSamplerStateWithDescriptor:sd];
+}
+
+static NSArray *textureSampling(void) {
+    id<MTLTexture> src = samplingTexture(8,1,YES,MTLTextureUsageShaderRead);
+    id<MTLTexture> state = samplingTexture(2,1,NO,MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite);
+    uint32_t initial[12];
+    for (unsigned i=0; i<12; ++i) initial[i]=777;
+    id<MTLBuffer> dst = words(initial,12);
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    [enc setComputePipelineState:computePipeline(function(candidate,@"sampleChannels"),nil)];
+    [enc setTexture:src atIndex:0];
+    [enc setSamplerState:nearestMipSampler() atIndex:0];
+    [enc setTexture:state atIndex:1];
+    [enc setBuffer:dst offset:0 atIndex:0];
+    [enc dispatchThreads:MTLSizeMake(1,1,1) threadsPerThreadgroup:MTLSizeMake(1,1,1)];
+    [enc endEncoding];
+    finish(cmd);
+    return [readWords(dst,12) arrayByAddingObjectsFromArray:floatTexel(state,0,0,0)];
+}
+
+static NSArray *clampedSamples(void) {
+    id<MTLTexture> image=samplingTexture(16,1,YES,MTLTextureUsageShaderRead);
+    NSMutableArray *values=[NSMutableArray new];
+    for (uint32_t choice=0; choice<3; ++choice) {
+        [values addObjectsFromArray:fragmentPixel(@"gatherVertex",function(candidate,@"sampleClamped"),
+            ^(id<MTLRenderCommandEncoder> enc) {
+                float ref=0;
+                [enc setVertexBytes:&ref length:sizeof(ref) atIndex:0];
+                [enc setFragmentBytes:&choice length:sizeof(choice) atIndex:0];
+                [enc setFragmentTexture:image atIndex:0];
+                [enc setFragmentSamplerState:nearestMipSampler() atIndex:0];
+        })];
+    }
+    return values;
+}
+
+static NSArray *colorSampling(void) {
+    BOOL array = [kind isEqual:@"khronos-color-gather-array"];
+    id<MTLTexture> image = samplingTexture(array ? 32 : 16,array ? 2 : 1,!array,MTLTextureUsageShaderRead);
+    return arrayFragmentPixel(array ? @"arrayGatherVertex" : @"gatherVertex", ^(id<MTLRenderCommandEncoder> enc) {
+        if (!array) { float ref=0; [enc setVertexBytes:&ref length:sizeof(ref) atIndex:0]; }
+        [enc setFragmentTexture:image atIndex:0];
+        [enc setFragmentSamplerState:nearestMipSampler() atIndex:0];
+    });
+}
+
+static NSArray *fencedCompute(void) {
+    id<MTLTexture> image = samplingTexture(2,1,NO,MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite);
+    dispatchAddresses(@"main0",@[],@[],@[],image,1);
+    return [floatTexel(image,1,1,0) arrayByAddingObjectsFromArray:floatTexel(image,0,0,0)];
+}
+
+static NSArray *fencedFragment(void) {
+    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+        width:4 height:4 mipmapped:NO];
+    td.textureType=MTLTextureType2DMultisample; td.sampleCount=4; td.storageMode=MTLStorageModePrivate;
+    td.usage=MTLTextureUsageShaderRead|MTLTextureUsageRenderTarget;
+    id<MTLTexture> ms=[gpu newTextureWithDescriptor:td];
+    MTLRenderPipelineDescriptor *pd=[MTLRenderPipelineDescriptor new];
+    pd.vertexFunction=function(consumer,@"khronosVertices"); pd.fragmentFunction=function(consumer,@"sampleColor");
+    pd.rasterSampleCount=4; pd.colorAttachments[0].pixelFormat=td.pixelFormat;
+    NSError *error=nil;
+    id<MTLRenderPipelineState> pipe=[gpu newRenderPipelineStateWithDescriptor:pd error:&error];
+    require(pipe && ms,error.description ?: @"4x MSAA input");
+    MTLRenderPassDescriptor *pass=[MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture=ms;
+    pass.colorAttachments[0].loadAction=MTLLoadActionClear;
+    pass.colorAttachments[0].storeAction=MTLStoreActionStore;
+    id<MTLCommandBuffer> cmd=[queue commandBuffer];
+    id<MTLRenderCommandEncoder> draw=[cmd renderCommandEncoderWithDescriptor:pass];
+    [draw setRenderPipelineState:pipe];
+    uint32_t base=20;
+    [draw setFragmentBytes:&base length:4 atIndex:0];
+    [draw drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [draw endEncoding]; finish(cmd);
+
+    id<MTLTexture> layers=samplingTexture(4,8,NO,MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite);
+    id<MTLTexture> out=samplingTexture(4,1,NO,MTLTextureUsageShaderWrite);
+    arrayFragmentPixel(@"khronosVertices", ^(id<MTLRenderCommandEncoder> enc) {
+        [enc setFragmentTexture:ms atIndex:0]; [enc setFragmentTexture:layers atIndex:1];
+        [enc setFragmentTexture:out atIndex:2];
+    });
+    NSMutableArray *values=[NSMutableArray new];
+    for (NSNumber *channel in floatTexel(out,2,3,0)) [values addObject:@(lround(channel.doubleValue*255))];
+    [values addObjectsFromArray:floatTexel(layers,2,3,7)];
+    [values addObjectsFromArray:floatTexel(layers,1,2,4)];
+    [values addObjectsFromArray:floatTexel(out,0,0,0)];
+    return values;
+}
+
+static NSArray *indirectTextureWrite(void) {
+    const uint32_t data[]={3,777,0,0};
+    id<MTLBuffer> first=words(data,4), second=words(data,4), third=words(data,4);
+    ((uint64_t *)first.contents)[1]=second.gpuAddress;
+    ((uint64_t *)second.contents)[1]=third.gpuAddress;
+    ((uint32_t *)second.contents)[0]=7; ((uint32_t *)third.contents)[0]=19;
+    MTLTextureDescriptor *td=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA32Uint
+        width:2 height:1 mipmapped:NO];
+    td.storageMode=MTLStorageModeShared; td.usage=MTLTextureUsageShaderWrite;
+    id<MTLTexture> image=[gpu newTextureWithDescriptor:td];
+    const uint32_t initial[]={91,92,93,94,101,102,103,104};
+    [image replaceRegion:MTLRegionMake2D(0,0,2,1) mipmapLevel:0 withBytes:initial bytesPerRow:32];
+    struct { uint64_t address; MTLResourceID texture; } descriptors={first.gpuAddress,image.gpuResourceID};
+    id<MTLBuffer> root=[gpu newBufferWithBytes:&descriptors length:sizeof(descriptors) options:MTLResourceStorageModeShared];
+    dispatchAddresses(@"main0",@[root],@[first,second,third],@[image],nil,1);
+    uint32_t result[8];
+    [image getBytes:result bytesPerRow:32 fromRegion:MTLRegionMake2D(0,0,2,1) mipmapLevel:0];
+    NSMutableArray *values=[NSMutableArray new];
+    for (unsigned i=0; i<8; ++i) [values addObject:@(result[i])];
+    return values;
+}
+
 static NSArray *comparisonPixels(void) {
     if (![kind hasPrefix:@"khronos-rel-unordered"])
         return arrayFragmentPixel(@"comparisonVertices", nil);
@@ -2228,6 +2374,12 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     else if ([kind isEqual:@"packed-vectors"]) values = packedVectors();
     else if ([kind isEqual:@"fast-math"]) values = fastMath();
     else if ([kind isEqual:@"matrix-scale"]) values = matrixScale();
+    else if ([kind isEqual:@"texture-sampling"]) values = textureSampling();
+    else if ([kind isEqual:@"texture-mip-clamp"]) values = clampedSamples();
+    else if ([kind hasPrefix:@"khronos-color-"]) values = colorSampling();
+    else if ([kind isEqual:@"khronos-fence-compute"]) values = fencedCompute();
+    else if ([kind isEqual:@"khronos-fence-fragment"]) values = fencedFragment();
+    else if ([kind isEqual:@"khronos-indirect-write"]) values = indirectTextureWrite();
     else if ([kind isEqual:@"khronos-inverse-compute"]) values = inverseMatrices();
     else if ([kind isEqual:@"khronos-inverse-vertex"]) values = inverseVertex();
     else if ([kind isEqual:@"high-multiply"]) values = highMultiply();
