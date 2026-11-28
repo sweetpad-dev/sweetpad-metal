@@ -174,8 +174,9 @@ THREAD_IDS = {tag for tag in BUILTINS if tag.startswith("thread")}
 
 
 class Stage:
-    def __init__(self, entry, structs, aliases, md):
+    def __init__(self, entry, structs, aliases, md, storage_record):
         self.e, self.structs, self.aliases, self.md = entry, structs, aliases, md
+        self.storage_record = storage_record
         self.inputs, self.outputs, self.extra = [], [], []
         self.parameters, self.cpp_params, self.call, self.body_params = [], [], [], []
         self.output_types, self.values = [], []
@@ -214,7 +215,19 @@ class Stage:
             raise ValueError(f"unknown Metal structure '{name}'")
         return [Field.parse(s) for s in split(self.structs[name], ";")]
 
+    def concrete_layout(self, shape):
+        size, align, fields = shape
+        info = []
+        for offset, spelling, count, name, nested in fields:
+            element_size, _, members = self.concrete_layout(nested) if nested else self.layout(spelling)
+            if nested:
+                info.extend([string("air.struct_type_info"), self.md.node(*members)])
+            info.extend([integer(offset), integer(element_size), integer(count), string(spelling), string(name)])
+        return size, align, info
+
     def layout(self, name):
+        if "<" in name:
+            return self.concrete_layout(self.storage_record(name))
         if name not in self.structs:
             if name in ("atomic_int", "atomic_uint"):
                 return 4, 4, [integer(0), integer(4), integer(0), string(name[7:]), string("__s")]
@@ -230,7 +243,7 @@ class Stage:
             return size, size, []
         offset, alignment, info = 0, 1, []
         for field in self.fields(name):
-            exact(field.attrs, {"raster_order_group"})
+            exact(field.attrs, {"raster_order_group", "position", "user"})
             if field.attrs.get("raster_order_group", "0") != "0":
                 raise ValueError("only raster order group zero is implemented")
             size, align, nested = self.layout(field.type)
@@ -243,7 +256,8 @@ class Stage:
                     integer(size),
                     integer(math.prod(field.dimensions) if field.dimensions else 0),
                     string(
-                        "metal::_atomic" if field.type in {"atomic_uint", "atomic_int"} else field.type
+                        "metal::_atomic" if field.type in {"atomic_uint", "atomic_int"} else
+                        field.type.partition("<")[0] if nested else field.type
                     ),
                     string(field.name),
                 ]
@@ -362,12 +376,13 @@ class Stage:
             else:
                 exact(f.attrs, {"user", *INTERPOLATION})
                 tags = [string("air.fragment_input"), varying(f), *interpolation(f)]
-        elif self.e.kind == "vertex" and "attribute" in f.attrs:
+        elif self.e.kind in {"vertex", "kernel"} and "attribute" in f.attrs:
             exact(f.attrs, {"attribute"})
             slot = int(f.attrs["attribute"])
             if not 0 <= slot < 31:
                 raise ValueError("vertex attribute index must be between 0 and 30")
-            tags = [string("air.vertex_input"), string("air.location_index"), integer(slot), integer(1)]
+            kind = "air.vertex_input" if self.e.kind == "vertex" else "air.stage_in"
+            tags = [string(kind), string("air.location_index"), integer(slot), integer(1)]
         else:
             raise ValueError(f"unsupported {self.e.kind} stage input '{f.name}'")
         return self.input(ir, f.type, tags + label(f.type, f.name))

@@ -62,6 +62,7 @@ ENTRIES = {
     "bool-vectors": ("booleanLanes", 2),
     "initializer-list": ("listValues", 2),
     "fractional-parts": ("parts", 2),
+    "fixed-buffer": ("fixed", 2),
     "helper": ("helper", 1),
 }
 PROBES = {
@@ -86,6 +87,7 @@ PROBES = {
     "bool-vectors": "BoolVectors.metal",
     "initializer-list": "Initializers.metal",
     "fractional-parts": "FractionalParts.metal",
+    "fixed-buffer": "FixedBuffer.metal",
     "helper": "Helper.metal",
     "specialization": "Specialization.metal",
 }
@@ -119,6 +121,7 @@ EXPECTED = {
     "texture-shapes": [4,33,55,2,58,106,23,2,29,37,2,112,140,777],
     "bool-vectors": [2,4,4,4,0,1,11,50,777,1,0,1,0,1,1,0,1,1,85],
     "initializer-list": [0,13,85,777],
+    "fixed-buffer": [3,91,0x40400000,91,91,91,91,91,17,7,91,0x40e00000,91,91,91,91,91,17,777],
     "fractional-parts": [0xbf400000,0x80000000,0,0x80000000,0xbf800000,0x80000000,
                          0x7f800000,0xc0400000,0xba00,0x8000,0x80000000,0x80000000,777],
     "helper": [128, 128],
@@ -158,6 +161,20 @@ KHRONOS_RUNTIME = {
     "frag/constant-array.frag": "khronos-constant-array",
     "frag/gather-compare-const-offsets.frag": "khronos-gather-offsets",
     "vert/return-array.vert": "khronos-return-array",
+    "masking/write-outputs.mask-location-0.for-tess.vert": "khronos-mask-location0",
+    "masking/write-outputs.mask-location-1.for-tess.vert": "khronos-mask-location1",
+    "masking/write-outputs.mask-point-size.for-tess.vert": "khronos-mask-point",
+    "vert/basic.for-tess.vert": "khronos-capture-basic-compute",
+    "vert/leaf-function.for-tess.vert": "khronos-capture-leaf-compute",
+    "vert/basic.capture.vert": "khronos-capture-basic-vertex",
+    "vert/leaf-function.capture.vert": "khronos-capture-leaf-vertex",
+    "vert/no_stage_out.for-tess.vert": "khronos-stage-copy",
+    "vert/block-io-component-store.for-tess.vert": "khronos-stage-block",
+    "vert/array-component-io.for-tess.invalid.vert": "khronos-stage-components",
+    "vert/clip-copy.for-tess.vert": "khronos-mask-clip",
+    "asm/comp/block-name-alias-global.asm.comp": "khronos-padded-aliases",
+    "comp/struct-packing.comp": "khronos-padded-structs",
+    "frag/struct-array-stride-padded-element.frag": "khronos-padded-lights",
 }
 EXPECTED.update(
     {
@@ -191,6 +208,18 @@ EXPECTED.update(
         "khronos-constant-array": [83,83,83,83],
         "khronos-gather-offsets": [0,1,1,1,0,0,1,1,0,0,0,1],
         "khronos-return-array": [255,0,0,255,256],
+        "khronos-mask-location0": ([2]*4 + [3]*4 + [4,1,0.5])*4 + [777],
+        "khronos-mask-location1": ([1]*4 + [3]*4 + [4,1,0.5])*4 + [777],
+        "khronos-mask-point": ([1]*4 + [2]*4 + [3]*4 + [1,0.5])*4 + [777],
+        "khronos-mask-clip": ([1,2,-1,-2]*2 + [1,2,3,4,1,2,-1,-2])*4 + [777],
+        "khronos-stage-copy": [1,2,3,4,101,102,103,104,777],
+        "khronos-stage-block": [1,2,3,1,11,12,13,14,1,2,3,4,101,102,103,1,111,112,113,114,101,102,103,104,777],
+        "khronos-stage-components": [2,4,11,12,13,14,21,22,23,24,41,42,43,44,
+                                     102,104,111,112,113,114,121,122,123,124,141,142,143,144,777],
+        "khronos-padded-aliases": [12,54,777,39,91,777],
+        "khronos-padded-lights": [3,7,0,1,3,7,5,1,3,7,10,1],
+        "khronos-padded-structs": [1,2,5,9,10,11,12,13,14,15,17,21,22,25,125,291,457,32,33,34,35,37,
+                                   41,42,43,45,49,50,77,78,-1,777],
         "khronos-barycentric": [
             0x0b9f, 0x20b5, 0, 0, 0x0b75, 0x208a, 0x359f, 0,
             0x0b4a, 0x2060, 0x3575, 0x4a8a, 0x0b20, 0x2035, 0x354a, 0x4a60],
@@ -205,6 +234,10 @@ EXPECTED.update(
             0x435e7f30, 0x48557239, 0x4f496345, 0x59394e53, 0x445a7d31, 0x49537239, 0x4e496543, 0x553c554f],
     }
 )
+
+for captured in ("basic-compute", "leaf-compute", "basic-vertex", "leaf-vertex"):
+    EXPECTED["khronos-capture-" + captured] = [
+        4,5,6,3,4,15,1, -1,-2,-3,15,22,39,1, 11,12,13,-3,7,23,1] * 2 + [777]
 
 
 def check(*args):

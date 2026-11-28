@@ -70,12 +70,12 @@ class Module:
                 if not symbol:
                     raise ValueError(f"{path}: unsupported AIR entry name")
                 public = b""
-                if kind == "vertex":
+                if kind in {"vertex", "kernel"}:
                     inputs = re.search(r"@[^,]+, !\d+, !(\d+)", node)
                     if not inputs:
-                        raise ValueError(f"{path}: missing vertex inputs")
+                        raise ValueError(f"{path}: missing {kind} inputs")
                     arguments = [nodes[n] for n in re.findall(r"!(\d+)", nodes[inputs[1]])]
-                    public = vertex_attributes(arguments)
+                    public = stage_attributes(arguments)
                 constants = public_table(ir, named("function_constants"))
                 if constants:
                     public += tag(b"CNST", constants)
@@ -96,7 +96,7 @@ def record(data):
     return struct.pack("<I", len(data) + 8) + data + b"ENDT"
 
 
-def vertex_attributes(arguments):
+def stage_attributes(arguments):
     # Metal reflection uses the scalar MTLDataType followed by vector width.
     bases = {
         "float": 3,
@@ -110,7 +110,7 @@ def vertex_attributes(arguments):
     }
     names, types, slots = bytearray(), bytearray(), set()
     for arg in arguments:
-        if '!"air.vertex_input"' not in arg:
+        if '!"air.vertex_input"' not in arg and '!"air.stage_in"' not in arg:
             continue
         location = re.search(r'!"air.location_index", i32 (\d+), i32 1', arg)
         typ = re.search(r'!"air.arg_type_name", !"([a-z]+)([234]?)"', arg)

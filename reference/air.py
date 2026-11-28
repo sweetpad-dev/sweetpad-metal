@@ -110,7 +110,7 @@ def argument_activity(ir):
             changed = False
             for param in re.findall(r"!(\d+)", nodes[m[2]]):
                 value = nodes[param]
-                slot = re.match(r'i32 (\d+), !"air\.(?:vertex_input|buffer|indirect_buffer|texture|sampler)"', value)
+                slot = re.match(r'i32 (\d+), !"air\.(?:vertex_input|stage_in|buffer|indirect_buffer|texture|sampler)"', value)
                 if slot and slot[1] not in used:
                     inputs.append(node(value + ', !"air.arg_unused"'))
                     changed = True

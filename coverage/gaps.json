@@ -124,24 +124,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "1a2eea012a8b73b053b7504553067fdef8f3d7e1f47610151adb62d3cdc6013b": [
-    {
-      "diagnostic": "unsupported Metal value type 'spvPaddedArrayElement<S0_1, 32>'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "comp/struct-packing.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "1b40a2210d744603157cb315b08852cec4300110e52feb645700751e515862aa": [
     {
       "diagnostic": "no member named 'fence' in 'metal::texture2d_array<float, access::read_write>'",
@@ -265,24 +247,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "36ff03452bb8bfb996fd20f818ad7fd86ee3b9dd6ae7c62aadfeadfb44b39e7c": [
-    {
-      "diagnostic": "unsupported Metal attribute user",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "vert/basic.capture.vert"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "3711246a48783e944ddc27cb226141c5f53acbe4838552517b2ff2d1e40f5972": [
     {
       "diagnostic": "unsupported Metal value type 'const device t21*'",
@@ -355,24 +319,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "470f1fdcd79d94490adeff5a26228ab6a576cf1efd241c0f55354c41da36f283": [
-    {
-      "diagnostic": "unsupported kernel stage input 'aVertex'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "vert/leaf-function.for-tess.vert"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "531a80f375b94b455b244b20cbbdc3fd17e99b5444589cef71d156de9edce42d": [
     {
       "diagnostic": "unsupported Metal value type 'device Table_natural*'",
@@ -386,60 +332,6 @@
       ],
       "paths": [
         "asm/comp/bda-ptr-access-chain-loaded-pointer-array.spv16.msl23.asm.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "53a41442b823d95af92fbba231c7637637b52ab892be65d1c2823819b8f81b58": [
-    {
-      "diagnostic": "unsupported kernel stage input '_RESERVED_IDENTIFIER_FIXUP_19'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "vert/no_stage_out.for-tess.vert"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "56b6752a33498ead58bd4fcbba60272ba27591d10e7ef0360d03d7f2c3e8b56a": [
-    {
-      "diagnostic": "unsupported Metal attribute user",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "vert/leaf-function.capture.vert"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "5db6cdf7fabd0758554f5fe66849aa7dd7334d83f8c2dbdc598804e3b52a8ae4": [
-    {
-      "diagnostic": "unsupported kernel stage input 'pos'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "vert/block-io-component-store.for-tess.vert"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"
@@ -476,24 +368,6 @@
       ],
       "paths": [
         "frag/fp16-trancendentals.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "69abdc5c355fa87c06042e9faac7f531a1e644445346647f52327a73789ed2e9": [
-    {
-      "diagnostic": "unsupported Metal value type 'spvPaddedArrayElement<SpotLight, 64>'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "frag/struct-array-stride-padded-element.frag"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"
@@ -553,24 +427,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "8c1e9596d899500a6b7afbe76528cf85b1b65161d71aca78b0b2a4b14b235388": [
-    {
-      "diagnostic": "unsupported Metal value type 'spvUnsafeArray<float, 2>'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "masking/write-outputs.mask-location-0.for-tess.vert"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "8ec52fa63dae9889cb7850e5243dfa6be692299c911edbb75e7e27178f537701": [
     {
       "diagnostic": "no viable conversion from 'int __attribute__((ext_vector_type(2)))' (vector of 2 'int' values) to 'bool2'",
@@ -607,24 +463,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "93e65fcd9e2f712941256d347c76f1f7a42ad5daaf3e2ff798dfe31c4e1fa487": [
-    {
-      "diagnostic": "unsupported Metal value type 'spvUnsafeArray<float, 2>'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "masking/write-outputs.mask-point-size.for-tess.vert"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "957b6746dcab1f00885f608eefe6a4a1e0246c91b2ee1ce9f3d3953daa4e3e25": [
     {
       "diagnostic": "unsupported Metal address-space parameter 'raytracing::acceleration_structure<raytracing::instancing>'",
@@ -638,24 +476,6 @@
       ],
       "paths": [
         "comp/ray-query.spv14.vk.ios.msl24..invalid.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "9697f99af5db08df6af9d60d1dfb552aa446c5b80ea6a8e9d5525726f2ac7d03": [
-    {
-      "diagnostic": "unsupported Metal value type 'spvUnsafeArray<float, 4>'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "vert/clip-copy.for-tess.vert"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"
@@ -812,24 +632,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "ae21bb97bd85ac280aea6d6421c670d40083c4a787c7caf564117ba71104d29b": [
-    {
-      "diagnostic": "unsupported kernel stage input 'aVertex'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "vert/basic.for-tess.vert"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "baf766938c682b2a458588ba36e8aafc3ccb8c0f2236fad45f2072e82dbc05ce": [
     {
       "diagnostic": "unsupported kernel input 'gl_SubgroupInvocationID' (thread_index_in_simdgroup)",
@@ -897,24 +699,6 @@
       ],
       "paths": [
         "frag/stencil-export.msl21.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "c1bd32873647402c3e1817bddb157713e9c7cdcfc8be20505cd58cf888a876c0": [
-    {
-      "diagnostic": "unsupported Metal value type 'spvUnsafeArray<float, 2>'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "masking/write-outputs.mask-location-1.for-tess.vert"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"
@@ -1010,24 +794,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "ce35d852e95a7d9d14c7972a4cbe9cda04416f7e30958778558b2b4ef668a9b3": [
-    {
-      "diagnostic": "unsupported Metal value type 'spvPaddedArrayElement<A_2, 16>'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "asm/comp/block-name-alias-global.asm.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "cf4c8bc54ec3552ec54fe0316af6e4ec72aebc66e8d3a19f7fb940ed92fecbbe": [
     {
       "diagnostic": "no viable overloaded operator[] for type 'const __attribute__((address_space(2))) metal::float3x4' (aka 'const __attribute__((address_space(2))) matrix<float, 3, 4>')",
@@ -1041,24 +807,6 @@
       ],
       "paths": [
         "vert/read-from-row-major-array.vert"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "d2d1d10ec5263cf5caaae656e967b9a60c0d2a10965273f38b683bd7e8d5e06f": [
-    {
-      "diagnostic": "unsupported kernel stage input 'm_location_0'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "vert/array-component-io.for-tess.invalid.vert"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"

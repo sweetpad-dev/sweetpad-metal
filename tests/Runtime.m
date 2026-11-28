@@ -538,6 +538,184 @@ static NSArray *vectorConstruct(void) {
     return wordProbe(@"convertVectors", input, sizeof(input), 16);
 }
 
+static NSArray *maskedVertexOutputs(void) {
+    BOOL point = [kind isEqual:@"khronos-mask-point"];
+    BOOL clips = [kind isEqual:@"khronos-mask-clip"];
+    NSUInteger stride = point || clips ? 16 : 12;
+    NSUInteger used = clips ? 16 : point ? 14 : 11;
+    id<MTLBuffer> out = [gpu newBufferWithLength:5 * stride * sizeof(float) options:MTLResourceStorageModeShared];
+    float *data = out.contents;
+    for (NSUInteger i=0; i<5*stride; ++i) data[i] = 777;
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    [enc setComputePipelineState:computePipeline(function(candidate, @"main0"), nil)];
+    [enc setBuffer:out offset:0 atIndex:28];
+    [enc setStageInRegion:MTLRegionMake2D(0,0,2,2)];
+    [enc dispatchThreads:MTLSizeMake(3,2,1) threadsPerThreadgroup:MTLSizeMake(3,1,1)];
+    [enc endEncoding];
+    finish(cmd);
+    NSMutableArray *values = [NSMutableArray new];
+    // Ignore record padding. The last record must be untouched by the two out-of-grid lanes.
+    for (NSUInteger record=0; record<4; ++record)
+        for (NSUInteger j=0; j<used; ++j) [values addObject:@(data[record*stride+j])];
+    [values addObject:@(data[4*stride])];
+    return values;
+}
+
+static NSArray *fixedBuffer(void) {
+    uint32_t initial[19];
+    for (NSUInteger i=0; i<19; ++i) initial[i] = 91;
+    initial[0] = 3; initial[9] = 7; initial[18] = 777;
+    id<MTLBuffer> data = words(initial, 19);
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    [enc setComputePipelineState:computePipeline(function(candidate, @"fixed"), nil)];
+    [enc setBuffer:data offset:0 atIndex:28];
+    [enc dispatchThreads:MTLSizeMake(2,1,1) threadsPerThreadgroup:MTLSizeMake(2,1,1)];
+    [enc endEncoding];
+    finish(cmd);
+    return readWords(data, 19);
+}
+
+static NSArray *computeStageAttributes(void) {
+    BOOL copy = [kind isEqual:@"khronos-stage-copy"];
+    BOOL components = [kind isEqual:@"khronos-stage-components"];
+    NSUInteger count = copy ? 1 : components ? 4 : 2;
+    const NSUInteger locations[] = {0,1,2,4};
+    MTLStageInputOutputDescriptor *input = [MTLStageInputOutputDescriptor stageInputOutputDescriptor];
+    uint32_t vertices[2][16];
+    for (NSUInteger j=0; j<count; ++j) {
+        NSUInteger slot = locations[j];
+        input.attributes[slot].format = copy ? MTLAttributeFormatUInt4 : MTLAttributeFormatFloat4;
+        input.attributes[slot].bufferIndex = 1;
+        input.attributes[slot].offset = j*16;
+        for (NSUInteger i=0; i<2; ++i) for (NSUInteger lane=0; lane<4; ++lane) {
+            uint32_t v = (uint32_t)(100*i + 10*slot + lane + 1);
+            float f = v;
+            if (copy) vertices[i][j*4+lane] = v;
+            else memcpy(&vertices[i][j*4+lane], &f, sizeof(f));
+        }
+    }
+    input.layouts[1].stride = sizeof(vertices[0]);
+    input.layouts[1].stepFunction = MTLStepFunctionThreadPositionInGridX;
+    MTLComputePipelineDescriptor *d = [MTLComputePipelineDescriptor new];
+    d.computeFunction = function(candidate, @"main0");
+    d.stageInputDescriptor = input;
+    NSError *error = nil;
+    id<MTLComputePipelineState> ps = [gpu newComputePipelineStateWithDescriptor:d options:0 reflection:nil error:&error];
+    require(ps != nil, error.description);
+    NSUInteger stride = copy ? 4 : components ? 16 : 12;
+    id<MTLBuffer> out = [gpu newBufferWithLength:copy ? 16384 : 3*stride*4 options:MTLResourceStorageModeShared];
+    memset(out.contents, 0, out.length);
+    uint32_t *raw = out.contents;
+    raw[2*stride] = 777;
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    [enc setComputePipelineState:ps];
+    [enc setBytes:vertices length:sizeof(vertices) atIndex:1];
+    [enc setBuffer:out offset:0 atIndex:copy ? 0 : 28];
+    [enc setStageInRegion:MTLRegionMake2D(0,0,2,1)];
+    [enc dispatchThreads:MTLSizeMake(2,1,1) threadsPerThreadgroup:MTLSizeMake(2,1,1)];
+    [enc endEncoding];
+    finish(cmd);
+    NSMutableArray *values = [NSMutableArray new];
+    for (NSUInteger i=0; i<2; ++i) for (NSUInteger j=0; j<stride; ++j) {
+        if (components && (j == 0 || j == 2)) continue;
+        [values addObject:copy ? @(raw[i*stride+j]) : @(((float *)out.contents)[i*stride+j])];
+    }
+    [values addObject:@(raw[2*stride])];
+    return values;
+}
+
+static NSArray *packedLights(void) {
+    NSMutableArray *pixels = [NSMutableArray new];
+    for (NSNumber *number in @[@0,@3,@5]) {
+        int n = number.intValue;
+        float ubo[73] = {0};
+        for (unsigned i=0; i<4; ++i) {
+            ubo[16*i + 10] = i+1;
+            ubo[16*i + 11] = i+2;
+            ubo[16*i + 12] = 0.5f;
+        }
+        memcpy(ubo+64, &n, sizeof(n));
+        ubo[68] = 3; ubo[71] = 7; ubo[72] = 0.5f;
+        id<MTLBuffer> buffer = [gpu newBufferWithBytes:ubo length:sizeof(ubo) options:MTLResourceStorageModeShared];
+        [pixels addObjectsFromArray:arrayFragmentPixel(@"khronosVertices", ^(id<MTLRenderCommandEncoder> enc) {
+            [enc setFragmentBuffer:buffer offset:0 atIndex:0];
+        })];
+    }
+    return pixels;
+}
+
+static NSArray *capturedVertexOutputs(void) {
+    const float vertices[][8] = {{1,2,3,1,4,5,6,0}, {7,8,9,1,-1,-2,-3,0}, {-2,3,5,1,11,12,13,0}};
+    const float transform[] = {2,0,0,0, 0,3,0,0, 0,0,4,0, 1,-2,3,1};
+    id<MTLBuffer> out = [gpu newBufferWithLength:7 * 32 options:MTLResourceStorageModeShared];
+    float *data = out.contents;
+    for (NSUInteger i=0; i<7*8; ++i) data[i] = 777;
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    NSError *error = nil;
+    if ([kind hasSuffix:@"-compute"]) {
+        MTLStageInputOutputDescriptor *inputs = [MTLStageInputOutputDescriptor stageInputOutputDescriptor];
+        inputs.attributes[0].format = MTLAttributeFormatFloat4;
+        inputs.attributes[1].format = MTLAttributeFormatFloat3;
+        inputs.attributes[1].offset = 16;
+        inputs.attributes[0].bufferIndex = inputs.attributes[1].bufferIndex = 1;
+        inputs.layouts[1].stride = 32;
+        inputs.layouts[1].stepFunction = MTLStepFunctionThreadPositionInGridX;
+        MTLComputePipelineDescriptor *desc = [MTLComputePipelineDescriptor new];
+        desc.computeFunction = function(candidate, @"main0");
+        desc.stageInputDescriptor = inputs;
+        id<MTLComputePipelineState> pipe = [gpu newComputePipelineStateWithDescriptor:desc
+            options:MTLPipelineOptionNone reflection:nil error:&error];
+        require(pipe != nil, error.description);
+        id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+        [enc setComputePipelineState:pipe];
+        [enc setBytes:transform length:sizeof(transform) atIndex:0];
+        [enc setBytes:vertices length:sizeof(vertices) atIndex:1];
+        [enc setBuffer:out offset:0 atIndex:28];
+        [enc setStageInRegion:MTLRegionMake2D(0,0,3,2)];
+        [enc dispatchThreads:MTLSizeMake(3,2,1) threadsPerThreadgroup:MTLSizeMake(3,1,1)];
+        [enc endEncoding];
+    } else {
+        MTLVertexDescriptor *inputs = [MTLVertexDescriptor vertexDescriptor];
+        inputs.attributes[0].format = MTLVertexFormatFloat4;
+        inputs.attributes[1].format = MTLVertexFormatFloat3;
+        inputs.attributes[1].offset = 16;
+        inputs.attributes[0].bufferIndex = inputs.attributes[1].bufferIndex = 1;
+        inputs.layouts[1].stride = 32;
+        MTLRenderPipelineDescriptor *desc = [MTLRenderPipelineDescriptor new];
+        desc.vertexFunction = function(candidate, @"main0");
+        desc.vertexDescriptor = inputs;
+        desc.rasterizationEnabled = NO;
+        desc.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA8Unorm;
+        id<MTLRenderPipelineState> pipe = [gpu newRenderPipelineStateWithDescriptor:desc error:&error];
+        require(pipe != nil, error.description);
+        MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
+        MTLTextureDescriptor *target = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+            width:1 height:1 mipmapped:NO];
+        target.usage = MTLTextureUsageRenderTarget;
+        pass.colorAttachments[0].texture = [gpu newTextureWithDescriptor:target];
+        pass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
+        pass.colorAttachments[0].storeAction = MTLStoreActionDontCare;
+        id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:pass];
+        [enc setRenderPipelineState:pipe];
+        [enc setVertexBytes:transform length:sizeof(transform) atIndex:0];
+        [enc setVertexBytes:vertices length:sizeof(vertices) atIndex:1];
+        [enc setVertexBuffer:out offset:0 atIndex:28];
+        const uint32_t count = 3;
+        [enc setVertexBytes:&count length:sizeof(count) atIndex:29];
+        [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3 instanceCount:2 baseInstance:5];
+        [enc endEncoding];
+    }
+    finish(cmd);
+    NSMutableArray *values = [NSMutableArray new];
+    for (NSUInteger i=0; i<6; ++i)
+        for (NSUInteger j=0; j<8; ++j) if (j != 3) [values addObject:@(data[8*i+j])];
+    [values addObject:@(data[48])];
+    return values;
+}
+
 static NSArray *dispatchRegion(void) {
     uint32_t initial[] = {0, 0, 0, 0, 0, 0, 777};
     id<MTLBuffer> out = words(initial, 7);
@@ -1092,6 +1270,35 @@ static MTLComputePipelineReflection *runRecordKernel(NSArray<id<MTLBuffer>> *buf
     return reflection;
 }
 
+static NSArray *paddedAliasBuffers(void) {
+    const uint32_t initial[] = {99,99,777};
+    id<MTLBuffer> a = words(initial,3), b = words(initial,3);
+    id<MTLBuffer> srcA = [gpu newBufferWithLength:16384 options:MTLResourceStorageModeShared];
+    id<MTLBuffer> srcB = [gpu newBufferWithLength:16384 options:MTLResourceStorageModeShared];
+    const uint32_t first[] = {12,54}, second[] = {39,91};
+    memcpy(srcA.contents, first, sizeof(first));
+    memcpy(srcB.contents, second, sizeof(second));
+    runRecordKernel(@[a,srcA,b,srcB]);
+    return [readWords(a,3) arrayByAddingObjectsFromArray:readWords(b,3)];
+}
+
+static NSArray *paddedStructCopies(void) {
+    id<MTLBuffer> src = [gpu newBufferWithLength:1296 options:MTLResourceStorageModeShared];
+    id<MTLBuffer> dst = [gpu newBufferWithLength:1492 options:MTLResourceStorageModeShared];
+    float *in = src.contents, *out = dst.contents;
+    for (NSUInteger i=0; i<src.length/4; ++i) in[i] = (float)(i+1);
+    for (NSUInteger i=0; i<dst.length/4; ++i) out[i] = -1;
+    for (unsigned i=0; i<6; ++i) out[1312/4+i] = i+1;
+    out[1488/4] = 777;
+    runRecordKernel(@[dst,src]);
+    // Named members of the compact output, followed by an untouched record and guard word.
+    const NSUInteger offsets[] = {0,4,8,16,20,24,28,32,36,40,48,64,68,72,80,84,88,92,96,100,104,112,
+                                  128,132,136,144,152,156,208,212,224,1488};
+    NSMutableArray *values = [NSMutableArray new];
+    for (NSUInteger i=0; i<sizeof(offsets)/sizeof(offsets[0]); ++i) [values addObject:@(out[offsets[i]/4])];
+    return values;
+}
+
 static NSArray *khronosCopy(BOOL uniform) {
     const NSUInteger size = uniform ? 56 : 20;
     uint8_t initial[80], sentinel[80];
@@ -1537,6 +1744,13 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     }
     else if ([kind isEqual:@"vector-construct"]) values = vectorConstruct();
     else if ([kind isEqual:@"dispatch-region"]) values = dispatchRegion();
+    else if ([kind hasPrefix:@"khronos-mask-"]) values = maskedVertexOutputs();
+    else if ([kind hasPrefix:@"khronos-stage-"]) values = computeStageAttributes();
+    else if ([kind isEqual:@"khronos-padded-lights"]) values = packedLights();
+    else if ([kind isEqual:@"khronos-padded-aliases"]) values = paddedAliasBuffers();
+    else if ([kind isEqual:@"khronos-padded-structs"]) values = paddedStructCopies();
+    else if ([kind isEqual:@"fixed-buffer"]) values = fixedBuffer();
+    else if ([kind hasPrefix:@"khronos-capture-"]) values = capturedVertexOutputs();
     else if ([kind isEqual:@"khronos-swizzle"]) values = khronosSwizzle();
     else if ([kind isEqual:@"khronos-interpolation"] || [kind isEqual:@"khronos-pull"] ||
              [kind hasPrefix:@"khronos-barycentric"]) values = khronosInterpolation();

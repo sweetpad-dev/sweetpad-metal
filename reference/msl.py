@@ -326,6 +326,7 @@ def value_parameter_spaces(head, language):
 def parse(source, language, *, native_vectors=False):
     # Inspect only declaration boundaries. Leave expressions and function bodies to Clang.
     structs, aliases, entries, chunks = {}, {}, [], []
+    type_declarations = []
     thread_constructors = set(re.findall(r"\bbool[234]\b", source)) if not native_vectors else set()
     record_functions = set()
     template_aliases = set(re.findall(r"\btemplate\s*<[^;{}]+?>\s*using\s+(" + NAME + r")\s*=", source))
@@ -337,6 +338,8 @@ def parse(source, language, *, native_vectors=False):
     while i < len(source):
         if source[i] == ";":
             decl = source[start : i + 1]
+            if re.match(r"\s*(?:using\b|typedef\b|template\s*<[^;{}]+>\s*using\b)", decl):
+                type_declarations.append(decl)
             if "(" in decl and "=" not in decl.partition("(")[0]:
                 decl = value_parameter_spaces(decl, language)
             alias = re.fullmatch(r"\s*using\s+(" + NAME + r")\s*=\s*(.*?)\s*;", decl, re.S)
@@ -383,6 +386,7 @@ def parse(source, language, *, native_vectors=False):
                 if not alias:
                     raise ValueError("unsupported anonymous struct typedef")
                 structs[alias[1]] = body[1:-1]
+                type_declarations.append(f"struct {alias[1]} {body};")
                 chunks.append(f"struct {alias[1]} {body[:-1]} SP_COPY({alias[1]}) }};")
                 start = i = end + alias.end()
                 continue
@@ -416,6 +420,8 @@ def parse(source, language, *, native_vectors=False):
             aggregate = re.fullmatch(
                 r"\s*(?:template\s*<[^{};]+>\s*)?struct\s+(" + NAME + r")\s*", head, re.S
             )
+            if aggregate or re.match(r"\s*enum\b", head):
+                type_declarations.append(head + body + ";")
             if aggregate and not native_vectors and re.search(
                 r"\b" + aggregate[1] + r"\s*\([^;{}]*\)\s*thread\b", body
             ):
@@ -436,4 +442,4 @@ def parse(source, language, *, native_vectors=False):
         translated = vector_components() + translated
     if not native_vectors and "__sp_construct<" in translated:
         translated = DEPENDENT_CASTS + translated
-    return structs, aliases, entries, translated
+    return structs, aliases, entries, translated, type_declarations

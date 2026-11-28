@@ -2,6 +2,7 @@
 """Experimental native Linux metal and metallib drivers. Requires stock LLVM 14."""
 
 import argparse
+from functools import cache
 import os
 import re
 import shutil
@@ -13,6 +14,7 @@ from pathlib import Path
 from air import constant_tables, specialize_memory_copies, argument_activity
 import atomic
 import constants
+import layouts
 import threadgroup
 from library import Module, TARGET, library, unresolved_symbols, wrapped
 from msl import ATTR, attributes, parse, split, stdlib
@@ -181,9 +183,18 @@ def compile_air(args, work):
                 "only placement construction in thread storage with a discarded result is implemented"
             )
     specialized, function_constants = constants.lower(pre)
-    structs, aliases, entries, source_text = parse(specialized, language, native_vectors=native)
+    structs, aliases, entries, source_text, declarations = parse(specialized, language, native_vectors=native)
     md = Metadata()
-    stages = [Stage(e, structs, aliases, md) for e in entries]
+    @cache
+    def storage_record(name):
+        code = (stdlib(language, qualified_methods=True) + aggregates(pre)
+                + ATTR.sub("", "\n".join(declarations))
+                + f"\nstruct __sp_layout_probe {{ {name} element; }};\n"
+                  "static_assert(sizeof(__sp_layout_probe) > 0, \"incomplete Metal record\");\n")
+        dump = run([clang, "-x", "cl", "-target", "spir64", "-cl-std=clc++", "-cl-no-stdinc", "-nostdinc",
+                    "-Xclang", "-fdump-record-layouts", "-fsyntax-only", "-"], input=code.encode())
+        return layouts.instantiated(dump.decode(), declarations)
+    stages = [Stage(e, structs, aliases, md, storage_record) for e in entries]
     math = ["-ffast-math"] if args.math_mode == "fast" else ["-ffp-contract=off"]
     diag = ["--serialize-diagnostics", args.diagnostics] if args.diagnostics else []
     if native and not function_constants:

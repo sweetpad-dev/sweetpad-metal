@@ -106,6 +106,17 @@ class DriverTests(unittest.TestCase):
                 result = self.compile(source, "-std=" + mode, success=False)
                 self.assertIn("call to deleted constructor", result.stderr)
 
+    def test_kernel_stage_input_exports(self):
+        source = self.work / "input.metal"
+        source.write_text("#include <metal_stdlib>\nusing namespace metal;\n"
+                          "struct Input { float4 position [[attribute(0)]]; uint weight [[attribute(3)]]; };\n"
+                          "kernel void consume(Input in [[stage_in]], device float *out [[buffer(0)]]) "
+                          "{ out[0] = in.position.x; }\n")
+        self.compile(source, "-std=metal4.1")
+        self.invoke("metallib", "test.air", "-o", "input.metallib")
+        public = exports(self.work / "input.metallib", public=True)["consume"]
+        self.assertEqual(public["attributes"], {"position": [0,6,True], "weight": [3,33,False]})
+
     def air_ir(self):
         local = os.environ.get("SWEETPAD_METAL_TOOLS")
         dis = Path(local).resolve().parent / "libexec/llvm/llvm-dis" if local else None
