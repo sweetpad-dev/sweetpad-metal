@@ -553,6 +553,25 @@ def rejection(row):
     return diagnostic.removeprefix("sweetpad-metal: ").removeprefix("sweetpad metal: ").splitlines()[0] if diagnostic else ""
 
 
+def check_rejections(report, baseline):
+    controls = {name: rule for rule in json.loads((HERE / "rejections.json").read_text())
+                for name in rule["paths"]}
+    expected = set().union(*baseline["xcodeRejected"].values())
+    if controls.keys() != expected:
+        raise ValueError(f"unclassified or stale Xcode rejection controls: {sorted(controls.keys() ^ expected)}")
+    for version in report["versions"]:
+        rejected = set(baseline["xcodeRejected"][version])
+        for digest, paths in report["corpus"].items():
+            name = min(paths)
+            if name not in rejected:
+                continue
+            row = report["cases"][version + "-" + digest]
+            control = controls[name]
+            if row["status"] != control["phase"] or not re.search(control["diagnostic"], rejection(row)):
+                raise ValueError(f"{report['compiler']} {version} {name}: expected {control['phase']} "
+                                 f"with /{control['diagnostic']}/, observed {row['status']} {rejection(row)}")
+
+
 def check_baseline(report, root):
     baseline = json.loads((HERE / "coverage.json").read_text())
     if any(report[key] != baseline[key] for key in ("revision", "target")):
@@ -560,6 +579,7 @@ def check_baseline(report, root):
     groups = report["corpus"]
     if checksum(groups) != baseline["inventorySha256"]:
         raise ValueError("the pinned Khronos source inventory changed")
+    check_rejections(report, baseline)
     missing = []
     for v in report["versions"]:
         supported = supported_sources(baseline, v)

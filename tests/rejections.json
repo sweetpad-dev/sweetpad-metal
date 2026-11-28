@@ -1,0 +1,50 @@
+[
+  {
+    "phase": "compile-rejected",
+    "diagnostic": "no member named 'atomic_fetch_add' in 'metal::texture2d<",
+    "paths": [
+      "comp/atomic-image.msl31.comp",
+      "comp/coherent-image-atomic.msl31.argument.comp",
+      "comp/coherent-image-atomic.msl31.comp",
+      "frag/pixel-interlock-ordered.msl31.argument.frag",
+      "frag/pixel-interlock-ordered.msl31.frag"
+    ]
+  },
+  {
+    "phase": "compile-rejected",
+    "diagnostic": "no member named 'atomic_fetch_or' in 'metal::texture2d<",
+    "paths": [
+      "frag/frag-demote-checks.discard-checks.msl31.frag",
+      "frag/frag-discard-checks.discard-checks.msl31.frag"
+    ]
+  },
+  {
+    "phase": "compile-rejected",
+    "diagnostic": "unknown type name '(?:__sp_msl_)?atomic_float'",
+    "paths": [
+      "comp/atomic-float.msl3.comp"
+    ]
+  },
+  {
+    "phase": "compile-rejected",
+    "diagnostic": "unknown type name 'coherent'|device coherence requires MSL 3\\.2",
+    "paths": [
+      "comp/coherent.msl32.argument.comp",
+      "comp/coherent.msl32.comp"
+    ]
+  },
+  {
+    "phase": "compile-rejected",
+    "diagnostic": "undeclared identifier 'memory_order_seq_cst'",
+    "paths": [
+      "comp/barriers.msl32.comp"
+    ]
+  },
+  {
+    "phase": "compile-rejected",
+    "diagnostic": "(?:by-value )?parameter may not be qualified with an address space",
+    "paths": [
+      "asm/frag/pull-model-interpolation.asm.msl23.frag"
+    ]
+  }
+]

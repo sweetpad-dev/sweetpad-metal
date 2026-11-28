@@ -14,3 +14,4 @@
 0014-metal-texture-gather.patch
 0015-metal-ray-query-abi.patch
 0016-metal-atomic-record-names.patch
+0017-metal-frontend-test-invocations.patch

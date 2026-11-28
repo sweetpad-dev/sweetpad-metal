@@ -55,6 +55,8 @@ The command builds all six modes, compares every jointly built library's exports
 
 ## What is measured
 
+Every rejected Khronos input has a pinned build phase and diagnostic for its language mode. The local suite checks both compilers against the rejected feature, including the texture atomic method, memory order, or address-space restriction. Updating the oracle requires reviewing any newly rejected source. [Rejection controls](rejections.json)
+
 The six MSL modes are 2.4, 3.0, 3.1, 3.2, 4.0 and 4.1. The SPIRV-Cross snapshot has 451 files and 443 distinct source texts. The test compiles every distinct text in each mode, links each accepted unit, reads the export table, and loads every jointly built library on Metal. The independent binding comparison disassembles the linked libraries, follows the argument registrations of each exported stage, and compares resource kinds, slots, counts, access, names, nested argument-buffer layouts, sizes, alignment and activity. The release report records accepted and rejected cases by upstream path. [Khronos corpus](https://github.com/KhronosGroup/SPIRV-Cross/tree/78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4/reference/shaders-msl)
 
 | Function kind | Apple GPU observation |

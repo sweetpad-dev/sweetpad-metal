@@ -1,0 +1,19 @@
+diff --git a/clang/test/CodeGen/sweetpad-metal-components.metal b/clang/test/CodeGen/sweetpad-metal-components.metal
+--- a/clang/test/CodeGen/sweetpad-metal-components.metal
++++ b/clang/test/CodeGen/sweetpad-metal-components.metal
+@@ -1,5 +1,5 @@
+ // RUN: %clang -target spir64 -x metal -O1 -S -emit-llvm %s -o - | FileCheck %s
+-// RUN: %clang_cc1 -triple spir64 -x metal -DREJECTIONS -verify %s
++// RUN: %clang_cc1 -triple spir64 -x c++ -std=c++14 -fmetal-language -DREJECTIONS -verify %s
+ template<class T, int N> using vec = T __attribute__((ext_vector_type(N)));
+ using F2 = vec<float, 2>;
+ using F4 = vec<float, 4>;
+diff --git a/clang/test/CodeGen/sweetpad-metal-gather.metal b/clang/test/CodeGen/sweetpad-metal-gather.metal
+--- a/clang/test/CodeGen/sweetpad-metal-gather.metal
++++ b/clang/test/CodeGen/sweetpad-metal-gather.metal
+@@ -1,4 +1,4 @@
+-// RUN: %clang_cc1 -triple spir64 -x metal -O1 -emit-llvm -o - %s | FileCheck %s
++// RUN: %clang_cc1 -triple spir64 -x c++ -std=c++14 -fmetal-language -O1 -emit-llvm -o - %s | FileCheck %s
+ using float2 = float __attribute__((ext_vector_type(2)));
+ using float4 = float __attribute__((ext_vector_type(4)));
+ using int2 = int __attribute__((ext_vector_type(2)));

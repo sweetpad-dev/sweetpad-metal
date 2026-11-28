@@ -10,7 +10,7 @@ import sys
 import tempfile
 import unittest
 
-from verify import DRIVER, HERE, exports
+from verify import DRIVER, HERE, check_rejections, exports
 
 
 class DriverTests(unittest.TestCase):
@@ -30,6 +30,16 @@ class DriverTests(unittest.TestCase):
 
     def compile(self, source, *opts, target="air64-apple-macosx27.0", out="test.air", success=True):
         return self.invoke("metal", "-c", "-target", target, *opts, source, "-o", out, success=success)
+
+    def test_corpus_rejection_checks_phase_and_feature(self):
+        baseline = json.loads((HERE / "coverage.json").read_text())
+        source = "asm/frag/pull-model-interpolation.asm.msl23.frag"
+        row = {"status": "compile-rejected", "diagnostic": "error: parameter may not be qualified with an address space"}
+        report = {"compiler": "test", "versions": ["4.1"], "corpus": {"probe": [source]}, "cases": {"4.1-probe": row}}
+        check_rejections(report, baseline)
+        for override in ({"status": "link-rejected"}, {"diagnostic": "error: header not found"}):
+            with self.subTest(override=override), self.assertRaisesRegex(ValueError, "pull-model-interpolation"):
+                check_rejections({**report, "cases": {"4.1-probe": {**row, **override}}}, baseline)
 
     def test_coherent_device_operations_and_version_gates(self):
         src = self.work / "coherent.metal"

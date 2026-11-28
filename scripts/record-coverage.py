@@ -36,6 +36,8 @@ def main():
         sys.exit("requires the complete six-mode suite with matching runtime, registrations, and project")
     baseline_path = ROOT / "tests/coverage.json"
     baseline = read(baseline_path)
+    for result in (candidate, oracle):
+        verify.check_rejections(result, baseline)
     supported = {}
     for v in candidate["versions"]:
         gap_keys = report["corpusGaps"].keys()
