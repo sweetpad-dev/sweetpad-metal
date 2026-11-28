@@ -215,6 +215,7 @@
     "comp/packing-test-2.comp",
     "comp/raw-buffer-descriptor-aliasing.argument.discrete.device-argument-buffer.msl2.decoration-binding.comp",
     "comp/raw-buffer-descriptor-aliasing.argument.discrete.msl2.descriptor-binding.comp",
+    "comp/ray-query.spv14.vk.ios.msl24..invalid.comp",
     "comp/read-write-only.comp",
     "comp/rmw-matrix.comp",
     "comp/rmw-opt.comp",
@@ -346,8 +347,10 @@
     "frag/pls.frag",
     "frag/post-depth-coverage.ios.msl2.frag",
     "frag/private-variable-prototype-declaration.frag",
+    "frag/ray-query-object-in-function.spv14.vk.msl24.frag",
     "frag/read-cull-clip-distance-in-function.frag",
     "frag/readonly-ssbo.frag",
+    "frag/runtime_array_as_argument_buffer.msl3.argument-tier-1.rich-descriptor.frag",
     "frag/runtime_array_as_argument_buffer_buf.msl3.argument-tier-1.rich-descriptor.frag",
     "frag/sample-depth-propagate-state-from-resource.frag",
     "frag/sample-depth-separate-image-sampler.frag",
@@ -488,12 +491,12 @@
     "vulkan/vert/vulkan-vertex.vk.vert"
   ],
   "publicInterfaceSha256": {
-    "2.4": "375f41bad54094509f2b0a64e89887f54e06e8ff78fd066702dc54a49cc51034",
-    "3.0": "dc89ab6d07eb8ba8a03dc1e1fd236c220fa05b0cd5e12709dfc180f329abde74",
-    "3.1": "21c7a1512530aa095ba2c8690620b1a031ac83fa0d6290f8e5ae48439bc1ae43",
-    "3.2": "a9086a14d499b472ccf3076523e3a2bd1ba7d96c27f1c46791f6cbc8ad26b26e",
-    "4.0": "9abd38833331996b84b0978f80102ac46a3b3a8af1e3020f820c58f33dfd5bd7",
-    "4.1": "40d4df6235c9d165455b9a8a220ea9f9057f8e7c67bbd51cb6ab7a80e9c1fb1b"
+    "2.4": "a56d289334ecea2c12aa95030cf51ae7fab6b123fa32f3698661f4e6e77f85d0",
+    "3.0": "b7d5ab453ae0801dec9ee593acaab0dcbeaafaf374d53e054b4dcd0dd77d5e77",
+    "3.1": "0b7364d55f1c953f2820dd9433ae3142c6b42a1734c75eab2a53d5f7c88e8bf2",
+    "3.2": "7e9e52ea9aa6369329770e8a1ac13b257aa7b934f649089eb08fb546082a080d",
+    "4.0": "6f386a38767e766eb3dd9ef4a7ef4144ad639ae4f274b1443913bb50c68a0b8a",
+    "4.1": "7df983a59c534a7668d8902669d246aec7ecffb6884af6928fa4ee50bc60d0eb"
   },
   "revision": "78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4",
   "target": "air64-apple-macosx27.0",

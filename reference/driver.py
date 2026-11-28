@@ -15,6 +15,7 @@ from air import constant_tables, specialize_memory_copies, argument_activity, va
 import atomic
 import constants
 import layouts
+import raytracing
 import relations
 import threadgroup
 from library import Module, TARGET, library, unresolved_symbols, wrapped
@@ -141,7 +142,7 @@ def compile_air(args, work):
         header = work / name
         header.parent.mkdir(exist_ok=True)
         header.touch()
-        if name in ("metal_stdlib", "metal_texture", "metal_simdgroup", "metal_integer", "metal_type_traits"):
+        if name in ("metal_stdlib", "metal_texture", "metal_simdgroup", "metal_integer", "metal_type_traits", "metal_raytracing"):
             header.write_text(f"#pragma sweetpad_header {name}\n" + (CONST_ARG if name in ("metal_stdlib", "metal_texture") else ""))
         if name == "simd/simd.h":
             header.write_text("\n".join(
@@ -280,6 +281,9 @@ def compile_air(args, work):
     includes = (bundled_llvm() / "resources/include" if getattr(sys, "frozen", False)
                 else Path(__file__).resolve().parents[1] / "native/include")
     shared_headers = []
+    ray_header = "#pragma sweetpad_header metal_raytracing" in pre
+    if ray_header:
+        shared_headers.append("#define SWEETPAD_TRANSLATED_RAY\n" + (includes / "metal_raytracing").read_text())
     for header, names in (("metal_simdgroup", r"simd_(?:all|any|ballot|vote|shuffle|broadcast(?:_first)?)|quad_(?:all|any)"),
                           ("metal_integer", r"popcount|clz|ctz|extract_bits|absdiff|addsat|subsat|hadd|rhadd|min3|max3|median3"),
                           ("metal_type_traits", r"enable_if|is_integral")):
@@ -306,7 +310,7 @@ def compile_air(args, work):
         src.write_text(
             stdlib(language, qualified, storage_copies, constant_copies=constant_copies, math_available=not texture_header_only,
                    bool_vectors=comparison_scopes is not None or bool(re.search(r"\bbool[234]\b|\bvec\s*<\s*bool\s*,", pre)))
-            + aggregates(pre, storage_copies)
+            + aggregates(pre + (" float4x3" if ray_header else ""), storage_copies)
             + implementation
         )
         compiler = (
@@ -384,6 +388,7 @@ def compile_air(args, work):
 
 
 def finalize_air(ir, md, args, work, triple, level, language, entries, qualified_methods):
+    ir = raytracing.transform_columns(ir)
     md.add("version", integer(2), integer(level), integer(0))
     md.add("language_version", string("Metal"), integer(language[0]), integer(language[1]), integer(0))
     if level == 9 and "-apple-macosx" in triple:

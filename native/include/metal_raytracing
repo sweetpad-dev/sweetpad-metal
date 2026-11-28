@@ -1,0 +1,137 @@
+#ifndef SWEETPAD_METAL_RAYTRACING
+#define SWEETPAD_METAL_RAYTRACING
+
+#ifndef SWEETPAD_TRANSLATED_RAY
+#include <metal_stdlib>
+namespace metal {
+using float3 = float __attribute__((ext_vector_type(3)));
+struct float4x3 {
+    float3 columns[4];
+    float3 &operator[](unsigned column) { return columns[column]; }
+    const float3 &operator[](unsigned column) const { return columns[column]; }
+};
+}
+#endif
+
+struct _instance_acceleration_structure_t;
+struct _intersection_query_t;
+
+namespace metal {
+namespace raytracing {
+struct instancing {};
+struct triangle_data {};
+template<class... Tags> struct acceleration_structure;
+template<> struct acceleration_structure<instancing> {
+    _instance_acceleration_structure_t device *__handle;
+};
+using instance_acceleration_structure = acceleration_structure<instancing>;
+
+struct ray {
+    float3 origin, direction;
+    float min_distance, max_distance;
+    ray() = default;
+    ray(float3 o, float3 d, float low, float high)
+        : origin(o), direction(d), min_distance(low), max_distance(high) {}
+};
+
+enum class intersection_type : unsigned { none, triangle, bounding_box };
+enum class triangle_cull_mode : unsigned { none, front, back };
+enum class geometry_cull_mode : unsigned { none, triangle, bounding_box };
+enum class opacity_cull_mode : unsigned { none, opaque, non_opaque };
+enum class forced_opacity : unsigned { none, opaque, non_opaque };
+
+struct intersection_params {
+    triangle_cull_mode triangles = triangle_cull_mode::none;
+    geometry_cull_mode geometry = geometry_cull_mode::none;
+    opacity_cull_mode opacity = opacity_cull_mode::none;
+    forced_opacity forced = forced_opacity::none;
+    bool any = false;
+    void set_triangle_cull_mode(triangle_cull_mode v) { triangles = v; }
+    void set_geometry_cull_mode(geometry_cull_mode v) { geometry = v; }
+    void set_opacity_cull_mode(opacity_cull_mode v) { opacity = v; }
+    void force_opacity(forced_opacity v) { forced = v; }
+    void accept_any_intersection(bool v) { any = v; }
+};
+
+namespace __query {
+#ifdef __OPENCL_CPP_VERSION__
+using handle = __private _intersection_query_t *;
+#else
+using handle = _intersection_query_t *;
+#endif
+#define SP_QUERY_ABI(name) asm("air." #name "_intersection_query.instancing.triangle_data")
+handle allocate() SP_QUERY_ABI(allocate);
+void deallocate(handle) SP_QUERY_ABI(deallocate);
+void reset(handle, float3, float3, float, float, _instance_acceleration_structure_t device *,
+           unsigned, unsigned, unsigned, unsigned, unsigned, unsigned, unsigned, unsigned, unsigned, unsigned,
+           bool, bool) SP_QUERY_ABI(reset);
+bool next(handle) SP_QUERY_ABI(next);
+void abort(handle) SP_QUERY_ABI(abort);
+void commit_triangle(handle) SP_QUERY_ABI(commit_triangle_intersection);
+void commit_box(handle, float) SP_QUERY_ABI(commit_bounding_box_intersection);
+
+#define SP_QUERY_GETTERS(F) \
+    F(float, get_ray_min_distance) F(float, get_committed_distance) F(float, get_candidate_triangle_distance) \
+    F(unsigned, get_candidate_instance_id) F(unsigned, get_committed_instance_id) \
+    F(unsigned, get_candidate_user_instance_id) F(unsigned, get_committed_user_instance_id) \
+    F(unsigned, get_candidate_geometry_id) F(unsigned, get_committed_geometry_id) \
+    F(unsigned, get_candidate_primitive_id) F(unsigned, get_committed_primitive_id) \
+    F(float3, get_world_space_ray_direction) F(float3, get_world_space_ray_origin) \
+    F(float3, get_candidate_ray_origin) F(float3, get_candidate_ray_direction) \
+    F(float3, get_committed_ray_origin) F(float3, get_committed_ray_direction) \
+    F(float2, get_candidate_triangle_barycentric_coord) F(float2, get_committed_triangle_barycentric_coord) \
+    F(bool, is_candidate_non_opaque_bounding_box) F(bool, is_candidate_triangle_front_facing) \
+    F(bool, is_committed_triangle_front_facing) F(intersection_type, get_candidate_intersection_type) \
+    F(intersection_type, get_committed_intersection_type)
+#define SP_DECLARE(T, name) T name(handle) SP_QUERY_ABI(name) __attribute__((pure));
+SP_QUERY_GETTERS(SP_DECLARE)
+#undef SP_DECLARE
+
+#define SP_QUERY_TRANSFORMS(F) \
+    F(get_candidate_object_to_world_transform, 0) F(get_candidate_world_to_object_transform, 1) \
+    F(get_committed_object_to_world_transform, 2) F(get_committed_world_to_object_transform, 3)
+#if __has_builtin(__builtin_metal_ray_transform_column)
+#define SP_COLUMN(name, kind, index) __builtin_metal_ray_transform_column(query, kind, index)
+#else
+#define SP_DECLARE_COLUMN(name, index) float3 name##_##index(handle) asm("__sp_ray_" #name "_" #index) __attribute__((pure));
+#define SP_DECLARE_MATRIX(name, kind) SP_DECLARE_COLUMN(name, 0) SP_DECLARE_COLUMN(name, 1) SP_DECLARE_COLUMN(name, 2) SP_DECLARE_COLUMN(name, 3)
+SP_QUERY_TRANSFORMS(SP_DECLARE_MATRIX)
+#undef SP_DECLARE_MATRIX
+#undef SP_DECLARE_COLUMN
+#define SP_COLUMN(name, kind, index) __query::name##_##index(query)
+#endif
+}
+
+template<class... Tags> class intersection_query;
+template<> class intersection_query<instancing, triangle_data> {
+    __query::handle query;
+public:
+    intersection_query() : query(__query::allocate()) {}
+    ~intersection_query() { __query::deallocate(query); }
+    intersection_query(const intersection_query &) = delete;
+    intersection_query &operator=(const intersection_query &) = delete;
+    void reset(ray r, instance_acceleration_structure scene, unsigned mask = ~0u,
+               intersection_params p = {}) {
+        const unsigned curve = __METAL_VERSION__ >= 310 ? ~0u : 0u;
+        __query::reset(query, r.origin, r.direction, r.min_distance, r.max_distance, scene.__handle,
+                       mask, 0, unsigned(p.triangles), unsigned(p.geometry), unsigned(p.opacity),
+                       unsigned(p.forced), 3, curve, curve, 0, false, p.any);
+    }
+    bool next() { return __query::next(query); }
+    void abort() { __query::abort(query); }
+    void commit_triangle_intersection() { __query::commit_triangle(query); }
+    void commit_bounding_box_intersection(float t) { __query::commit_box(query, t); }
+#define SP_GET(T, name) T name() const { return __query::name(query); }
+    SP_QUERY_GETTERS(SP_GET)
+#undef SP_GET
+#define SP_MATRIX(name, kind) float4x3 name() const { return float4x3{SP_COLUMN(name, kind, 0), SP_COLUMN(name, kind, 1), SP_COLUMN(name, kind, 2), SP_COLUMN(name, kind, 3)}; }
+    SP_QUERY_TRANSFORMS(SP_MATRIX)
+#undef SP_MATRIX
+};
+#undef SP_QUERY_TRANSFORMS
+#undef SP_COLUMN
+#undef SP_QUERY_GETTERS
+#undef SP_QUERY_ABI
+}
+}
+#endif

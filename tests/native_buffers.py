@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -13,7 +14,8 @@ clang = Path(sys.argv[1]).resolve()
 tools = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 oracle = json.loads((here.parent / "coverage/registrations.json").read_text())
 cases = [(here / "GpuAddress.metal", "walk", "stages/gpu-address"),
-         (here / "ConstantDimensions.metal", "gridAt", "stages/constant-dimensions")]
+         (here / "ConstantDimensions.metal", "gridAt", "stages/constant-dimensions"),
+         (here / "RayQuery.metal", "traceInstances", "stages/ray-query")]
 folder = here / "upstream/spirv-cross/reference/shaders-msl/asm/comp"
 for name in ("bda-ptr-access-chain-loaded-pointer", "bda-ptr-access-chain-loaded-pointer-array"):
     path = folder / (name + ".spv16.msl23.asm.comp")
@@ -29,6 +31,14 @@ with tempfile.TemporaryDirectory() as tmp:
                 "-std=c++17" if version >= 400 else "-std=c++14", f"-D__METAL_VERSION__={version}",
                 "-Werror=unknown-attributes", "-S", "-emit-llvm", "-O1", source, "-o", "-"], text=True)
             registered = bindings.signature({function: bindings.registration(ir, function)})
+            if function == "traceInstances":
+                for state in ("candidate", "committed"):
+                    for direction in ("object_to_world", "world_to_object"):
+                        symbol = f"@air.get_{state}_{direction}_transform_intersection_query.instancing.triangle_data"
+                        if not re.search(r"call \{ <3 x float>, <3 x float>, <3 x float>, <3 x float> \} " + re.escape(symbol), ir):
+                            raise ValueError(f"native Clang omitted the four-column return of {symbol} in {mode}")
+                if "__sp_ray_" in ir or "%struct._instance_acceleration_structure_t addrspace(1)*" not in ir:
+                    raise ValueError(f"native Clang omitted the ray resource ABI in {mode}")
             expected = oracle["registrations"][key]
             if mode not in expected.get(registered, []):
                 raise ValueError(f"native Clang record layout differs from Xcode for {source.name} in {mode}")
@@ -43,4 +53,4 @@ with tempfile.TemporaryDirectory() as tmp:
                 exports = bindings.export_signature(lib, mode)
                 if mode not in expected.get(linked, []) or mode not in oracle["exports"][key].get(exports, []):
                     raise ValueError(f"linked record kernel differs from Xcode for {source.name} in {mode}")
-print("Native record layouts match Xcode for recursive pointers, named array bounds and both Khronos kernels in all six modes.")
+print("Native buffer and acceleration structure registrations match Xcode in all six modes.")

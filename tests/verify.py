@@ -64,6 +64,7 @@ ENTRIES = {
     "numeric-float": ("finiteMath", 2),
     "constant-dimensions": ("gridAt", 2),
     "specialized-storage": ("readSettings", 2),
+    "ray-query": ("traceInstances", 2),
     "vector-construct": ("convertVectors", 2),
     "dispatch-region": ("dispatchRegion", 2),
     "texture-shapes": ("textureShapes", 2),
@@ -100,6 +101,7 @@ PROBES = {
     "numeric-float": "NumericFloat.metal",
     "constant-dimensions": "ConstantDimensions.metal",
     "specialized-storage": "SpecializedStorage.metal",
+    "ray-query": "RayQuery.metal",
     "vector-construct": "VectorConstruct.metal",
     "dispatch-region": "DispatchRegion.metal",
     "texture-shapes": "TextureShapes.metal",
@@ -113,6 +115,10 @@ PROBES = {
     "helper": "Helper.metal",
     "specialization": "Specialization.metal",
 }
+RAY_TRIANGLE = [0.125,2.25,-1,1,0,0,37,-1,2,-2,1,0.25,0.25,1,1,0,37,0.25,2,-2,0,-7]
+RAY_BOX = [0.125,3.5,-1,2,1,0,53,-1,2,-2,1,-7,-7,2,0.875,0,53,1.5,2,-2,-7,-7]
+# Unvisited candidates and the unused trailing word keep their initial sentinel.
+RAY_MISSES = [value for x in (8,2.25) for value in [0.125,x,-1,*([-7]*10),0,*([-7]*8)]]
 EXPECTED = {
     "multisample-sampler": [1,2,3,4,0,0,0,0,21,22,23,24,0xffffffff],
     "depth-cube": [2,11,0,1,15,777],
@@ -160,6 +166,7 @@ EXPECTED = {
     "descriptor-record": [14,25,36,47,777],
     "constant-dimensions": [18,26,777],
     "specialized-storage": [14,0x10000000a,13,7,777,0x100000017,0x200000009,19,37,777],
+    "ray-query": RAY_TRIANGLE + RAY_BOX + RAY_MISSES + RAY_TRIANGLE,
 }
 KHRONOS_RUNTIME = {
     "asm/vert/copy-memory-interface.asm.vert": "khronos-vertex",
@@ -177,6 +184,9 @@ KHRONOS_RUNTIME = {
     "comp/type_casting_i64.msl22.comp": "khronos-long-casts",
     "comp/composite-array-initialization.force-native-array.comp": "khronos-composite-array",
     "vert/return-array.force-native-array.vert": "khronos-native-return-array",
+    "comp/ray-query.spv14.vk.ios.msl24..invalid.comp": "khronos-ray-pipeline",
+    "frag/ray-query-object-in-function.spv14.vk.msl24.frag": "khronos-ray-fragment",
+    "frag/runtime_array_as_argument_buffer.msl3.argument-tier-1.rich-descriptor.frag": "khronos-ray-descriptors",
     "asm/frag/ord-not-equal.asm.frag": "khronos-rel-ordered",
     "asm/frag/unord-relational-op.asm.frag": "khronos-rel-unordered",
     "asm/frag/unord-relational-op.relax-nan.asm.frag": "khronos-rel-unordered-relaxed",
@@ -271,6 +281,9 @@ EXPECTED.update(
         "khronos-long-casts": [11,777,95,777,32,777],
         "khronos-composite-array": [5,4,777,9.5,4,777],
         "khronos-native-return-array": [255,0,0,255,256],
+        "khronos-ray-pipeline": ["pipeline-created"],
+        "khronos-ray-fragment": [1.0625,0.5625,0.25,1,-1,-1,-1,-1],
+        "khronos-ray-descriptors": [1,0],
         "khronos-rel-ordered": [0,4,0,4],
         "khronos-rel-unordered": [3,3,3,3,5,5,5,5],
         "khronos-rel-unordered-relaxed": [3,3,3,3,5,5,5,5],
@@ -802,6 +815,8 @@ def compare(args):
                     probe = KHRONOS_RUNTIME[path]
                     row = runtime[v + "-" + probe] = observe(probe, key)
                     row["path"] = path
+                    if probe == "khronos-ray-pipeline":
+                        row["pipelineOnly"] = "The original aborts a query before reset and commits without a valid candidate."
                     row["match"] = equal and all(
                         row[n].get("values") == EXPECTED[probe] for n in ("xcode", host)
                     )

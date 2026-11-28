@@ -1,0 +1,114 @@
+diff --git a/clang/lib/CodeGen/CGMetal.cpp b/clang/lib/CodeGen/CGMetal.cpp
+--- a/clang/lib/CodeGen/CGMetal.cpp
++++ b/clang/lib/CodeGen/CGMetal.cpp
+@@ -24,7 +24,11 @@
+   if (!RD || !(RD = RD->getDefinition()) || RD->field_empty())
+     return {};
+   const auto *NS = dyn_cast<NamespaceDecl>(RD->getDeclContext());
+-  if (!NS || !NS->getParent()->isTranslationUnit() || NS->getName() != "metal")
++  const auto *Outer = NS ? dyn_cast<NamespaceDecl>(NS->getParent()) : nullptr;
++  bool Ray = Outer && Outer->getParent()->isTranslationUnit() &&
++             Outer->getName() == "metal" && NS->getName() == "raytracing" &&
++             RD->getName() == "acceleration_structure";
++  if (!Ray && (!NS || !NS->getParent()->isTranslationUnit() || NS->getName() != "metal"))
+     return {};
+   auto I = RD->field_begin();
+   const FieldDecl *Field = *I++;
+@@ -32,7 +36,7 @@
+       !Field->getType()->isPointerType())
+     return {};
+   StringRef Name = RD->getName();
+-  if (Name != "sampler" && Name != "texture2d" &&
++  if (!Ray && Name != "sampler" && Name != "texture2d" &&
+       Name != "texture2d_ms" && Name != "texture2d_ms_array")
+     return {};
+   return Field->getType();
+@@ -306,6 +310,11 @@
+         TypeName = (Spec->getName() + "<" + Args[0].getAsType().getAsString(Policy) +
+                     ", " + Accesses[Access] + ">").str();
+       }
++    } else if (Kind == "buffer" && !getMetalResourceHandle(Ty).isNull() &&
++               Ty->getAsCXXRecordDecl()->getName() == "acceleration_structure") {
++      Fields[1] = Text("air.instance_acceleration_structure");
++      Fields.push_back(Text("air.read"));
++      TypeName = "acceleration_structure<instancing>";
+     } else if (Kind == "buffer" && (Ty->isPointerType() || Ty->isReferenceType())) {
+       if (!Buffers.describe(Fields, Ty->getPointeeType(), TypeName))
+         return;
+diff --git a/clang/include/clang/Basic/Builtins.def b/clang/include/clang/Basic/Builtins.def
+--- a/clang/include/clang/Basic/Builtins.def
++++ b/clang/include/clang/Basic/Builtins.def
+@@ -1686,6 +1686,7 @@
+ LANGBUILTIN(__builtin_metal_read_ms_array_i16_f32, "E4fv*1v*2E2UsUsUsUi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_sample_2d_f32, "E4fv*1v*2E2fbE2ibffUi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_sample_grad_2d_f32, "E4fv*1v*2E2fE2fE2ffbE2iUi", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_ray_transform_column, "E3fv*IiIi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_gather_2d_f32, "E4fv*1v*2E2fbE2iUiUi", "n", METAL_LANG)
+ 
+ // Builtins for os_log/os_trace
+diff --git a/clang/lib/CodeGen/CGBuiltin.cpp b/clang/lib/CodeGen/CGBuiltin.cpp
+--- a/clang/lib/CodeGen/CGBuiltin.cpp
++++ b/clang/lib/CodeGen/CGBuiltin.cpp
+@@ -3014,6 +3014,36 @@
+     Value *Data = llvm::ConstantInt::get(Int32Ty, 1);
+     Function *F = CGM.getIntrinsic(Intrinsic::prefetch, Address->getType());
+     return RValue::get(Builder.CreateCall(F, {Address, RW, Locality, Data}));
++  }
++  case Builtin::BI__builtin_metal_ray_transform_column: {
++    static const char *const Operations[] = {
++        "air.get_candidate_object_to_world_transform_intersection_query.instancing.triangle_data",
++        "air.get_candidate_world_to_object_transform_intersection_query.instancing.triangle_data",
++        "air.get_committed_object_to_world_transform_intersection_query.instancing.triangle_data",
++        "air.get_committed_world_to_object_transform_intersection_query.instancing.triangle_data"};
++    uint64_t Op = E->getArg(1)->EvaluateKnownConstInt(getContext()).getZExtValue();
++    uint64_t Column = E->getArg(2)->EvaluateKnownConstInt(getContext()).getZExtValue();
++    llvm::Type *Vec = ConvertType(E->getType());
++    if (Op >= 4 || Column >= 4) {
++      CGM.Error(E->getExprLoc(), "Metal ray transform and column indices must be in [0, 3]");
++      return RValue::get(llvm::UndefValue::get(Vec));
++    }
++    auto &Ctx = CGM.getLLVMContext();
++    auto *Query = llvm::StructType::getTypeByName(Ctx, "struct._intersection_query_t");
++    if (!Query)
++      Query = llvm::StructType::create(Ctx, "struct._intersection_query_t");
++    auto *Handle = Query->getPointerTo();
++    // The AIR result is four vector columns returned as a literal aggregate.
++    auto *Result = llvm::StructType::get(Ctx, {Vec, Vec, Vec, Vec});
++    auto Callee = CGM.getModule().getOrInsertFunction(
++        Operations[Op], llvm::FunctionType::get(Result, {Handle}, false));
++    auto *Fn = cast<llvm::Function>(Callee.getCallee());
++    Fn->setOnlyReadsMemory();
++    Fn->setOnlyAccessesArgMemory();
++    Fn->setDoesNotThrow();
++    auto *Call = Builder.CreateCall(Callee, {Builder.CreateBitCast(EmitScalarExpr(E->getArg(0)), Handle)});
++    Call->setAttributes(Fn->getAttributes());
++    return RValue::get(Builder.CreateExtractValue(Call, static_cast<unsigned>(Column)));
+   }
+   case Builtin::BI__builtin_metal_read_2d_f32:
+   case Builtin::BI__builtin_metal_read_2d_i16_f32:
+diff --git a/clang/test/CodeGen/sweetpad-metal-ray-query.cpp b/clang/test/CodeGen/sweetpad-metal-ray-query.cpp
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-ray-query.cpp
+@@ -0,0 +1,21 @@
++// RUN: %clang_cc1 -triple spir64 -x c++ -fmetal-language -O1 -emit-llvm -o - %s | FileCheck %s
++struct _instance_acceleration_structure_t;
++struct _intersection_query_t;
++namespace metal { namespace raytracing {
++struct instancing {};
++template<class> struct acceleration_structure;
++template<> struct acceleration_structure<instancing> {
++  _instance_acceleration_structure_t __attribute__((address_space(1))) *__handle;
++};
++}}
++using Scene = metal::raytracing::acceleration_structure<metal::raytracing::instancing>;
++using Vec = float __attribute__((ext_vector_type(3)));
++kernel void query(Scene scene [[buffer(3)]]) {}
++// CHECK-LABEL: @query(%struct._instance_acceleration_structure_t addrspace(1)*
++extern "C" Vec transform(_intersection_query_t *q) {
++  return __builtin_metal_ray_transform_column(q, 3, 2);
++}
++// CHECK-LABEL: @transform(
++// CHECK: call { <3 x float>, <3 x float>, <3 x float>, <3 x float> } @air.get_committed_world_to_object_transform_intersection_query.instancing.triangle_data
++// CHECK: extractvalue {{.*}}, 2
++// CHECK: !"air.instance_acceleration_structure", !"air.location_index", i32 3, i32 1, !"air.read"

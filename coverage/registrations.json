@@ -4678,6 +4678,16 @@
         "4.1"
       ]
     },
+    "stages/ray-query": {
+      "f7568cb047edb618267f9faea5225ef7e8117dddf5d4589bf5bd22e7a54be2b0": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
     "stages/relations": {
       "794065bdd88550b8417ce96d320bed4ecb072b74837f6088fd309777a32fa35a": [
         "2.4",
@@ -4883,6 +4893,7 @@
     "stages/numeric-integers": "62aa6c9e7b682ed0b6d880057af4b6d2391c3b9c07e8c81b9d3a1127f7ba2773",
     "stages/object": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/packed-vectors": "ce747445e679e08909fb48c0b8f82b7d521edb7cb7c7a0bbfb945f79a705a0d8",
+    "stages/ray-query": "f841fbdef45b96526fb7dd58dbf6bfed106359c8b24aef3544893065b691a48d",
     "stages/relations": "80c788fa2e4eae27b184da45d9d325db034403fa53bc1e4d25b055939ea28323",
     "stages/resource-arrays": "1634d8d31e1f5b72764d70da04739e770b86a3fa94ce4e27844d6874a540c050",
     "stages/specialization": "dd8803cc5f130f85e4cb3b6007590f058abaf8dfc20982ce4a4606237a2bb628",
@@ -9572,6 +9583,16 @@
     },
     "stages/packed-vectors": {
       "6fb20f19ed700dcc78cbd8e79df869af04eb506fd5d57dbae57daacd6869975a": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/ray-query": {
+      "199d1e9b87e76f72d16ce573c7113a0fda7aa135051ef40a0c839c96806360c0": [
         "2.4",
         "3.0",
         "3.1",

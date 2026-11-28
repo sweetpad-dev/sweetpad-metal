@@ -9,14 +9,36 @@ OPS = {"<", "<=", ">", ">=", "==", "!="}
 BEGIN = "#pragma sweetpad_comparison_body_begin"
 END = "#pragma sweetpad_comparison_body_end"
 VECTOR = r"(?:float|half|u?int|u?short|u?long|u?char)[234]"
+CONSTRUCTOR = re.compile(r"\b" + VECTOR + r"\s*\(")
+OPERATORS = re.compile(r"<<|>>|->|==|!=|<=|>=|[<>()]")
 
 
 def needed(source):
     if re.search(r"\bis(?:un)?ordered\s*\(", source):
         return True
-    return bool(re.search(r"==|!=|<=|>=|[<>]", source) and re.search(
-        r"\bbool[234]\b|\bvec\s*<\s*bool|\bauto\s+\w+\s*=|\b" + VECTOR +
-        r"\s*\([^;{}]*(?:==|!=|(?<!<)<(?!<)|(?<!>)>(?!>))", source))
+    if not re.search(r"==|!=|[<>]", source):
+        return False
+    if re.search(r"\bbool[234]\b|\bvec\s*<\s*bool|\bauto\s+\w+\s*=", source):
+        return True
+    # A comparison in a sibling argument does not convert a vector mask.
+    # Track nested calls so a scalar predicate following float3(...) leaves
+    # an otherwise native kernel on the direct Clang path.
+    for constructor in CONSTRUCTOR.finditer(source):
+        depth = 1
+        for token in OPERATORS.finditer(source, constructor.end()):
+            if token[0] in OPS:
+                return True
+            if token[0] == "(":
+                depth += 1
+            elif token[0] == ")":
+                depth -= 1
+                if depth == 0:
+                    following = source[token.end():].lstrip()
+                    comparison = OPERATORS.match(following)
+                    if comparison and comparison[0] in OPS:
+                        return True
+                    break
+    return False
 
 
 def add_scope(scopes, head, body):

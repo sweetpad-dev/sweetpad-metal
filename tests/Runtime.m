@@ -1655,17 +1655,7 @@ static NSArray *multisample(void) {
     finish(cmd);
     return readWords(dst, addressed ? 13 : 12);
 }
-static NSArray *traceRays(void) {
-    const float triangle[] = {0,0,0, 1,0,0, 0,1,0};
-    id<MTLBuffer> vertices = [gpu newBufferWithBytes:triangle length:sizeof(triangle) options:MTLResourceStorageModeShared];
-    MTLAccelerationStructureTriangleGeometryDescriptor *geom = [MTLAccelerationStructureTriangleGeometryDescriptor descriptor];
-    geom.vertexBuffer = vertices;
-    geom.vertexFormat = MTLAttributeFormatFloat3;
-    geom.vertexStride = 12;
-    geom.triangleCount = 1;
-    geom.opaque = NO;
-    MTLPrimitiveAccelerationStructureDescriptor *desc = [MTLPrimitiveAccelerationStructureDescriptor descriptor];
-    desc.geometryDescriptors = @[geom];
+static id<MTLAccelerationStructure> buildAcceleration(MTLAccelerationStructureDescriptor *desc) {
     MTLAccelerationStructureSizes sizes = [gpu accelerationStructureSizesWithDescriptor:desc];
     id<MTLAccelerationStructure> scene = [gpu newAccelerationStructureWithSize:sizes.accelerationStructureSize];
     id<MTLBuffer> scratch = [gpu newBufferWithLength:sizes.buildScratchBufferSize options:MTLResourceStorageModePrivate];
@@ -1674,6 +1664,144 @@ static NSArray *traceRays(void) {
     [builder buildAccelerationStructure:scene descriptor:desc scratchBuffer:scratch scratchBufferOffset:0];
     [builder endEncoding];
     finish(build);
+    return scene;
+}
+
+static id<MTLAccelerationStructure> primitiveScene(BOOL forBox, BOOL opaqueTriangle) {
+    const float triangle[] = {0,0,0, 1,0,0, 0,1,0};
+    MTLAccelerationStructureTriangleGeometryDescriptor *geom = [MTLAccelerationStructureTriangleGeometryDescriptor descriptor];
+    geom.vertexBuffer = [gpu newBufferWithBytes:triangle length:sizeof(triangle) options:MTLResourceStorageModeShared];
+    geom.vertexFormat = MTLAttributeFormatFloat3;
+    geom.vertexStride = 12;
+    geom.triangleCount = 1;
+    geom.opaque = opaqueTriangle;
+    MTLPrimitiveAccelerationStructureDescriptor *desc = [MTLPrimitiveAccelerationStructureDescriptor descriptor];
+    if (forBox) {
+        const float bounds[] = {1,0,0,2,1,0.25f};
+        MTLAccelerationStructureBoundingBoxGeometryDescriptor *box = [MTLAccelerationStructureBoundingBoxGeometryDescriptor descriptor];
+        box.boundingBoxBuffer = [gpu newBufferWithBytes:bounds length:sizeof(bounds) options:MTLResourceStorageModeShared];
+        box.boundingBoxCount = 1;
+        box.boundingBoxStride = sizeof(bounds);
+        box.opaque = NO;
+        desc.geometryDescriptors = @[box];
+    } else desc.geometryDescriptors = @[geom];
+    return buildAcceleration(desc);
+}
+
+static id<MTLAccelerationStructure> instanceScene(NSArray<id<MTLAccelerationStructure>> *primitives) {
+    MTLAccelerationStructureUserIDInstanceDescriptor instances[2] = {0};
+    require(primitives.count <= 2, @"too many ray probe instances");
+    for (NSUInteger n=0; n<primitives.count; ++n) {
+        for (unsigned i=0; i<3; ++i) instances[n].transformationMatrix.columns[i].elements[i] = 1;
+        instances[n].transformationMatrix.columns[3].x = 2;
+        instances[n].mask = 255;
+        instances[n].userID = n ? 53 : 37;
+        instances[n].accelerationStructureIndex = (uint32_t)n;
+        instances[n].options = MTLAccelerationStructureInstanceOptionTriangleFrontFacingWindingCounterClockwise;
+    }
+    MTLInstanceAccelerationStructureDescriptor *desc = [MTLInstanceAccelerationStructureDescriptor descriptor];
+    desc.instanceDescriptorType = MTLAccelerationStructureInstanceDescriptorTypeUserID;
+    desc.instanceDescriptorBuffer = [gpu newBufferWithBytes:instances length:primitives.count*sizeof(instances[0])
+        options:MTLResourceStorageModeShared];
+    desc.instanceCount = primitives.count;
+    desc.instancedAccelerationStructures = primitives;
+    return buildAcceleration(desc);
+}
+
+static NSArray *rayQueryValues(void) {
+    NSArray *primitives = @[primitiveScene(NO, NO),primitiveScene(YES, NO)];
+    id<MTLAccelerationStructure> scene = instanceScene(primitives);
+    float initial[5*22];
+    for (unsigned i=0; i<5*22; ++i) initial[i] = -7;
+    id<MTLBuffer> out = [gpu newBufferWithBytes:initial length:sizeof(initial) options:MTLResourceStorageModeShared];
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    [enc setComputePipelineState:computePipeline(function(candidate, @"traceInstances"),nil)];
+    [enc setAccelerationStructure:scene atBufferIndex:0];
+    for (id<MTLAccelerationStructure> primitive in primitives) [enc useResource:primitive usage:MTLResourceUsageRead];
+    [enc setBuffer:out offset:0 atIndex:1];
+    [enc dispatchThreads:MTLSizeMake(5,1,1) threadsPerThreadgroup:MTLSizeMake(5,1,1)];
+    [enc endEncoding];
+    finish(cmd);
+    NSMutableArray *values = [NSMutableArray new];
+    const float *p = out.contents;
+    for (unsigned i=0; i<5*22; ++i) [values addObject:@(p[i])];
+    return values;
+}
+
+static NSArray *rayQueryPixels(void) {
+    id<MTLAccelerationStructure> primitive = primitiveScene(NO, YES), scene = instanceScene(@[primitive]);
+    NSMutableArray *values = [NSMutableArray new];
+    for (NSNumber *u in @[@1.0625,@1.375]) {
+        float sample[] = {u.floatValue,0.5625f,0.25f,1};
+        id<MTLBuffer> input = [gpu newBufferWithBytes:sample length:sizeof(sample) options:MTLResourceStorageModeShared];
+        [values addObjectsFromArray:arrayFragmentPixel(@"rayVertex", ^(id<MTLRenderCommandEncoder> enc) {
+            [enc setVertexBuffer:input offset:0 atIndex:0];
+            [enc setFragmentAccelerationStructure:scene atBufferIndex:0];
+            [enc useResource:primitive usage:MTLResourceUsageRead stages:MTLRenderStageFragment];
+        })];
+    }
+    return values;
+}
+
+static NSArray *rayDescriptorVisibility(void) {
+    id<MTLAccelerationStructure> primitive = primitiveScene(NO, YES), scene = instanceScene(@[primitive]);
+    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+        width:1 height:1 mipmapped:NO];
+    td.usage = MTLTextureUsageShaderRead; td.storageMode = MTLStorageModeShared;
+    id<MTLTexture> texture = [gpu newTextureWithDescriptor:td];
+    uint32_t zero = 0;
+    [texture replaceRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0 withBytes:&zero bytesPerRow:4];
+    MTLSamplerDescriptor *sd = [MTLSamplerDescriptor new];
+    sd.supportArgumentBuffers = YES;
+    id<MTLSamplerState> sampler = [gpu newSamplerStateWithDescriptor:sd];
+    uint64_t imageID = texture.gpuResourceID._impl, sceneID = scene.gpuResourceID._impl;
+    uint64_t samplerIDs[9];
+    for (unsigned i=0; i<9; ++i) samplerIDs[i] = sampler.gpuResourceID._impl;
+    id<MTLBuffer> textures = [gpu newBufferWithBytes:&imageID length:8 options:MTLResourceStorageModeShared];
+    id<MTLBuffer> samplers = [gpu newBufferWithBytes:samplerIDs length:sizeof(samplerIDs) options:MTLResourceStorageModeShared];
+    id<MTLBuffer> scenes = [gpu newBufferWithBytes:&sceneID length:8 options:MTLResourceStorageModeShared];
+    const uint32_t ssboWords[] = {0,0};
+    id<MTLBuffer> ssbo = words(ssboWords,2), ubo = words(&zero,1);
+    uint64_t descriptors[124][2] = {0};
+    descriptors[0][0] = ssbo.gpuAddress;
+    descriptors[0][1] = descriptors[123][1] = sizeof(ssboWords);
+    id<MTLBuffer> storage = [gpu newBufferWithBytes:descriptors length:sizeof(descriptors) options:MTLResourceStorageModeShared];
+    NSArray *tables = @[textures,samplers,textures,samplers,storage,addressTable(@[ubo]),textures,scenes];
+    td.usage = MTLTextureUsageRenderTarget;
+    MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new];
+    pd.vertexFunction = function(consumer,@"rayDescriptorVertex");
+    pd.fragmentFunction = function(candidate,@"main0");
+    pd.colorAttachments[0].pixelFormat = td.pixelFormat;
+    pd.colorAttachments[0].writeMask = MTLColorWriteMaskNone;
+    NSError *error = nil;
+    id<MTLRenderPipelineState> pipe = [gpu newRenderPipelineStateWithDescriptor:pd error:&error];
+    require(pipe != nil,error.description);
+    NSMutableArray *values = [NSMutableArray new];
+    for (unsigned discard=0; discard<2; ++discard) {
+        *(uint32_t *)ssbo.contents = discard ? 2 : 0;
+        uint64_t initial = 0;
+        id<MTLBuffer> count = [gpu newBufferWithBytes:&initial length:8 options:MTLResourceStorageModeShared];
+        MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
+        pass.visibilityResultBuffer = count;
+        pass.colorAttachments[0].texture = [gpu newTextureWithDescriptor:td];
+        id<MTLCommandBuffer> cmd = [queue commandBuffer];
+        id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:pass];
+        [enc setRenderPipelineState:pipe];
+        [enc setVisibilityResultMode:MTLVisibilityResultModeCounting offset:0];
+        for (NSUInteger i=0; i<tables.count; ++i) [enc setFragmentBuffer:tables[i] offset:0 atIndex:i];
+        for (id<MTLResource> resource in @[ssbo,ubo,texture,scene,primitive])
+            [enc useResource:resource usage:MTLResourceUsageRead stages:MTLRenderStageFragment];
+        [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+        [enc endEncoding];
+        finish(cmd);
+        [values addObject:@(*(uint64_t *)count.contents)];
+    }
+    return values;
+}
+
+static NSArray *traceRays(void) {
+    id<MTLAccelerationStructure> scene = primitiveScene(NO, NO);
     id<MTLFunction> callback = function(candidate, @"acceptTriangle");
     id<MTLComputePipelineState> pipe = computePipeline(function(consumer, @"trace"), callback);
     MTLIntersectionFunctionTableDescriptor *td = [MTLIntersectionFunctionTableDescriptor new];
@@ -2633,6 +2761,14 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     else if ([kind isEqual:@"khronos-spec-composite"]) values = specializedComposite();
     else if ([kind isEqual:@"khronos-long-casts"]) values = longCasts();
     else if ([kind isEqual:@"khronos-composite-array"]) values = compositeArray();
+    else if ([kind isEqual:@"ray-query"]) values = rayQueryValues();
+    else if ([kind isEqual:@"khronos-ray-fragment"]) values = rayQueryPixels();
+    else if ([kind isEqual:@"khronos-ray-descriptors"]) values = rayDescriptorVisibility();
+    else if ([kind isEqual:@"khronos-ray-pipeline"]) {
+        // This upstream shader uses an uninitialized query and commits without a valid candidate.
+        computePipeline(function(candidate,@"main0"),nil);
+        values = @[@"pipeline-created"];
+    }
     else if ([kind isEqual:@"khronos-gather-offsets"]) values = khronosGatherOffsets();
     else if ([kind isEqual:@"khronos-copy-array"]) {
         const uint32_t initial[] = {99,0x40500000,0x40f00000,777};

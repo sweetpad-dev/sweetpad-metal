@@ -501,6 +501,15 @@ class Stage:
         if "buffer" in p.attrs or "payload" in p.attrs:
             payload = "payload" in p.attrs
             exact(p.attrs, {"payload"} if payload else {"buffer", "raster_order_group"})
+            ray_type = re.sub(r"\b(?:metal|raytracing)::|\bconst\s+|\s+", "", typ)
+            if not payload and ray_type in ("acceleration_structure<instancing>", "instance_acceleration_structure"):
+                exact(p.attrs, {"buffer"})
+                tags = [string("air.instance_acceleration_structure"), string("air.location_index"),
+                        integer(p.attrs["buffer"]), integer(1), string("air.read"),
+                        *label("acceleration_structure<instancing>", p.name)]
+                arg = self.input("%struct._instance_acceleration_structure_t addrspace(1)*",
+                                 "_instance_acceleration_structure_t device *", tags)
+                return "metal::raytracing::instance_acceleration_structure{" + arg + "}"
             m = re.fullmatch(r"((?:(?:const|volatile|device|object_data|constant)\s+)+)(\w+)\s*([*&])(?:\s*__restrict(?:__)?)?", typ)
             if not m:
                 raise ValueError(f"unsupported Metal address-space parameter '{typ}'")

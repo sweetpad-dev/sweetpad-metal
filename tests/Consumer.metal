@@ -69,6 +69,15 @@ vertex ArrayGatherVertex arrayGatherVertex(uint i [[vertex_id]]) {
     return {float4(p[i],0,1), float3(0.5,0.5,1)};
 }
 struct NumericVertex { float4 position [[position]]; float4 value [[user(locn0)]]; };
+vertex NumericVertex rayVertex(uint i [[vertex_id]], constant float4 &v [[buffer(0)]]) {
+    const float2 p[] = {float2(-1,-1), float2(3,-1), float2(-1,3)};
+    return {float4(p[i],0,1),v};
+}
+struct RayDescriptorVertex { float4 position [[position]]; uint index [[user(locn0), flat]]; };
+vertex RayDescriptorVertex rayDescriptorVertex(uint i [[vertex_id]]) {
+    const float2 p[] = {float2(-1,-1), float2(3,-1), float2(-1,3)};
+    return {float4(p[i],0,1),0};
+}
 vertex NumericVertex derivativeVertex(uint i [[vertex_id]], constant float &base [[buffer(0)]]) {
     const float2 p[] = {float2(-1,-1), float2(3,-1), float2(-1,3)};
     float2 v=p[i];
