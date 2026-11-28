@@ -156,7 +156,7 @@ def compile_air(args, work):
                 "only placement construction in thread storage with a discarded result is implemented"
             )
     specialized, function_constants = constants.lower(pre)
-    structs, aliases, entries, source_text = parse(specialized, language)
+    structs, aliases, entries, source_text = parse(specialized, language, native_vectors=native)
     md = Metadata()
     stages = [Stage(e, structs, aliases, md) for e in entries]
     src = work / "shader.cpp"

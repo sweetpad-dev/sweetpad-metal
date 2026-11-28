@@ -179,7 +179,41 @@ class Entry:
     attrs: dict
 
 
-def parse(source, language):
+def dependent_constructors(head, body):
+    """Supply stock Clang's missing Metal functional cast after template substitution."""
+    template = re.match(r"\s*template\s*<", head)
+    if not template or not head.rstrip().endswith(")"):
+        return body
+    depth = 1
+    for end in range(template.end(), len(head)):
+        depth += (head[end] == "<") - (head[end] == ">")
+        if not depth:
+            break
+    else:
+        return body
+    params = [m[1] for param in split(head[template.end():end])
+              if (m := re.match(r"(?:class|typename)\s+(" + NAME + r")\b", param))]
+    if not params:
+        return body
+    uses = r"(?<![\w.:>])(" + "|".join(params) + r")\s*\("
+    return re.sub(uses, lambda m: "__sp_construct<" + m[1] + ">(", body)
+
+
+DEPENDENT_CASTS = """
+template<class D, class S, class = decltype(__builtin_convertvector(*static_cast<S*>(nullptr), D))>
+static inline D __sp_construct_impl(int, S v) { return __builtin_convertvector(v, D); }
+template<class D, class... A>
+static inline auto __sp_construct_impl(long, A&&... a) -> decltype(D(static_cast<A&&>(a)...)) {
+    return D(static_cast<A&&>(a)...);
+}
+template<class D, class... A>
+static inline auto __sp_construct(A&&... a) -> decltype(__sp_construct_impl<D>(0, static_cast<A&&>(a)...)) {
+    return __sp_construct_impl<D>(0, static_cast<A&&>(a)...);
+}
+"""
+
+
+def parse(source, language, *, native_vectors=False):
     # Inspect only declaration boundaries. Leave expressions and function bodies to Clang.
     structs, aliases, entries, chunks = {}, {}, [], []
     source = re.sub(r"^\s*#pragma[^\n]*", "", source, flags=re.M)
@@ -204,6 +238,8 @@ def parse(source, language):
                 raise ValueError("unbalanced Metal source")
             head, body = source[start:i], source[i:end]
             body = load_constant_fields(head, body, structs)
+            if not native_vectors:
+                body = dependent_constructors(head, body)
             if re.fullmatch(r"\s*typedef\s+struct\s*", head):
                 alias = re.match(r"\s*(" + NAME + r")\s*;", source[end:])
                 if not alias:
@@ -253,4 +289,7 @@ def parse(source, language):
     chunks.append(source[start:])
     if len({e.name for e in entries}) != len(entries):
         raise ValueError("duplicate or overloaded Metal entry point")
-    return structs, aliases, entries, "".join(chunks)
+    translated = "".join(chunks)
+    if not native_vectors and "__sp_construct<" in translated:
+        translated = DEPENDENT_CASTS + translated
+    return structs, aliases, entries, translated

@@ -661,24 +661,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "49fbd9a188ba73ec2003987a58856a215f116aeec44a12fb7d3c1a4caaaf7afe": [
-    {
-      "diagnostic": " from vector 'float __attribute__((ext_vector_type(2)))' (vector of 2 'float' values) to vector '_Float16 __attribute__((ext_vector_type(2)))' (vector of 2 '_Float16' values) of different size",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "asm/comp/quantize.asm.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "4a037571c45449700d46ab7925bcb8ca08b3d91f49568e051dc69a18a19881d6": [
     {
       "diagnostic": "no matching constructor for initialization of '__private Foobar'",

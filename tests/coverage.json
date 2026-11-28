@@ -73,6 +73,7 @@
     "asm/comp/global-parameter-name-alias.asm.comp",
     "asm/comp/multiple-entry.asm.comp",
     "asm/comp/op-spec-constant-op-vector-related.asm.comp",
+    "asm/comp/quantize.asm.comp",
     "asm/comp/relaxed-block-layout.asm.comp",
     "asm/comp/replicated-composites.spv16.asm.comp",
     "asm/comp/specialization-constant-workgroup.asm.comp",
@@ -377,12 +378,12 @@
     "vulkan/vert/vulkan-vertex.vk.vert"
   ],
   "publicInterfaceSha256": {
-    "2.4": "d80bbc4154f1e11fd120289af2642a939aec4b4132c0dda005a54dbca2bf5fa6",
-    "3.0": "df32170633dc35a203589e98d8fbfdf70c6a26c4753aebf844fb0e7108e2ccc3",
-    "3.1": "bf6d3ab424c3e11ad3b9cc1a35cbe2b08e8a5ef5e5e94a5ed1f01887fa37c87b",
-    "3.2": "352637b7356b5e75cee8e9164b28491da5925d32bbf1b812266b31f7f8ce812b",
-    "4.0": "0852df3cca5abae72ee0e0af80e055bd0df2c44da9d60adb977d7090a8b76a91",
-    "4.1": "d2cfb6357b1a210d621b047a4e5986557d33cf05bdac725e2af325cf9ba7a668"
+    "2.4": "a97af37b16cbbec53ee51cb32d97d6aa23de3ff419f80c7f31d8fa4244462fc6",
+    "3.0": "d94bdd7252bab018779afcdacabcbd15cafa37ffe0be84c15f2b80e0c14c7d9a",
+    "3.1": "2205432b53e3b10f58fdb09a3dcc024e7b0651c59ab9d40d0b35c751bfc01790",
+    "3.2": "5629ee69873404c7f2f95ec19df4678ef70dc9b8bab16f0e8bb64d0fb964c114",
+    "4.0": "8111a2c0f08089d674141ad65dc912c850eb149aa09126b053b74419c614c6f2",
+    "4.1": "dba3ab53639d07e57152f6a4bef38e7c81906c4b63ac9aff1b1de121ee3fdc72"
   },
   "revision": "78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4",
   "target": "air64-apple-macosx27.0",

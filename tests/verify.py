@@ -54,6 +54,7 @@ ENTRIES = {
     "fast-math": ("fastFunctions", 2),
     "high-multiply": ("highMultiply", 2),
     "float-classification": ("classify", 2),
+    "vector-construct": ("convertVectors", 2),
     "helper": ("helper", 1),
 }
 PROBES = {
@@ -70,6 +71,7 @@ PROBES = {
     "fast-math": "FastMath.metal",
     "high-multiply": "HighMultiply.metal",
     "float-classification": "FloatClassification.metal",
+    "vector-construct": "VectorConstruct.metal",
     "helper": "Helper.metal",
     "specialization": "Specialization.metal",
 }
@@ -96,6 +98,7 @@ EXPECTED = {
     "fast-math": [60, 80, 6, 8, 79, 52, 113, 46, 777],
     "high-multiply": [2, 4294967295, 2, 2, 2, 4294967295, 777],
     "float-classification": [1067450368, 3214934016, 13, 32768, 13, 80, 80, 0, 4294967292, 777],
+    "vector-construct": [0x3c01, 0xc080, 0x7bff, 0x3f802000, 0xc0100000, 3, 4, 65, 777],
     "helper": [128, 128],
 }
 KHRONOS_RUNTIME = {

@@ -56,18 +56,23 @@ def main():
         print(f"Evidence in {evidence}", flush=True)
         started = time.monotonic()
         verify = [TESTS / "verify.py", "build", "--jobs", str(args.jobs), *(["--fresh"] if args.fresh else [])]
-        timings = run_group({
-            host: [*args.executor, "python3", *verify, "--compiler", host, "--tools", tools, "--output", candidate],
-            "xcode": [sys.executable, *verify, "--compiler", "xcode", "--output", xcode],
-        }, evidence)
         report, bindings, project = evidence / "gpu", evidence / "bindings.json", evidence / "project"
-        timings.update(run_group({
-            "gpu": [sys.executable, TESTS / "verify.py", "compare", "--candidate", candidate, "--xcode", xcode,
-                    "--output", report, *(["--require-full-corpus"] if args.strict else [])],
-            "bindings": [sys.executable, TESTS / "bindings.py", "--candidate", candidate, "--xcode", xcode, "--output", bindings],
-        }, evidence))
-        timings.update(run_group({"project": [sys.executable, TESTS / "adoption.py", "--bundle", tools.parent,
-            "--compact", "--output", project, *("--executor=" + item for item in args.executor)]}, evidence))
+        project_command = [sys.executable, TESTS / "adoption.py", "--bundle", tools.parent,
+                           "--compact", "--output", project, *("--executor=" + item for item in args.executor)]
+        # The project builds both libraries in its own DerivedData and uses its own GPU observer.
+        with ThreadPoolExecutor(1) as worker:
+            project_result = worker.submit(run_group, {"project": project_command}, evidence)
+            timings = run_group({
+                host: [*args.executor, "python3", *verify, "--compiler", host, "--tools", tools, "--output", candidate],
+                "xcode": [sys.executable, *verify, "--compiler", "xcode", "--output", xcode],
+            }, evidence)
+            timings.update(run_group({
+                "gpu": [sys.executable, TESTS / "verify.py", "compare", "--candidate", candidate, "--xcode", xcode,
+                        "--output", report, *(["--require-full-corpus"] if args.strict else [])],
+                "bindings": [sys.executable, TESTS / "bindings.py", "--candidate", candidate, "--xcode", xcode,
+                             "--output", bindings],
+            }, evidence))
+            timings.update(project_result.result())
         comparison = report / "comparison.json"
         adoption = project / "adoption.json"
         if args.promote:

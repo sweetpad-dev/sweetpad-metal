@@ -239,6 +239,11 @@ static NSArray *floatClassification(void) {
     return wordProbe(@"classify", input, sizeof(input), 9);
 }
 
+static NSArray *vectorConstruct(void) {
+    float input[] = {1.0006f, -2.25f, 65504.0f};
+    return wordProbe(@"convertVectors", input, sizeof(input), 8);
+}
+
 static NSArray *multisample(void) {
     MTLRenderPipelineDescriptor *rd = [MTLRenderPipelineDescriptor new];
     rd.vertexFunction = function(consumer, @"khronosVertices");
@@ -1062,6 +1067,7 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     else if ([kind isEqual:@"fast-math"]) values = fastMath();
     else if ([kind isEqual:@"high-multiply"]) values = highMultiply();
     else if ([kind isEqual:@"float-classification"]) values = floatClassification();
+    else if ([kind isEqual:@"vector-construct"]) values = vectorConstruct();
     else if ([kind isEqual:@"resource-arrays"]) values = resourceArrays();
     else if ([kind isEqual:@"threadgroup"]) values = groupNeighbors();
     else if ([kind isEqual:@"depth-sampling"] || [kind isEqual:@"khronos-depth"]) values = depthSampling([kind hasPrefix:@"khronos-"]);
