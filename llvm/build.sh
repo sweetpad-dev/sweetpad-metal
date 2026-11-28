@@ -10,11 +10,13 @@ args=(-G Ninja -DCMAKE_BUILD_TYPE=Release '-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBU
   -DCLANG_ENABLE_ARCMT=OFF -DLLVM_PARALLEL_LINK_JOBS=1 -DLLVM_ENABLE_ASSERTIONS=OFF)
 if [[ $(uname -s) == Darwin ]]; then args+=(-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0); fi
 cmake -S "$src/llvm" -B "$out" "${args[@]}"
-cmake --build "$out" --parallel "${BUILD_JOBS:-4}" --target clang opt llvm-as llvm-dis llvm-link
+cmake --build "$out" --parallel "${BUILD_JOBS:-4}" --target clang opt llvm-as llvm-dis llvm-link llvm-config
 mkdir -p "$stage"
 for tool in clang opt llvm-as llvm-dis llvm-link; do
   cp -L "$out/bin/$tool" "$stage/$tool"
   strip "$stage/$tool"
 done
 ln -sf clang "$stage/clang++"
+bash "$(dirname "$0")/../native/build.sh" "$out/bin/llvm-config" "$stage/metal-air-opt"
+strip "$stage/metal-air-opt"
 cp "$src/llvm/LICENSE.TXT" "$stage/LLVM-LICENSE.txt"

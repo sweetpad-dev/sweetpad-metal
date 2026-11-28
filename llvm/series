@@ -1,2 +1,4 @@
 0001-metal-input-language.patch
 0002-fragment-builtins.patch
+0003-metal-address-spaces.patch
+0004-metal-barriers.patch

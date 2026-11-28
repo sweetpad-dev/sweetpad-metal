@@ -1,0 +1,42 @@
+From b18113fcfb5795d4fd576b11ad4ea460d6093014 Mon Sep 17 00:00:00 2001
+From: Yevhenii Hyzyla <hyzyla@gmail.com>
+Date: Sat, 28 Nov 2026 18:46:42 +0100
+Subject: [PATCH 3/3] llvm: specialize Metal generic pointers before emitting
+ AIR
+
+---
+ llvm/lib/Passes/PassRegistry.def                 | 1 +
+ llvm/test/Transforms/InferAddressSpaces/metal.ll | 9 +++++++++
+ 2 files changed, 10 insertions(+)
+ create mode 100644 llvm/test/Transforms/InferAddressSpaces/metal.ll
+
+diff --git a/llvm/lib/Passes/PassRegistry.def b/llvm/lib/Passes/PassRegistry.def
+index 69d8d8c..67f0841 100644
+--- a/llvm/lib/Passes/PassRegistry.def
++++ b/llvm/lib/Passes/PassRegistry.def
+@@ -266,6 +266,7 @@ FUNCTION_PASS("gvn-hoist", GVNHoistPass())
+ FUNCTION_PASS("gvn-sink", GVNSinkPass())
+ FUNCTION_PASS("helloworld", HelloWorldPass())
+ FUNCTION_PASS("infer-address-spaces", InferAddressSpacesPass())
++FUNCTION_PASS("metal-infer-address-spaces", InferAddressSpacesPass(4))
+ FUNCTION_PASS("instcombine", InstCombinePass())
+ FUNCTION_PASS("instcount", InstCountPass())
+ FUNCTION_PASS("instsimplify", InstSimplifyPass())
+diff --git a/llvm/test/Transforms/InferAddressSpaces/metal.ll b/llvm/test/Transforms/InferAddressSpaces/metal.ll
+new file mode 100644
+index 0000000..7f10c44
+--- /dev/null
++++ b/llvm/test/Transforms/InferAddressSpaces/metal.ll
+@@ -0,0 +1,9 @@
++; RUN: opt -passes=metal-infer-address-spaces -S < %s | FileCheck %s
++; Metal AIR must load through the actual threadgroup pointer.
++define i32 @read(i32 addrspace(3)* %address, i32 %index) {
++  %generic = addrspacecast i32 addrspace(3)* %address to i32 addrspace(4)*
++  %element = getelementptr i32, i32 addrspace(4)* %generic, i32 %index
++  %value = load i32, i32 addrspace(4)* %element
++  ret i32 %value
++}
++; CHECK: load i32, i32 addrspace(3)*
+-- 
+2.54.0 (Apple Git-157)
+

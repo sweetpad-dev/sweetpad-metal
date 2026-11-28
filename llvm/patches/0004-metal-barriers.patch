@@ -1,0 +1,75 @@
+From 20abb1bedc67c325d0d47e660a2e3d73ffbbe988 Mon Sep 17 00:00:00 2001
+From: Yevhenii Hyzyla <hyzyla@gmail.com>
+Date: Sat, 28 Nov 2026 18:46:43 +0100
+Subject: [PATCH 4/4] clang: emit Metal workgroup barriers and memory fences
+
+---
+ clang/include/clang/Basic/Builtins.def        |  3 +++
+ clang/lib/CodeGen/CGBuiltin.cpp               | 20 +++++++++++++++++++
+ .../test/CodeGen/sweetpad-metal-barrier.metal |  9 +++++++++
+ 3 files changed, 32 insertions(+)
+ create mode 100644 clang/test/CodeGen/sweetpad-metal-barrier.metal
+
+diff --git a/clang/include/clang/Basic/Builtins.def b/clang/include/clang/Basic/Builtins.def
+index 5e81987..bda59b7 100644
+--- a/clang/include/clang/Basic/Builtins.def
++++ b/clang/include/clang/Basic/Builtins.def
+@@ -1674,6 +1674,9 @@ LANGBUILTIN(__builtin_load_halff, "fhC*", "nc", ALL_OCL_LANGUAGES)
+ // Neither builtin is pure, even when its arguments are constant.
+ LANGBUILTIN(__builtin_metal_simd_is_helper_thread, "b", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_discard_fragment, "v", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_wg_barrier, "vUiUiUi", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_simd_barrier, "vUiUiUi", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_atomic_fence, "vUiUiUi", "n", METAL_LANG)
+ 
+ // Builtins for os_log/os_trace
+ BUILTIN(__builtin_os_log_format_buffer_size, "zcC*.", "p:0:nut")
+diff --git a/clang/lib/CodeGen/CGBuiltin.cpp b/clang/lib/CodeGen/CGBuiltin.cpp
+index 51fc5ef..0b1a5dc 100644
+--- a/clang/lib/CodeGen/CGBuiltin.cpp
++++ b/clang/lib/CodeGen/CGBuiltin.cpp
+@@ -3015,6 +3015,26 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
+     Function *F = CGM.getIntrinsic(Intrinsic::prefetch, Address->getType());
+     return RValue::get(Builder.CreateCall(F, {Address, RW, Locality, Data}));
+   }
++  case Builtin::BI__builtin_metal_wg_barrier:
++  case Builtin::BI__builtin_metal_simd_barrier:
++  case Builtin::BI__builtin_metal_atomic_fence: {
++    const char *Name = "air.atomic.fence";
++    if (BuiltinID == Builtin::BI__builtin_metal_wg_barrier)
++      Name = "air.wg.barrier";
++    else if (BuiltinID == Builtin::BI__builtin_metal_simd_barrier)
++      Name = "air.simdgroup.barrier";
++    auto *Ty = llvm::FunctionType::get(VoidTy, {Int32Ty, Int32Ty, Int32Ty}, false);
++    auto Callee = CGM.getModule().getOrInsertFunction(Name, Ty);
++    auto *Fn = cast<llvm::Function>(Callee.getCallee());
++    Fn->setDoesNotThrow();
++    Fn->setConvergent();
++    Fn->addFnAttr(llvm::Attribute::WillReturn);
++    auto *Call = Builder.CreateCall(Callee, {EmitScalarExpr(E->getArg(0)),
++                                             EmitScalarExpr(E->getArg(1)),
++                                             EmitScalarExpr(E->getArg(2))});
++    Call->setAttributes(Fn->getAttributes());
++    return RValue::get(nullptr);
++  }
+   case Builtin::BI__builtin_metal_simd_is_helper_thread:
+   case Builtin::BI__builtin_metal_discard_fragment: {
+     bool Query = BuiltinID == Builtin::BI__builtin_metal_simd_is_helper_thread;
+diff --git a/clang/test/CodeGen/sweetpad-metal-barrier.metal b/clang/test/CodeGen/sweetpad-metal-barrier.metal
+new file mode 100644
+index 0000000..c2f757f
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-barrier.metal
+@@ -0,0 +1,9 @@
++// RUN: %clang -target spir64 -x metal -S -emit-llvm %s -o - | FileCheck %s
++void sync_group() {
++  __builtin_metal_wg_barrier(2, 5, 1);
++  __builtin_metal_simd_barrier(4, 5, 4);
++  __builtin_metal_atomic_fence(1, 5, 2);
++}
++// CHECK: call void @air.wg.barrier(i32 2, i32 5, i32 1)
++// CHECK: call void @air.simdgroup.barrier(i32 4, i32 5, i32 4)
++// CHECK: call void @air.atomic.fence(i32 1, i32 5, i32 2)
+-- 
+2.54.0 (Apple Git-157)
+
