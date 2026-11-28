@@ -83,41 +83,45 @@ def constant_tables(ir):
     return ir
 
 
-def vertex_activity(ir):
+def argument_activity(ir):
+    """Mark inactive vertex attributes and resource bindings after optimization."""
     nodes = dict(re.findall(r"^!(\d+) = !\{(.*)\}$", ir, re.M))
-    group = re.search(r"^!air\.vertex = !\{(.*)\}$", ir, re.M)
-    if not group:
-        return ir
     appended = []
+    next_id = max(map(int, re.findall(r"^!(\d+) = ", ir, re.M)), default=-1) + 1
 
     def node(value):
-        index = max(map(int, nodes)) + 1 + len(appended)
+        index = next_id + len(appended)
         appended.append(f"!{index} = !{{{value}}}")
         return f"!{index}"
 
-    entries = []
-    for n in re.findall(r"!(\d+)", group[1]):
-        entry = nodes[n]
-        m = re.search(r"@([\w.$]+), !\d+, !(\d+)", entry)
-        body = re.search(
-            r"^define [^@\n]*@" + re.escape(m[1]) + r"\([^\n]*\)[^\n{]*\{\n(.*?)^\}", ir, re.M | re.S
-        )
-        if not body:
-            raise ValueError(f"missing body of vertex function {m[1]}")
-        used = set(re.findall(r"%a(\d+)\b", body[1]))
-        inputs, changed = [], False
-        for param in re.findall(r"!(\d+)", nodes[m[2]]):
-            value = nodes[param]
-            slot = re.match(r'i32 (\d+), !"air.vertex_input"', value)
-            if slot and slot[1] not in used:
-                inputs.append(node(value + ', !"air.arg_unused"'))
-                changed = True
+    def stage(group):
+        entries = []
+        for n in re.findall(r"!(\d+)", group[2]):
+            entry = nodes[n]
+            m = re.search(r"@([\w.$]+), !\d+, !(\d+)", entry)
+            if not m:
+                raise ValueError(f"invalid {group[1]} entry registration")
+            body = re.search(r"^define [^@\n]*@" + re.escape(m[1]) +
+                             r"\([^\n]*\)[^\n{]*\{\n(.*?)^\}", ir, re.M | re.S)
+            if not body:
+                raise ValueError(f"missing body of {group[1]} function {m[1]}")
+            used = set(re.findall(r"%a(\d+)\b", body[1]))
+            inputs = []
+            changed = False
+            for param in re.findall(r"!(\d+)", nodes[m[2]]):
+                value = nodes[param]
+                slot = re.match(r'i32 (\d+), !"air\.(?:vertex_input|buffer|indirect_buffer|texture|sampler)"', value)
+                if slot and slot[1] not in used:
+                    inputs.append(node(value + ', !"air.arg_unused"'))
+                    changed = True
+                else:
+                    inputs.append("!" + param)
+            if changed:
+                args = node(", ".join(inputs))
+                entries.append(node(entry[:m.start(2) - 1] + args + entry[m.end(2):]))
             else:
-                inputs.append("!" + param)
-        if changed:
-            args = node(", ".join(inputs))
-            entry = entry[: m.start(2) - 1] + args + entry[m.end(2) :]
-            entries.append(node(entry))
-        else:
-            entries.append("!" + n)
-    return ir[: group.start(1)] + ", ".join(entries) + ir[group.end(1) :] + "\n" + "\n".join(appended)
+                entries.append("!" + n)
+        return f"!air.{group[1]} = !{{{', '.join(entries)}}}"
+
+    result = re.sub(r"^!air\.(vertex|fragment|kernel|object|mesh|visible|intersection) = !\{(.*)\}$", stage, ir, flags=re.M)
+    return result + "\n" + "\n".join(appended)

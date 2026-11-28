@@ -1,0 +1,2110 @@
+{
+  "0040721ec1a324b53e92d5ec8873fc185ecb52891357fd744fdd54733c538dd2": [
+    {
+      "diagnostic": "unsupported argument-buffer field 'spvDescriptor<constant UBOs *>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/argument-buffers-runtime-array-buffer.rich-descriptor.argument.device-argument-buffer.argument-tier-1.msl2.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "05240db9aad9a7b35eb2952823adf9c0cb67532e16b30a5f08916cda68b49b9e": [
+    {
+      "diagnostic": "unsupported fragment input 'gl_SubgroupSize' (threads_per_simdgroup)",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/subgroup-builtins.msl22.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "0598bd1cddd616a32c6e87911523051b8e125ba4f8c65c3c86e019fdd4a057ce": [
+    {
+      "diagnostic": "no matching constructor for initialization of 'spvUnsafeArray<float4, 2>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/return-array.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "0ada7a7cb9aed68b030dc72e61df5d36f418687115ac38f4648f6d0a3a4a138a": [
+    {
+      "diagnostic": "use of undeclared identifier 'bool2'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/frag/bitcast-ptr-vec.argument-tier-1.msl23.asm.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "0bece54853a310b61cafe498effd6c258e588281c8f5b83386a63c5c0f554c23": [
+    {
+      "diagnostic": "unknown type name 'atomic_float'",
+      "modes": [
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/atomic-float.msl3.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "0d9b0ca2ee64237bb75f2579f28dd0538e2f1fea2dc9bd2a73589326f9582637": [
+    {
+      "diagnostic": "unsupported Metal texture type 'texture3d<float>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/image-query-lod.msl22.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "0db3ac916a112f8511a1191d5353c45b0f5e7f927a74266ab3ee718502d06de0": [
+    {
+      "diagnostic": "use of undeclared identifier 'declval'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/gather-compare-const-offsets.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "0f5ffc84e0185beb68790321e4855cf95b653df60e1a5fd811b551eb48958aa6": [
+    {
+      "diagnostic": "incompatible operand types ('typename matrix<float, 4, 4>::column' (aka 'sp_vec<float, 4>') and 'metal::float4x4' (aka 'matrix<float, 4, 4>'))",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/inverse.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "100db355e6c05de1fc32bc9fd39ced7ce0dae259b9f97a5f894dd4b34d47316c": [
+    {
+      "diagnostic": "unknown type name 'intersection_params'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/runtime_array_as_argument_buffer.msl3.argument-tier-1.rich-descriptor.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "12759db56fb3181c99ec34fd96561cb8da54befbf234a9a3d19e1ab6d9da1056": [
+    {
+      "diagnostic": "no template named 'initializer_list'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/shared-matrix-cast.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "132af88a57b60c4ecc8544e3805107d9987cacb255acde1b59e674c5c184e572": [
+    {
+      "diagnostic": "unsupported Metal value type 'packed_rm_float4x4'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/uniform-struct-packing-nested.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "1426517d0e9ecccc956de75d21b8f4d3c042eb81060cf0eb9856609a89883e1c": [
+    {
+      "diagnostic": "unsupported Metal texture type 'texture1d<float>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/texture-proj-shadow.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "1565160ff7d220680527f40abee575d2f636f42d5038b07142120f48172dfbe8": [
+    {
+      "diagnostic": "excess elements in scalar initializer",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/force-recompile-hooks.swizzle.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "1a2eea012a8b73b053b7504553067fdef8f3d7e1f47610151adb62d3cdc6013b": [
+    {
+      "diagnostic": "unsupported Metal value type 'spvPaddedArrayElement<S0_1, 32>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/struct-packing.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "1b40a2210d744603157cb315b08852cec4300110e52feb645700751e515862aa": [
+    {
+      "diagnostic": "no member named 'fence' in 'metal::texture2d_array<float, access::read_write>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "desktop-only/frag/image-ms.desktop.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "1c511ebd18616c3ae9f007314c1253f02e93b10e2971d2c0fd1cb98a39f99bb6": [
+    {
+      "diagnostic": "unsupported Metal declaration 'float4 samples[Value]'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/spec-constant-block-size.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "1ca3077018d97fc8190e29e0b18d8930f94888734f9d1f2bcff585485cb1acd3": [
+    {
+      "diagnostic": "use of undeclared identifier 'isordered'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/frag/undef-variable-store.asm.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "20eafac71f00bfd347dc489cbf95d38762b2b67af95db57295b0252b84b7bc5f": [
+    {
+      "diagnostic": "excess elements in scalar initializer",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/array-of-texture-swizzle-nonconstant-uniform.msl2.swizzle.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "20fa8e816e1266dd8dcf2d71df66e87cf9f6daa96c8a535bb8b4acb335abeb66": [
+    {
+      "diagnostic": "excess elements in scalar initializer",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/array-of-texture-swizzle.msl2.argument.discrete.swizzle.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "28cde346eae5bce083f826954ac24ee0f0cd8de085eb67e4bdced12ffb5206d2": [
+    {
+      "diagnostic": "no viable overloaded operator[] for type 'const __attribute__((address_space(2))) metal::float4x4' (aka 'const __attribute__((address_space(2))) matrix<float, 4, 4>')",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/ubo_layout.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "294e20bb1f4a47be90769d13899449545e3e7ae31e0de2ea8804ea86d862bc4f": [
+    {
+      "diagnostic": "unsupported Metal attribute centroid_perspective",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/interpolation-qualifiers.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "2c2a9c787aae9cb4863d36ac9b40b3017614ef8e57ba68420f4b0c28f0dbf8d9": [
+    {
+      "diagnostic": "unsupported Metal attribute barycentric_coord",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/barycentric-nv.msl22.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "2cd60fec603222b6c3c57eaa66330cff9ddfd21603e991c80bf8386e91ba4c74": [
+    {
+      "diagnostic": "unsupported argument-buffer field 'coherent device SSBO*'",
+      "modes": [
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/coherent.msl32.argument.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "2fd1022939d4cef4e9a1006191a3b786e83674a4204bbc4c2d57f58f1b261d56": [
+    {
+      "diagnostic": "unsupported Metal attribute invariant",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/invariant.msl21.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "313d7e8ee3025baeef43406c556a1fa679a458f266fc5333b3b1b3f458fb2836": [
+    {
+      "diagnostic": "unsupported argument-buffer field 'spvDescriptor<const device B30 *>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/overlapping-bindings.msl31.argument.argument-tier-1.decoration-binding.device-argument-buffer.texture-buffer-native.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "31ee55a044f8a9a2acf2a47abd8478bc8b80269ab17c93f0d2b964d5e225c4b0": [
+    {
+      "diagnostic": "unsupported function constant type long",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/type_casting_i64.msl22.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "328f1ddd8d62627c458a7b32909147ed4306a5c06a68c66f0fb7883cfce79155": [
+    {
+      "diagnostic": "unsupported Metal texture type 'texturecube<float>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/sampler-cube-grad.agx-cube-grad.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "36ff03452bb8bfb996fd20f818ad7fd86ee3b9dd6ae7c62aadfeadfb44b39e7c": [
+    {
+      "diagnostic": "unsupported Metal attribute user",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/basic.capture.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "3711246a48783e944ddc27cb226141c5f53acbe4838552517b2ff2d1e40f5972": [
+    {
+      "diagnostic": "unsupported Metal value type 'const device t21*'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/buffer_device_address-recursive-struct-pointers.msl23.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "38bc906d5ec973230876cbcb1183ae37b80c0a16f14f1c64a1dcf73762154ca9": [
+    {
+      "diagnostic": "unsupported Metal attribute index",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/dual-source-blending.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "3b0077b5f6ca2e56cb1180135129967cca4afe4ab609929af651a28fa3a37796": [
+    {
+      "diagnostic": "unsupported kernel input 'spvDispatchBase' (grid_origin)",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "desktop-only/vert/shader-draw-parameters.desktop.for-tess.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "3f9e8f4c54592f2d77e355b7d2d08dc4b382c7fe0a9bc6f9a96c29d90e5b521c": [
+    {
+      "diagnostic": "unsupported Metal attribute invariant",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/vert/invariant.msl21.asm.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "40f15d7f0e0efef04a4764588b7cf2d55f396043eb73954ee726de5aa81fd72b": [
+    {
+      "diagnostic": "no member named 'gather' in 'metal::texture2d<float, access::sample>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/gather-offset.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "45d7f0b41b31fa2dcffdae18416095588b058649aa14a5f9b743f62861de573c": [
+    {
+      "diagnostic": "unsupported Metal texture type 'texturecube<float>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/texture-cube-array.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "467e431515ebe4c1a8fe0037c7db51b483f174ab19404c6cfb5242f1c5e6bdb2": [
+    {
+      "diagnostic": "no member named 'fence' in 'metal::texture2d<float, access::read_write>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/comp/image-load-store-short-vector.invalid.asm.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "470f1fdcd79d94490adeff5a26228ab6a576cf1efd241c0f55354c41da36f283": [
+    {
+      "diagnostic": "unsupported kernel stage input 'aVertex'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/leaf-function.for-tess.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "499dbca9c17b475c11e9d2598081e322bee11046f38214fc833c5d319b060827": [
+    {
+      "diagnostic": "unsupported Metal texture type 'texture1d<float>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/sampler-1d-lod.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "49fbd9a188ba73ec2003987a58856a215f116aeec44a12fb7d3c1a4caaaf7afe": [
+    {
+      "diagnostic": " from vector 'float __attribute__((ext_vector_type(2)))' (vector of 2 'float' values) to vector '_Float16 __attribute__((ext_vector_type(2)))' (vector of 2 '_Float16' values) of different size",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/comp/quantize.asm.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "4a037571c45449700d46ab7925bcb8ca08b3d91f49568e051dc69a18a19881d6": [
+    {
+      "diagnostic": "no matching constructor for initialization of '__private Foobar'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/constant-array.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "531a80f375b94b455b244b20cbbdc3fd17e99b5444589cef71d156de9edce42d": [
+    {
+      "diagnostic": "unsupported Metal value type 'device Table_natural*'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/comp/bda-ptr-access-chain-loaded-pointer-array.spv16.msl23.asm.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "53a41442b823d95af92fbba231c7637637b52ab892be65d1c2823819b8f81b58": [
+    {
+      "diagnostic": "unsupported kernel stage input '_RESERVED_IDENTIFIER_FIXUP_19'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/no_stage_out.for-tess.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "56b6752a33498ead58bd4fcbba60272ba27591d10e7ef0360d03d7f2c3e8b56a": [
+    {
+      "diagnostic": "unsupported Metal attribute user",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/leaf-function.capture.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "5db6cdf7fabd0758554f5fe66849aa7dd7334d83f8c2dbdc598804e3b52a8ae4": [
+    {
+      "diagnostic": "unsupported kernel stage input 'pos'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/block-io-component-store.for-tess.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "5e7d70a53d77fdccc336d096105c1d89ab637473327b13bcf9e68617938249c2": [
+    {
+      "diagnostic": "unsupported Metal attribute centroid_perspective",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/frag/interpolation-qualifiers-struct.asm.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "6036889afe91d352a3340ff62ed8ac573de8a47da577a25224e77ebe825f82c5": [
+    {
+      "diagnostic": "use of undeclared identifier 'min_lod_clamp'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/frag/min-lod.msl22.asm.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "633a64286ade15b432bba6ebda4dbbd38a0328952e3d620e2e1b33fda5f6fb39": [
+    {
+      "diagnostic": "unsupported Metal attribute post_depth_coverage",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/post-depth-coverage.ios.msl2.frag",
+        "frag/post-depth-coverage.msl23.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "6499aec227aa8df8cf30b0303e18587e6c63f2b7860ee46542839df03da3d4f1": [
+    {
+      "diagnostic": "use of undeclared identifier 'tan'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/fp16-trancendentals.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "68713b399ff8d68da204fc322a4d73d0ca4341d8e9970aac07ac291dc2144b1d": [
+    {
+      "diagnostic": "excess elements in scalar initializer",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/array-of-texture-swizzle.msl2.swizzle.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "69abdc5c355fa87c06042e9faac7f531a1e644445346647f52327a73789ed2e9": [
+    {
+      "diagnostic": "unsupported Metal value type 'spvPaddedArrayElement<SpotLight, 64>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/struct-array-stride-padded-element.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "6e5d6e63366fc1cdc153e71e6babc647aeaf3d5d0f00f5befe2c2a4113c581a3": [
+    {
+      "diagnostic": "unsupported Metal texture type 'texturecube_array<float>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/frag/depth-array-texture-lod.lod-as-grad.1d-as-2d.agx-cube-grad.msl23.asm.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "715c83089c6c35eb48e7372289f4e42b3085cd42d895f941db44f35d30e6984d": [
+    {
+      "diagnostic": "no matching member function for call to 'sample'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/sampler-1d-lod.1d-as-2d.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "73fab266e963d7978afe45a6c1efc052733c5c0edcb3dc5fb2911ebfddf273be": [
+    {
+      "diagnostic": "use of undeclared identifier 'modf'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/modf-access-tracking-function.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "7b8260178cf18fca387a74dd90d056c7a4b06150b1a6b71e5fe75678e9598aa2": [
+    {
+      "diagnostic": "variable has incomplete type 'void'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/return-array.force-native-array.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "7c589f0a35391df4ca655117d598aef2892cfe7bf6464a0fdcdd9d565c4a77f2": [
+    {
+      "diagnostic": "unsupported Metal value type 'const device PositionReferences*'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/buffer_device_address.msl2.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "87c749e0c116b2224791bd8b1642c81e8cccdf8df4b063f811b8ed8619564301": [
+    {
+      "diagnostic": "use of undeclared identifier 'declval'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/gather-const-offsets.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "8911fb59ed2cb3e5ad587636e2e293dde3340d69a7df78f54a2cacc2391601cd": [
+    {
+      "diagnostic": "no template named 'initializer_list'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/shared-matrix-array-of-array.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "8a149da2b2204822fb1176d15858a59472a702eba46efa4ca988fc7761a4a3da": [
+    {
+      "diagnostic": "unsupported kernel input 'spvDispatchBase' (grid_origin)",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/basic.dispatchbase.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "8b71c2394930d87d69df6c884ac59f9977beb5a0071a9a2d5fc9d998f0bff7bb": [
+    {
+      "diagnostic": "unsupported Metal value type 'interpolant<float4, interpolation::perspective>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/frag/interpolate-at-chained-access-chain.msl23.asm.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "8c1e9596d899500a6b7afbe76528cf85b1b65161d71aca78b0b2a4b14b235388": [
+    {
+      "diagnostic": "unsupported Metal value type 'spvUnsafeArray<float, 2>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "masking/write-outputs.mask-location-0.for-tess.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "8ec52fa63dae9889cb7850e5243dfa6be692299c911edbb75e7e27178f537701": [
+    {
+      "diagnostic": "use of undeclared identifier 'bool2'; did you mean 'bool'?",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/frag/unord-relational-op.relax-nan.asm.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "9094aa0f9cf03023b66ccfa6200ae3160f692e038cb84d284e0aef10ee0051f4": [
+    {
+      "diagnostic": "unsupported Metal value type 'device PositionReferences*'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/buffer_device_address.msl2.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "93e65fcd9e2f712941256d347c76f1f7a42ad5daaf3e2ff798dfe31c4e1fa487": [
+    {
+      "diagnostic": "unsupported Metal value type 'spvUnsafeArray<float, 2>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "masking/write-outputs.mask-point-size.for-tess.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "957b6746dcab1f00885f608eefe6a4a1e0246c91b2ee1ce9f3d3953daa4e3e25": [
+    {
+      "diagnostic": "unsupported Metal address-space parameter 'raytracing::acceleration_structure<raytracing::instancing>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/ray-query.spv14.vk.ios.msl24..invalid.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "9697f99af5db08df6af9d60d1dfb552aa446c5b80ea6a8e9d5525726f2ac7d03": [
+    {
+      "diagnostic": "unsupported Metal value type 'spvUnsafeArray<float, 4>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/clip-copy.for-tess.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "9725e64efa80f678d6fad9b9d5c82673bba00dea4a11ca2999302cf1c6e29621": [
+    {
+      "diagnostic": "no matching constructor for initialization of 'const __attribute__((address_space(2))) _21'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2"
+      ],
+      "paths": [
+        "asm/comp/undefined-spec-constant-composite.asm.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    },
+    {
+      "diagnostic": "no matching constructor for initialization of '_21'",
+      "modes": [
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/comp/undefined-spec-constant-composite.asm.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "9a112f0ffe529830ebea5ba5e2bfab29e484500f79a0c74b46f96c2c5147d6de": [
+    {
+      "diagnostic": "unsupported Metal texture type 'texturecube<float>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/texture-cube-array.ios.emulate-cube-array.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "9abdcbff5055771eab066424ce41c273bfcaf9bf886937dbc9f24d35e5054825": [
+    {
+      "diagnostic": "excess elements in scalar initializer",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/array-of-texture-swizzle-nonconstant-uniform.msl2.argument.discrete.swizzle.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "9eacc2b8f19e83b4fa97cd01ddc07d67543303a7b975cc6e3014b35bf9b2175a": [
+    {
+      "diagnostic": "unsupported Metal address-space parameter 'coherent device SSBO&'",
+      "modes": [
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/coherent.msl32.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "9ee3755c58c30455dff2798e01e9891923cd561684eebae97a6da19a079d8b6c": [
+    {
+      "diagnostic": "no template named 'is_integral'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/sign-int-types.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "9f29211896db09d768abe3091ab6be53611b1d9f78a2ef8ed19e4a262e9739c6": [
+    {
+      "diagnostic": "unsupported fragment input 'gl_SubgroupInvocationID' (thread_index_in_simdgroup)",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/subgroup-globals-extract.msl22.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "a163aac427b520a4ac129000a2f5cb1990161bf0d28372c782b08a7f6e9751a8": [
+    {
+      "diagnostic": "unsupported argument-buffer field 'Foo'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/basic.inline-block.msl2.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "a3e6037e89b6f34f85e328fb2f0a65e4dda15394b6edc53c4a08b845916676ea": [
+    {
+      "diagnostic": "unsupported Metal attribute centroid_no_perspective",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/interpolation-qualifiers-block.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "a457544606818022100fc19bff0bedea3f21ed813bac477346d60bb3b7e44744": [
+    {
+      "diagnostic": "unknown type name 'bool4'; did you mean 'bool'?",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/shared-struct-bool-cast.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "a8b9c1c5f3dffe09a001891fb4f57bb38410e0831f3d048accddac663d6a72ee": [
+    {
+      "diagnostic": "use of undeclared identifier 'isordered'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/frag/ord-not-equal.asm.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "ab9cd8c130c93e67f8356c28490dc3905b28f41f20f5331fffa32235f7815046": [
+    {
+      "diagnostic": "use of undeclared identifier 'min3'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "amd/shader_trinary_minmax.msl21.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "ad9772258d81010794074ab2badce3ab6e88b5e8928e8cb7af78aedd3f52adf0": [
+    {
+      "diagnostic": "use of undeclared identifier 'cross'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/binary-unpack-pack-arguments.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "ae21bb97bd85ac280aea6d6421c670d40083c4a787c7caf564117ba71104d29b": [
+    {
+      "diagnostic": "unsupported kernel stage input 'aVertex'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/basic.for-tess.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "b1701aac75148e45d681ef9c0e1779612083e9e196920a4ed63b25a3c2c92f1f": [
+    {
+      "diagnostic": "unsupported Metal attribute barycentric_coord",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/barycentric-nv-nopersp.msl22.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "b42ad54566dfeaef114df09708e1abc468c6b4311ccc8d33fcfe7888f62b4764": [
+    {
+      "diagnostic": "no matching constructor for initialization of '__private spvUnsafeArray<spvUnsafeArray<spvUnsafeArray<float, 2>, 2>, 2>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/copy-array-of-arrays.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "b52e81f90712902f736285c46732c5edd8ab2b99270afd66aab8d6df84981f60": [
+    {
+      "diagnostic": "no template named 'initializer_list'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/shared-matrix-nested-struct.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "baf766938c682b2a458588ba36e8aafc3ccb8c0f2236fad45f2072e82dbc05ce": [
+    {
+      "diagnostic": "unsupported kernel input 'gl_SubgroupInvocationID' (thread_index_in_simdgroup)",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/extended-shuffle-types.msl23.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "bc3378b518c9cddd84bdc95c5f66ba8374e47b2be4e4d0c00436efa53681f62c": [
+    {
+      "diagnostic": "use of undeclared identifier 'sign'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/scalar-std450-distance-length-normalize.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "bc457d462e0e106f18ec464e0954c7a4d53ce6bd97845c9235211c8628dc74e8": [
+    {
+      "diagnostic": "use of undeclared identifier 'dfdx'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/control-dependent-in-branch.desktop.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "bd8fc8979b4467c8e42c5dab68baf93e1522393e1b7cea4c283c4e0d772574e8": [
+    {
+      "diagnostic": "unsupported Metal attribute stencil",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/stencil-export.msl21.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "c1bd32873647402c3e1817bddb157713e9c7cdcfc8be20505cd58cf888a876c0": [
+    {
+      "diagnostic": "unsupported Metal value type 'spvUnsafeArray<float, 2>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "masking/write-outputs.mask-location-1.for-tess.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "c2227051aa020aabc0e49985c0c8d5b47ec15f977651d04fcf9a6934863d9535": [
+    {
+      "diagnostic": "use of undeclared identifier 'simd_all'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/shader_group_vote.msl21.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "c6f4b50272d92461f6014e140ef9ef1a8785d4ce88e24b4de5d21fc07e3b4742": [
+    {
+      "diagnostic": "use of undeclared identifier 'texture3d'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/buffers-unsized-discrete-aliasing.msl2.argument-tier-1.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "c9241524b693610b8fd6fd8461ba355c808b5bd00b1721bc663e1fd6b2db4966": [
+    {
+      "diagnostic": "reinterpret_cast from rvalue to reference type 'const __attribute__((address_space(2))) texture2d<float> &'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/overlapping-combined-image-samplers.msl3.argument.resource-binding.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "cc7be86f653350472f11d161dfde7dd90621daa3f76064598c1d6b109aeb50e5": [
+    {
+      "diagnostic": "incompatible operand types ('typename matrix<float, 4, 4>::column' (aka 'sp_vec<float, 4>') and 'metal::float4x4' (aka 'matrix<float, 4, 4>'))",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/functions.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "cdfcbdfa682baca1c6f12d6d62cd73e7368df0a5e76a2d3d983906f0ac0abd65": [
+    {
+      "diagnostic": "use of undeclared identifier 'clz'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "intel/shader-integer-functions2.asm.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "ce35d852e95a7d9d14c7972a4cbe9cda04416f7e30958778558b2b4ef668a9b3": [
+    {
+      "diagnostic": "unsupported Metal value type 'spvPaddedArrayElement<A_2, 16>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/comp/block-name-alias-global.asm.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "cf4c8bc54ec3552ec54fe0316af6e4ec72aebc66e8d3a19f7fb940ed92fecbbe": [
+    {
+      "diagnostic": "no viable overloaded operator[] for type 'const __attribute__((address_space(2))) metal::float3x4' (aka 'const __attribute__((address_space(2))) matrix<float, 3, 4>')",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/read-from-row-major-array.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "d0957dd5e49c21578a70e150534f378f6575ce94541e9e8e374d11113d999a40": [
+    {
+      "diagnostic": "unsupported Metal texture type 'texture3d<float>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/frag/image-query-lod-vec4.msl22.asm.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "d2d1d10ec5263cf5caaae656e967b9a60c0d2a10965273f38b683bd7e8d5e06f": [
+    {
+      "diagnostic": "unsupported kernel stage input 'm_location_0'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/array-component-io.for-tess.invalid.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "d644f7043ca68980b2369a3f2556fa5b5eecf613ce17570e268e23983946bf91": [
+    {
+      "diagnostic": "use of undeclared identifier 'quad_all'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/full-quads.msl21.frag",
+        "frag/quad-derivatives.msl21.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "dacb758e88dee42443466cdc8a83bf0e4c00d5f845ff1ecd824250e7c5438399": [
+    {
+      "diagnostic": "use of undeclared identifier 'isunordered'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/frag/unord-relational-op.asm.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "de2f601fc6027ee96b3f25812a10c0e49c851284a23fe44843b838475c67dffa": [
+    {
+      "diagnostic": "unsupported argument-buffer field 'spvDescriptor<texture2d<float>>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/argument-buffers-runtime-array.argument.device-argument-buffer.argument-tier-1.msl2.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "e394455792ffb93615afaf95b27eb4f7c50427a01fe5a2e1ea106cee784fca5f": [
+    {
+      "diagnostic": "unsupported kernel input 'spvDispatchBase' (grid_origin)",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/multiview-view-instance-index.for-tess.multiview.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "e52d6653021a30c36e8e152dd310b103e376117140cdd9188fec8ca9caabd9bf": [
+    {
+      "diagnostic": "unsupported Metal declaration 'int v[a]'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/spec-constant-op-member-array.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "e7de62048690e24460dbe687665d1fc9e2d0696940249661e596d0ca7d94d9dc": [
+    {
+      "diagnostic": "unsupported Metal value type 'device Table_natural*'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "asm/comp/bda-ptr-access-chain-loaded-pointer.spv16.msl23.asm.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "e903dc6aeb12662658fe433b3abcad4b466791672f8fbb71c19d29823c81b9b3": [
+    {
+      "diagnostic": "unsupported Metal texture type 'texturecube<float>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/in_mat.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "e931e6cf5e3ac052e7065fdea3136141004e88386d3efb625ef0f29a1fe1ad9b": [
+    {
+      "diagnostic": "no template named 'initializer_list'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/shared-matrix-nested-struct-array.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "eb738e9bca3f85c8328777dc5e1ec888075a606a3807adea0683b389ee748b9c": [
+    {
+      "diagnostic": "unsupported Metal attribute sample_perspective",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/array-component-io.invalid.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "ebc2d06af263c4a5861724cb7ecea4075be24be54f267f9be8af658a0f9b6661": [
+    {
+      "diagnostic": "use of undeclared identifier 'bool4'; did you mean 'bool'?",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/mix.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "ed5f7ebaf47bdbb4fb44a87c55641ef932bfdfcb32ab52bc51314a00ed356421": [
+    {
+      "diagnostic": "unsupported Metal address-space parameter 'raytracing::acceleration_structure<raytracing::instancing>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/ray-query-object-in-function.spv14.vk.msl24.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "ed83295f3558d4a1a5de3fcfb7ce0905d92fc6604012ba4c15fa758d7e12b2ee": [
+    {
+      "diagnostic": "unsupported Metal value type 'interpolant<float4, interpolation::no_perspective>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0"
+      ],
+      "paths": [
+        "asm/frag/pull-model-interpolation.asm.msl23.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "ee00ba112e94c0dd2548cc480daf39c948bfbd0158cb71e28fd2e80efccd476b": [
+    {
+      "diagnostic": "use of undeclared identifier 'bool4'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/threadgroup-boolean-workaround.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "ee55daab2923e358cec82f3b80228f83800899116d55504a000890bfc8dde119": [
+    {
+      "diagnostic": "use of undeclared identifier 'modf'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/modf.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "f0cf6a9dba91309644f68383f0ea22537f96acc8a4205314853edfedc68b381b": [
+    {
+      "diagnostic": "unsupported Metal texture type 'texture1d<uint, access::write>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/no_stage_out.write_tex.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "f11c694f2d6c0f014f7704c44b152610481d40bc8680011fad064c2e5072720a": [
+    {
+      "diagnostic": "unsupported Metal texture type 'texturecube_array<float>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/image-cube-array-load-store.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "f2bfa9f2a886cfe4c966deb369adedd2d465eb327abe4538912b58a03b24a761": [
+    {
+      "diagnostic": "unsupported Metal texture type 'texture_buffer<float>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/buffer-read-write.texture-buffer-native.msl21.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "f3ffc5114f7283a30c0ca9809e125470ef2b1f87d85d9107c64ad2fe9cdfa7e9": [
+    {
+      "diagnostic": "cannot initialize object parameter of type 'const metal::texture2d<uint, access::write>' with an expression of type 'const __attribute__((address_space(2))) texture2d<uint, access::write>' (aka 'const __attribute__((address_space(2))) texture2d<unsigned int, access::write>')",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/metal3_1_regression_patch.replace-recursive-inputs.msl3.argument.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "f48c6f97e4d2f5dfcff9afb28323fbe9255e4353798703898bd1fc952f9cf9cf": [
+    {
+      "diagnostic": "unsupported Metal attribute sample_perspective",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "frag/sample-rate-frag-coord-sample-input.frag"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "f5163feb0bbd022346e2eb4b9c06bae97f8086286a438b3164512503f25a804e": [
+    {
+      "diagnostic": "unsupported kernel input 'gl_SubgroupInvocationID' (thread_index_in_simdgroup)",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/shader_ballot.msl22.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "f81c5e3dcca8224c8facb1e0fd95692069ee99cce8628178fade0879e837c03a": [
+    {
+      "diagnostic": "unsupported Metal texture type 'texture_buffer<float>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "vert/texture_buffer.texture-buffer-native.msl21.vert"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "fdacc183eb2255030ba6ba439f7e2f8c0d1cbd383a4bcabf39c5b172c15d9419": [
+    {
+      "diagnostic": "unsupported argument-buffer field 'spvDescriptor<constant UBOs *>'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ],
+      "paths": [
+        "comp/argument-buffers-runtime-array-buffer.argument.device-argument-buffer.argument-tier-1.msl2.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ],
+  "feedb8ee4e9d11dc704685ed3a380053b29bffb274cf17dab6d1999cabd1c5fa": [
+    {
+      "diagnostic": "no viable conversion from 'Data' to 'float'",
+      "modes": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2"
+      ],
+      "paths": [
+        "comp/composite-array-initialization.force-native-array.comp"
+      ],
+      "phase": "compile-rejected",
+      "status": "candidate-rejected"
+    }
+  ]
+}

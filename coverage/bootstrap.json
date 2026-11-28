@@ -1,0 +1,141 @@
+{
+  "candidate": "Ubuntu 24.04 arm64, Python reference and LLVM 14",
+  "comaps": {
+    "2.4": {
+      "colorDraws": 58,
+      "differences": [],
+      "differentPixelCounts": {},
+      "distinctPairs": 51,
+      "exports": 89,
+      "match": true,
+      "pipelineErrors": [
+        {},
+        {}
+      ],
+      "pipelineRows": 59,
+      "preservedClearColor": [
+        "ClearDepth"
+      ]
+    },
+    "3.0": {
+      "colorDraws": 58,
+      "differences": [],
+      "differentPixelCounts": {},
+      "distinctPairs": 51,
+      "exports": 89,
+      "match": true,
+      "pipelineErrors": [
+        {},
+        {}
+      ],
+      "pipelineRows": 59,
+      "preservedClearColor": [
+        "ClearDepth"
+      ]
+    },
+    "3.1": {
+      "colorDraws": 58,
+      "differences": [],
+      "differentPixelCounts": {},
+      "distinctPairs": 51,
+      "exports": 89,
+      "match": true,
+      "pipelineErrors": [
+        {},
+        {}
+      ],
+      "pipelineRows": 59,
+      "preservedClearColor": [
+        "ClearDepth"
+      ]
+    },
+    "3.2": {
+      "colorDraws": 58,
+      "differences": [],
+      "differentPixelCounts": {},
+      "distinctPairs": 51,
+      "exports": 89,
+      "match": true,
+      "pipelineErrors": [
+        {},
+        {}
+      ],
+      "pipelineRows": 59,
+      "preservedClearColor": [
+        "ClearDepth"
+      ]
+    },
+    "4.0": {
+      "colorDraws": 58,
+      "differences": [],
+      "differentPixelCounts": {},
+      "distinctPairs": 51,
+      "exports": 89,
+      "match": true,
+      "pipelineErrors": [
+        {},
+        {}
+      ],
+      "pipelineRows": 59,
+      "preservedClearColor": [
+        "ClearDepth"
+      ]
+    },
+    "4.1": {
+      "colorDraws": 58,
+      "differences": [],
+      "differentPixelCounts": {},
+      "distinctPairs": 51,
+      "exports": 89,
+      "match": true,
+      "pipelineErrors": [
+        {},
+        {}
+      ],
+      "pipelineRows": 59,
+      "preservedClearColor": [
+        "ClearDepth"
+      ]
+    }
+  },
+  "commit": "faf41af28e3f292300a0ede8f5cd5d9331562533",
+  "counts": {
+    "2.4": {
+      "both-rejected": 11,
+      "candidate-rejected": 181,
+      "matching-interface": 251
+    },
+    "3.0": {
+      "both-rejected": 10,
+      "candidate-rejected": 182,
+      "matching-interface": 251
+    },
+    "3.1": {
+      "both-rejected": 3,
+      "candidate-rejected": 189,
+      "matching-interface": 251
+    },
+    "3.2": {
+      "candidate-rejected": 192,
+      "matching-interface": 251
+    },
+    "4.0": {
+      "candidate-rejected": 191,
+      "matching-interface": 252
+    },
+    "4.1": {
+      "both-rejected": 1,
+      "candidate-rejected": 190,
+      "matching-interface": 252
+    }
+  },
+  "failures": [],
+  "gpu": "Apple M3 Pro",
+  "oracle": {
+    "sdkBuild": "26B5086k",
+    "sdkVersion": "27.2",
+    "target": "air64-apple-macosx27.0",
+    "xcode": "Xcode 27.2\nBuild version 27B5019j"
+  },
+  "runtimeCases": 168
+}

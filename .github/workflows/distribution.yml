@@ -1,0 +1,64 @@
+name: Package and test CI binaries
+on:
+  workflow_dispatch:
+    inputs:
+      toolchain_run:
+        description: Successful Build toolchain run with the same LLVM patch series
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, host: linux-x86_64, os: linux}
+          - {runner: ubuntu-24.04-arm, host: linux-arm64, os: linux}
+          - {runner: macos-15, host: macos-arm64, os: macos}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify origin of the native toolchain
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.toolchain_run }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" > "$RUNNER_TEMP/native.json"
+          jq -e '.conclusion=="success" and .path==".github/workflows/toolchain.yml" and .event!="pull_request" and .head_branch=="main"' "$RUNNER_TEMP/native.json"
+          git diff --exit-code "$(jq -r .head_sha "$RUNNER_TEMP/native.json")" HEAD -- llvm native
+      - uses: actions/download-artifact@v4
+        with:
+          name: llvm-${{ matrix.host }}
+          run-id: ${{ inputs.toolchain_run }}
+          github-token: ${{ github.token }}
+          path: build/input
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          mkdir -p build/toolchain
+          tar xzf build/input/llvm-${{ matrix.host }}.tar.gz -C build/toolchain
+          python -m pip install 'pyinstaller==6.16.0'
+          python packaging/build.py build/toolchain build/dist
+      - name: Check corpus from the archived binary distribution
+        run: |
+          mkdir -p build/test
+          tar xzf build/dist/sweetpad-metal-*.tar.gz -C build/test
+          python tests/verify.py build --compiler ${{ matrix.os }} --jobs 4 --output build/results --tools "build/test/sweetpad-metal-$(cat VERSION)-${{ matrix.host }}/bin"
+          python tests/bindings.py --candidate build/results --baseline coverage/registrations.json --llvm-dis "build/test/sweetpad-metal-$(cat VERSION)-${{ matrix.host }}/libexec/llvm/llvm-dis"
+          cd build/results
+          find stages khronos comaps -name '*.air' -delete
+          tar czf ../observations.tar.gz results.json stages khronos comaps
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ matrix.host }}
+          path: build/dist/sweetpad-metal-*.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: observations-${{ matrix.host }}
+          path: build/observations.tar.gz

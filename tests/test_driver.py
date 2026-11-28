@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Linux driver regressions. Set SWEETPAD_METAL_TOOLS to exercise the Rust multicall binary."""
+"""Offline driver regressions. Set SWEETPAD_METAL_TOOLS to exercise a local binary bundle."""
 
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -84,6 +85,20 @@ class DriverTests(unittest.TestCase):
         repeated = self.invoke("metallib", "compute.air", "compute.air", "-o", lib, success=False)
         self.assertIn("duplicate Metal function", repeated.stderr)
         self.assertEqual(lib.read_bytes(), saved)
+
+    def test_optnone_keeps_a_real_helper(self):
+        self.compile(HERE / "HighMultiply.metal", "-std=metal4.1")
+        local = os.environ.get("SWEETPAD_METAL_TOOLS")
+        dis = Path(local).resolve().parent / "libexec/llvm/llvm-dis" if local else None
+        ir = subprocess.check_output([dis if dis and dis.is_file() else "llvm-dis-14", self.work / "test.air", "-o", "-"], text=True)
+        helpers = re.findall(r"^define [^\n]*@[^\s(]*upper[^\s(]*\([^\n]*\) [^{\n]*?#(\d+) ", ir, re.M)
+        self.assertTrue(helpers)
+        for group in set(helpers):
+            attributes = re.search(r"^attributes #" + group + r" = \{([^}]*)\}", ir, re.M)
+            self.assertIn("optnone", attributes[1])
+            self.assertIn("noinline", attributes[1])
+        self.assertIn("@air.mul_hi.s.i64(", ir)
+        self.assertIn("@air.mul_hi.u.v2i32(", ir)
 
     def test_unsupported_inputs_fail_without_replacing_output(self):
         out = self.work / "saved.air"

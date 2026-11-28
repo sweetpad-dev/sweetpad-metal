@@ -1,101 +1,74 @@
-# Experimental Linux Metal compiler
+# Compiler parity tests
 
-SweetPad can compile Metal source into AIR and link a Metal library on Linux. The CLI embeds the Python frontend and linker. Stock Clang and LLVM 14 compile the shader bodies and assemble typed AIR bitcode. An Apple SDK and GPU are used by the reference tests. The Linux shader compiler uses its own Metal declarations.
+The reference is Xcode 27.2, build 27B5019j, with macOS SDK 27.2, build 26B5086k, targeting `air64-apple-macosx27.0`. The hardware comparison requires a Mac with ray tracing, mesh shading, stitching, multisample array textures and tile shaders. The original measurement used an Apple M3 Pro. [Oracle identity](oracle.json)
 
-Install Python 3, `clang-14`, and `llvm-14` on the Linux build host. Enable the compiler for a SweetPad build with `SWEETPAD_NATIVE_METAL=1`. The switch selects a separate Swift Build tools directory so an incremental build picks up the change.
+## Reproduce
 
-```sh
-sudo apt-get install python3 clang-14 llvm-14
-SWEETPAD_NATIVE_METAL=1 sweetpad build --project Example.xcodeproj --scheme Example
-```
-
-The packaged `sweetpad` executable also accepts the tool names `metal` and `metallib` through symlinks. To compile a standalone Metal source in MSL 4.1, use the following commands on Linux.
+A checkout contains all fixture inputs and upstream licenses. Run these commands from the repository root with Python 3.11 or newer. Transfer the Linux output to the Mac before comparing. Use the local build or extracted CI artifact's absolute `bin` directory for `--tools`. Omit that option on Ubuntu to exercise the Python reference with Debian's `clang-14` and `llvm-14`.
 
 ```sh
-mkdir -p tools
-ln -s "$(command -v sweetpad)" tools/metal
-ln -s "$(command -v sweetpad)" tools/metallib
-tools/metal -c -target air64-apple-macosx27.0 -std=metal4.1 Shader.metal -o Shader.air
-tools/metallib Shader.air -o Shader.metallib
+python3 tests/test_driver.py
+python3 tests/verify.py build --compiler linux --tools /opt/sweetpad-metal/bin --output build/linux
 ```
 
-## What the GPU tests cover
+On the named Mac, select the exact Xcode in `DEVELOPER_DIR`.
 
-The probes use the same MSL source for both compilers. A macOS process loads the resulting libraries on one GPU. It tests each candidate stage with Xcode-built companions and checks the result against both Xcode and an independent expected value.
+```sh
+python3 tests/verify.py build --compiler xcode --output build/xcode
+python3 tests/verify.py compare --candidate build/linux --xcode build/xcode --output build/gpu
+python3 tests/bindings.py --candidate build/linux --xcode build/xcode --output build/bindings.json
+python3 tests/adoption.py --bundle /opt/sweetpad-metal --output build/hello-triangle
+```
 
-| Kind | Observable result |
+`build --compiler macos --tools …` exercises the macOS distribution. `--require-full-corpus` also fails for outstanding coverage gaps. New rejections of established passing shaders, unexpected acceptances, export or reflection changes, and differences in observed pixels or buffer values fail the normal gates.
+
+## Local feedback loop
+
+Build the development executables on their own host. Pass the directory containing patched Clang and LLVM tools to `--llvm` for the native toolchain. The Linux reference uses distro LLVM 14, its development headers, a C++ compiler, and Python development headers.
+
+```sh
+python3 scripts/build-local.py --output build/local
+bash native/build.sh llvm-config-14 build/local/libexec/llvm/metal-air-opt
+python3 scripts/feedback.py rank --mode 4.1 --exact
+python3 scripts/feedback.py probe --tools build/local/bin --case threadgroup --modes 2.4 4.1
+```
+
+`probe` compiles and links only the selected cells, compares exports and resources to the pinned Xcode results, and exits nonzero on a difference. Select original fixtures with repeated `--path` globs, a `--diagnostic` expression or a `--contains` expression over outstanding shader sources. On the Mac, pass `--xcode` to print a field-level binding diff. Add `--gpu-report` pointing to a passing full run's `gpu` directory to dispatch each selected defined runtime probe against its Xcode observation.
+
+Use `rank --all-modes --exact` to order diagnostics by the number of failing source-mode pairs. Add `--json` for the upstream paths in each group. Use `probe --failures-only` to print only differences and the final count.
+
+For a new reduction, `reduce` builds the named file with both compilers and compares the two libraries directly. Pass `--runtime` and `--gpu-report` to execute both new libraries with the same GPU observer.
+
+```sh
+python3 scripts/feedback.py reduce tests/TextureAtomics.metal --tools build/local/bin \
+  --xcode build/feedback/xcode --modes 2.4 3.1 4.1
+```
+
+Run the full suite after a feature group passes. On the Mac, set `DEVELOPER_DIR` to the selected Xcode. For a candidate built in a Linux VM that shares the repository, pass the executor as separate arguments. For a macOS candidate, omit the executor.
+
+```sh
+python3 scripts/check-local.py --tools build/local-linux/bin \
+  --executor orb --executor=-m --executor sweetpad-linux --promote
+```
+
+The command builds all six modes, compares every jointly built library's exports and resources, exercises the Apple GPU probes and builds HelloTriangle from the same sources twice. It writes timings and evidence paths to `build/feedback/latest.json`. `--promote` updates the versioned coverage after these checks pass. `--strict` requires the whole corpus to match. Stable output directories allow reuse of previously compiled controls. `--fresh` recompiles every unit. The cache fingerprints the compiler and its inputs, including quoted headers, target and flags, and verifies each compiled file by SHA-256 before reuse.
+
+## What is measured
+
+The six MSL modes are 2.4, 3.0, 3.1, 3.2, 4.0 and 4.1. The SPIRV-Cross snapshot has 451 files and 443 distinct source texts. The test compiles every distinct text in each mode, links each accepted unit, reads the export table, and loads every jointly built library on Metal. The independent binding comparison disassembles the linked libraries, follows the argument registrations of each exported stage, and compares resource kinds, slots, counts, access, names, nested argument-buffer layouts, sizes, alignment and activity. The release report records accepted and rejected cases by upstream path. [Khronos corpus](https://github.com/KhronosGroup/SPIRV-Cross/tree/78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4/reference/shaders-msl)
+
+| Function kind | Apple GPU observation |
 | --- | --- |
-| Vertex | Vertex IDs generate a triangle covering all 256 pixels of a render target. |
-| Fragment | An interpolated input controls the red channel of all 256 pixels. |
-| Compute | Four distinct buffer elements increase by three. |
-| Visible | A visible-function table applies the candidate function to four inputs. |
-| Stitchable | A Metal stitching graph composes the candidate twice, then a compute shader calls it through a function table. |
-| Intersection | A triangle intersection callback accepts one ray and rejects a second ray that hits the same triangle. |
-| Object | An object shader launches a mesh threadgroup and supplies the value observed in the framebuffer. |
-| Mesh | A mesh shader emits vertex positions, a varying, indices and a primitive count. |
-| Tile | A second tile shader reads back all 256 imageblock values produced by the candidate. |
+| Vertex | A triangle covers all 256 pixels. |
+| Fragment | An interpolated varying determines the color. |
+| Kernel | Distinct buffer elements receive the expected values. |
+| Visible | A visible-function table calls the function for four inputs. |
+| Stitchable | A stitching graph composes the function twice. |
+| Intersection | Two rays produce a hit and a miss. |
+| Object | A payload drives a reference mesh stage and a draw. |
+| Mesh | Vertices, indices, varyings and primitive count determine the framebuffer. |
+| Tile | A second tile shader reads every imageblock value. |
 
-The suite selects MSL 2.4, 3.0, 3.1, 3.2, 4.0 and 4.1. Object and mesh functions require MSL 3.0. A separate language probe checks the version macro, a C++17 `if constexpr` specialization in 4.0, and placement construction of a thread-local object in 4.1. The implemented placement form discards the returned pointer. [Metal Shading Language Specification](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf)
+MSL 2.4 must reject object and mesh functions. Dedicated tests exercise version macros, placement construction, function specialization, textures and depth sampling, fragment lanes, typed and untyped buffers, and inactive arguments. Selected original Khronos shaders run with distinct inputs and independent expected results. The other Khronos shaders receive the compilation, linking, export and binding checks above.
 
-## Khronos coverage
-
-The pinned SPIRV-Cross corpus contains 451 vertex, fragment and compute files with 443 distinct source texts. For each language mode the suite builds every text with both compilers. It compares exports, AIR and MSL versions, vertex attributes and function constants. It also asks Metal to load every jointly built library and reflect its functions on the GPU. [Khronos source corpus](https://github.com/KhronosGroup/SPIRV-Cross/tree/78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4/reference/shaders-msl)
-
-The runtime cases execute original Khronos shaders for vertex attributes, fragment loops, vector shifts, padded vectors, atomic increments, clip planes, argument buffers, specialization, shadow sampling, and storage-buffer copies. The storage cases check every byte in 20- and 56-byte structs, packed field offsets, 3×3 matrix stores, and a 4×4 matrix product against an independent CPU calculation. Additional probes read and write texture slices and mip levels, sample and gather from depth textures, and specialize two kernel entry points independently.
-
-The per-source baseline in `coverage.json` records every matched source, Xcode's rejections in each mode, and checksums of the Khronos and CoMaps public interfaces. Linux CI reads those interfaces directly from the compiled libraries. The hardware comparison also checks pixels, compute values and runtime reflection. Pass `--require-full-corpus` to fail on every remaining Xcode-accepted case that Linux rejects.
-
-Measured on an Apple M3 Pro with Xcode 27.2 build 27B5019j and a native Ubuntu 24.04 build. The denominator for each column is 443 distinct Khronos sources.
-
-| MSL | Xcode compiled and linked | Linux compiled, linked and matched public GPU reflection |
-| --- | ---: | ---: |
-| 2.4 | 432 | 251 |
-| 3.0 | 433 | 251 |
-| 3.1 | 440 | 251 |
-| 3.2 | 443 | 251 |
-| 4.0 | 443 | 252 |
-| 4.1 | 442 | 252 |
-
-## Reproduce the comparison
-
-Use a Linux host and a Mac with Xcode 27.2, the Metal toolchain component and a GPU supporting ray tracing, mesh shaders, stitching and tile shaders. Run the commands from the repository root. Both hosts need the pinned Khronos archive and CoMaps checkout. Transfer the Linux output directory to the Mac, preserving its layout.
-
-```sh
-rev=78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4
-curl -fL "https://codeload.github.com/KhronosGroup/SPIRV-Cross/tar.gz/$rev" -o corpus.tar.gz
-git clone --filter=blob:none --no-checkout https://github.com/comaps/comaps.git comaps
-git -C comaps sparse-checkout set libs/shaders xcode/shaders/shaders.xcodeproj
-git -C comaps checkout --detach 27ea5a9b92b266abe6d1b690e02ad5c89bf95217
-```
-
-On Linux, the default command runs the compiler source directly. Pass `--tools /absolute/path/to/tools` to test the packaged multicall binary instead.
-
-```sh
-python3 sweetpad-cli/fixtures/metal/test_driver.py
-python3 sweetpad-cli/fixtures/metal/verify.py build --compiler linux --corpus corpus.tar.gz --comaps comaps --output linux
-```
-
-On the Mac, select the intended Xcode with `DEVELOPER_DIR` or `xcode-select`.
-
-```sh
-python3 sweetpad-cli/fixtures/metal/verify.py build --compiler xcode --corpus corpus.tar.gz --comaps comaps --output xcode
-python3 sweetpad-cli/fixtures/metal/verify.py compare --linux linux --xcode xcode --output report
-```
-
-The report includes per-version counts, GPU observations, public reflection and paths for remaining gaps. GitHub Actions runs the Linux regressions on changes to the compiler. The workflow's manual hardware job needs a self-hosted Apple Silicon runner labeled `metal-gpu`.
-
-## CoMaps coverage
-
-Both builds take the 12 Metal translation units from the pinned Xcode project and link them as one library. The suite checks a digest of the project, shaders, shared header and application program table. The target exports 47 vertex and 42 fragment functions. The app table contains 59 rows for those exports, with 51 distinct vertex/fragment pairs. The table also names ImGui, whose shaders are outside this target. [CoMaps shader sources](https://github.com/comaps/comaps/tree/27ea5a9b92b266abe6d1b690e02ad5c89bf95217/libs/shaders/Metal)
-
-In each language mode the Apple GPU builds all 59 pipelines and compares their vertex layouts, buffers, uniform offsets, textures and samplers. Each row renders with known inputs. The 58 color-producing rows must draw onto the framebuffer. The depth-only row must preserve color and write a depth of 1.0. The screen quad also runs four 8×8 pixel tests for nearest sampling, opacity and vertical flip, linear filtering, and repeat addressing. Two more frames exercise SMAA's pass-through and blended paths. Three 64×64 Transit scenes check solid color, interpolation, and displacement through the 224-byte uniform buffer. The report retains full readbacks and per-program pixel differences.
-
-## Current boundaries
-
-The Linux compiler implements selected scalar and vector operations, column-major matrix arithmetic, packed uniform fields, 2D color and depth textures and their arrays, relaxed 32-bit integer atomics, and flat argument buffers containing typed buffer pointers, textures and samplers. It resolves shared functions across translation units. Each registered stage receives a separate AIR module in the linked library.
-
-Scalar function constants retain their name, index, type and required flag for each entry point that uses them. The runtime cases exercise optional defaults, explicit overrides and both values of a required Boolean. An exploratory call that omitted the required Boolean produced different results on the two libraries. Metal requires callers to set every required function constant. [Apple specialization contract](https://developer.apple.com/documentation/metal/mtlfunctiondescriptor/constantvalues)
-
-In MSL 3.2, Xcode accepts all 443 Khronos sources and Linux rejects 192. Eight stop on an unsupported `void` type, including untyped buffer bindings. Seven stop on argument-buffer arrays or implicit field IDs, and seven on `simd_is_helper_thread`. Other first errors include multisample and cube texture types. The comparison report records the phase, source paths and first diagnostic for each gap. Fixing one diagnostic can expose another in the same shader.
-
-Source-level Metal debugging, Metal archives, and MSL 4.1 integer interleaving remain open. Device, simulator and macOS libraries carry distinct target identities. The six-mode hardware comparison targets macOS 27.
+CoMaps uses its unmodified Xcode target's 12 translation units. All 89 exported functions and 59 program-table rows are checked in each language mode. The GPU suite compares frames byte for byte, including the preserved clear color of the depth-only pass. The HelloTriangle adoption test builds the same upstream macOS project in two clean DerivedData directories and verifies the actual compile and link commands before comparing the application's buffers and 32×32 framebuffer. [CoMaps target](https://github.com/comaps/comaps/tree/27ea5a9b92b266abe6d1b690e02ad5c89bf95217/xcode/shaders) · [HelloTriangle project](https://github.com/Swift-Education/UsingARenderPipelineToRenderPrimitives/tree/867b0a622d53cdd6454298c774ed87cc20d65817)

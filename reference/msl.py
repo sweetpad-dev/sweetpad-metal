@@ -2,6 +2,7 @@
 
 import itertools
 import re
+import threadgroup
 from dataclasses import dataclass
 from numerics import load_constant_fields, storage_operators
 
@@ -233,6 +234,8 @@ def parse(source, language):
                     raise ValueError(f"{stage} functions require MSL 3.0 or later")
                 params = [Field.parse(p) for p in split(m[4]) if p != "void"]
                 entries.append(Entry(stage, m[2], m[3], params, attrs))
+                declarations, body = threadgroup.storage(stage, m[3], body)
+                chunks.append(declarations)
                 head = "SP_INLINE " + m[2] + " __sp_body_" + m[3] + "(" + m[4] + ")"
             # Offer storage-qualified assignment for trivial aggregates. Template
             # overloads leave the implicit C++ special members and triviality intact.

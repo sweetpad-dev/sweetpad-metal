@@ -4,7 +4,7 @@ import math
 import re
 
 from msl import Field, primitive, split
-from resources import KINDS as TEXTURE_KINDS, texture_type
+from resources import KINDS as TEXTURE_KINDS, array_element, texture_type
 
 
 LAYOUT = (
@@ -71,6 +71,15 @@ def integer(value):
     return f"i32 {int(value)}"
 
 
+def raster_order(attrs):
+    if "raster_order_group" not in attrs:
+        return []
+    value = int(attrs["raster_order_group"])
+    if not 0 <= value <= 0xffffffff:
+        raise ValueError("raster_order_group must be an unsigned 32-bit integer")
+    return [string("air.raster_order_group"), integer(value)]
+
+
 def label(type_name, field=None):
     parts = [string("air.arg_type_name"), string(type_name)]
     if field:
@@ -123,6 +132,7 @@ class Stage:
         self.inputs, self.outputs, self.extra = [], [], []
         self.parameters, self.cpp_params, self.call, self.body_params = [], [], [], []
         self.output_types, self.values = [], []
+        self.parameter_attrs, self.prologue = {}, []
         self.special, self.helpers, self.forwards = [], [], []
         exact(entry.attrs, {entry.kind, "max_total_threads_per_threadgroup", "early_fragment_tests"})
         if "early_fragment_tests" in entry.attrs:
@@ -195,30 +205,35 @@ class Stage:
         return max(1, (offset + alignment - 1) // alignment * alignment), alignment, info
 
     def argument_layout(self, fields):
-        info, used = [], set()
+        info, intervals = [], []
+        offset, next_id = 0, 0
         for i, field in enumerate(fields):
-            exact(field.attrs, {"id"})
-            if "id" not in field.attrs or field.dimensions:
-                raise ValueError("argument-buffer arrays and implicit field IDs are not implemented")
-            index = int(field.attrs["id"])
-            if index < 0 or index in used:
-                raise ValueError("duplicate or negative argument-buffer ID")
-            used.add(index)
-            loc = [string("air.location_index"), integer(index), integer(1)]
-            typ = field.type.removeprefix("metal::")
+            exact(field.attrs, {"id", "raster_order_group"})
+            typ, count = array_element(field.type.removeprefix("metal::"))
+            repeat = math.prod(field.dimensions)
+            index = int(field.attrs.get("id", next_id))
+            slots = (count or 1) * repeat
+            if index < 0 or any(index < end and start < index + slots for start, end in intervals):
+                raise ValueError("overlapping or negative argument-buffer resource IDs")
+            next_id = index + slots
+            intervals.append((index, next_id))
+            loc = [string("air.location_index"), integer(index), integer(count or 1)]
             if typ.partition("<")[0] in TEXTURE_KINDS:
                 kind, scalar, access = texture_type(typ)
                 reflected = f"{kind}<{scalar}, {access}>"
-                tags = [string("air.texture"), *loc, string("air." + access)]
+                tags = [string("air.texture"), *loc, string("air." + access), *raster_order(field.attrs)]
             elif typ == "sampler":
+                exact(field.attrs, {"id"})
                 reflected = "sampler"
                 tags = [string("air.sampler"), *loc]
-            elif pointer := re.fullmatch(r"((?:(?:const|constant|device)\s+)+)(\w+)\s*\*", typ):
+            elif pointer := re.fullmatch(r"((?:(?:const|volatile|constant|device)\s+)+)(\w+)\s*\*", typ):
                 qualifiers, reflected = pointer.groups()
                 space = 2 if "constant" in qualifiers else 1 if "device" in qualifiers else None
                 if space is None or reflected == "void":
                     raise ValueError(f"unsupported argument-buffer pointer '{typ}'")
                 size, align, members = self.layout(reflected)
+                if reflected in ("atomic_uint", "atomic_int"):
+                    reflected = "metal::_atomic"
                 tags = [
                     string("air.buffer"),
                     *loc,
@@ -228,6 +243,7 @@ class Stage:
                 ]
                 if members:
                     tags += [string("air.struct_type_info"), self.md.node(*members)]
+                tags += raster_order(field.attrs)
                 tags += [
                     string("air.arg_type_size"),
                     integer(size),
@@ -236,19 +252,22 @@ class Stage:
                 ]
             else:
                 raise ValueError(f"unsupported argument-buffer field '{typ}'")
+            if count:
+                reflected = f"array<{reflected}, {count}>"
             member = self.md.node(integer(i), *tags, *label(reflected, field.name))
             info.extend(
                 [
-                    integer(i * 8),
-                    integer(8),
-                    integer(0),
+                    integer(offset),
+                    integer(8 * (count or 1)),
+                    integer(repeat if field.dimensions else 0),
                     string(reflected),
                     string(field.name),
                     string("air.indirect_argument"),
                     member,
                 ]
             )
-        return 8 * len(fields), 8, info
+            offset += 8 * slots
+        return offset, 8, info
 
     def input(self, ir, cpp, tags):
         i = len(self.inputs)
@@ -295,18 +314,21 @@ class Stage:
 
     def parameter(self, p):
         typ = self.aliases.get(p.type, p.type)
+        if "raster_order_group" in p.attrs and self.e.kind != "fragment":
+            raise ValueError(f"invalid raster_order_group on a {self.e.kind} parameter")
         resources = p.attrs.keys() & {"texture", "sampler"}
         if resources:
-            exact(p.attrs, resources)
+            exact(p.attrs, resources | ({"raster_order_group"} if "texture" in resources else set()))
             if len(resources) != 1:
                 raise ValueError("conflicting Metal resource attributes")
             binding = next(iter(resources))
             name = re.sub(r"\bconst\b\s*|\bmetal::", "", typ).strip()
+            name, count = array_element(name)
             tags = [
                 string("air." + binding),
                 string("air.location_index"),
                 integer(p.attrs[binding]),
-                integer(1),
+                integer(count or 1),
             ]
             if binding == "sampler" and name == "sampler":
                 ir, cpp, reflected = "%struct._sampler_t addrspace(2)*", "sp_sampler", "sampler"
@@ -314,9 +336,18 @@ class Stage:
                 kind, scalar, mode = texture_type(name)
                 ir, cpp = f"%struct._{TEXTURE_KINDS[kind]}_t addrspace(1)*", "sp_" + kind
                 reflected = f"{kind}<{scalar}, {mode}>"
-                tags.append(string("air." + mode))
+                tags.extend([string("air." + mode), *raster_order(p.attrs)])
             else:
                 raise ValueError(f"unsupported Metal {binding} type '{typ}'")
+            if count:
+                array = f"[{count} x {ir}]"
+                reflected = f"array<{reflected}, {count}>"
+                arg = self.input(array + "*", None, tags + label(reflected, p.name))
+                self.parameter_attrs[arg] = f" byval({array})"
+                self.cpp_params.append(f"{cpp} const thread *{arg}")
+                self.prologue.append(f"%first_{arg} = getelementptr {array}, {array}* %{arg}, i32 0, i32 0")
+                self.call.append(f"{ir}* %first_{arg}")
+                return f"*reinterpret_cast<const thread metal::array<{name}, {count}>*>({arg})"
             arg = self.input(ir, cpp, tags + label(reflected, p.name))
             return name + "{" + arg + "}"
         if "stage_in" in p.attrs:
@@ -331,14 +362,21 @@ class Stage:
             return self.scalar_field(p)
         if "buffer" in p.attrs or "payload" in p.attrs:
             payload = "payload" in p.attrs
-            exact(p.attrs, {"payload"} if payload else {"buffer"})
-            m = re.fullmatch(r"((?:(?:const|device|object_data|constant)\s+)+)(\w+)\s*([*&])", typ)
+            exact(p.attrs, {"payload"} if payload else {"buffer", "raster_order_group"})
+            m = re.fullmatch(r"((?:(?:const|volatile|device|object_data|constant)\s+)+)(\w+)\s*([*&])(?:\s*__restrict(?:__)?)?", typ)
             if not m:
                 raise ValueError(f"unsupported Metal address-space parameter '{typ}'")
             quals, name, ptr = m.groups()
             space = 6 if payload else 2 if "constant" in quals else 1 if "device" in quals else 0
             if not space or (payload and "object_data" not in quals):
                 raise ValueError("invalid buffer or payload address space")
+            if name == "void":
+                if payload or ptr != "*":
+                    raise ValueError("untyped buffer bindings require a device or constant void pointer")
+                tags = [string("air.buffer"), string("air.location_index"), integer(p.attrs["buffer"]),
+                        integer(1), string("air.read" if space == 2 else "air.read_write"),
+                        string("air.address_space"), integer(space)]
+                return self.input(f"i8 addrspace({space})*", f"{quals}void *", tags + raster_order(p.attrs) + label("void", p.name))
             fields = self.fields(name) if name in self.structs else []
             indirect = any("id" in f.attrs for f in fields)
             if indirect and (payload or ptr != "&"):
@@ -362,6 +400,7 @@ class Stage:
             )
             if members:
                 tags.extend([string("air.struct_type_info"), self.md.node(*members)])
+            tags.extend(raster_order(p.attrs))
             if not payload and ptr == "&":
                 tags[1:1] = [string("air.buffer_size"), integer(size)]
             tags += [
@@ -628,8 +667,9 @@ class Stage:
         types = self.output_types
         aggregate = self.e.result in self.structs
         ret = "<{ " + ", ".join(types) + " }>" if aggregate else next(iter(types), "void")
-        args = ", ".join(f"{t} %{p}" for t, p in self.parameters)
+        args = ", ".join(f"{t}{self.parameter_attrs.get(p, '')} %{p}" for t, p in self.parameters)
         body = [f"define {ret} @{self.e.name}({args}) {{"]
+        body.extend(self.prologue)
         mem = ["i8" if t == "i1" else t for t in types]
         body += [f"%o{i} = alloca {m}" for i, m in enumerate(mem)]
         body.append(f"call void @__sp_impl_{self.e.name}({', '.join(self.call)})")

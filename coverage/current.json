@@ -1,0 +1,179 @@
+{
+  "bindings": {
+    "2.4": {
+      "functions": 430,
+      "matchingFunctions": 430,
+      "resources": 620
+    },
+    "3.0": {
+      "functions": 432,
+      "matchingFunctions": 432,
+      "resources": 620
+    },
+    "3.1": {
+      "functions": 439,
+      "matchingFunctions": 439,
+      "resources": 638
+    },
+    "3.2": {
+      "functions": 440,
+      "matchingFunctions": 440,
+      "resources": 638
+    },
+    "4.0": {
+      "functions": 441,
+      "matchingFunctions": 441,
+      "resources": 639
+    },
+    "4.1": {
+      "functions": 441,
+      "matchingFunctions": 441,
+      "resources": 639
+    }
+  },
+  "comaps": {
+    "2.4": {
+      "colorDraws": 58,
+      "differences": [],
+      "differentPixelCounts": {},
+      "distinctPairs": 51,
+      "exports": 89,
+      "match": true,
+      "pipelineErrors": [
+        {},
+        {}
+      ],
+      "pipelineRows": 59,
+      "preservedClearColor": [
+        "ClearDepth"
+      ]
+    },
+    "3.0": {
+      "colorDraws": 58,
+      "differences": [],
+      "differentPixelCounts": {},
+      "distinctPairs": 51,
+      "exports": 89,
+      "match": true,
+      "pipelineErrors": [
+        {},
+        {}
+      ],
+      "pipelineRows": 59,
+      "preservedClearColor": [
+        "ClearDepth"
+      ]
+    },
+    "3.1": {
+      "colorDraws": 58,
+      "differences": [],
+      "differentPixelCounts": {},
+      "distinctPairs": 51,
+      "exports": 89,
+      "match": true,
+      "pipelineErrors": [
+        {},
+        {}
+      ],
+      "pipelineRows": 59,
+      "preservedClearColor": [
+        "ClearDepth"
+      ]
+    },
+    "3.2": {
+      "colorDraws": 58,
+      "differences": [],
+      "differentPixelCounts": {},
+      "distinctPairs": 51,
+      "exports": 89,
+      "match": true,
+      "pipelineErrors": [
+        {},
+        {}
+      ],
+      "pipelineRows": 59,
+      "preservedClearColor": [
+        "ClearDepth"
+      ]
+    },
+    "4.0": {
+      "colorDraws": 58,
+      "differences": [],
+      "differentPixelCounts": {},
+      "distinctPairs": 51,
+      "exports": 89,
+      "match": true,
+      "pipelineErrors": [
+        {},
+        {}
+      ],
+      "pipelineRows": 59,
+      "preservedClearColor": [
+        "ClearDepth"
+      ]
+    },
+    "4.1": {
+      "colorDraws": 58,
+      "differences": [],
+      "differentPixelCounts": {},
+      "distinctPairs": 51,
+      "exports": 89,
+      "match": true,
+      "pipelineErrors": [
+        {},
+        {}
+      ],
+      "pipelineRows": 59,
+      "preservedClearColor": [
+        "ClearDepth"
+      ]
+    }
+  },
+  "gpu": "Apple M3 Pro",
+  "khronosRevision": "78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4",
+  "modes": {
+    "2.4": {
+      "both-rejected": 11,
+      "candidate-rejected": 114,
+      "matching-interface": 318
+    },
+    "3.0": {
+      "both-rejected": 10,
+      "candidate-rejected": 115,
+      "matching-interface": 318
+    },
+    "3.1": {
+      "both-rejected": 3,
+      "candidate-rejected": 115,
+      "matching-interface": 325
+    },
+    "3.2": {
+      "candidate-rejected": 117,
+      "matching-interface": 326
+    },
+    "4.0": {
+      "candidate-rejected": 116,
+      "matching-interface": 327
+    },
+    "4.1": {
+      "both-rejected": 1,
+      "candidate-rejected": 115,
+      "matching-interface": 327
+    }
+  },
+  "oracle": {
+    "sdkBuild": "26B5086k",
+    "sdkVersion": "27.2",
+    "target": "air64-apple-macosx27.0",
+    "xcode": "Xcode 27.2\nBuild version 27B5019j"
+  },
+  "realProject": {
+    "frameSha256": "22965d6365a02885ef2aec4551578508c85f97e9afdfaa604e0692f84e4d633a",
+    "inputSha256": "62d411eb0abfdab4c03817a9ceb11fa588aac8c9da7381c7d3e7124370814128",
+    "pixels": 1024,
+    "revision": "867b0a622d53cdd6454298c774ed87cc20d65817",
+    "upstream": "https://github.com/Swift-Education/UsingARenderPipelineToRenderPrimitives"
+  },
+  "runtimeAndGatingCases": 234,
+  "sourceCount": 443
+}

@@ -10,20 +10,34 @@ import sys
 import tempfile
 from pathlib import Path
 
-from air import constant_tables, specialize_memory_copies, vertex_activity
+from air import constant_tables, specialize_memory_copies, argument_activity
 import atomic
 import constants
+import threadgroup
 from library import Module, TARGET, library, unresolved_symbols, wrapped
-from msl import ATTR, attributes, parse, stdlib
+from msl import ATTR, attributes, parse, split, stdlib
 from numerics import aggregates, functions
-from resources import TEXTURES, texture_intrinsics
+from resources import texture_library, texture_intrinsics
 from stages import GPU_TYPES, LAYOUT, Metadata, Stage, integer, string
 
 
 MODES = [(2, 4), (3, 0), (3, 1), (3, 2), (4, 0), (4, 1)]
 
 
+def bundled_llvm():
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent.parent / "libexec/llvm"
+    path = os.environ.get("SWEETPAD_METAL_LLVM")
+    return Path(path).resolve() if path else None
+
+
 def tool(name):
+    directory = bundled_llvm()
+    if directory is not None:
+        path = directory / name
+        if not path.is_file():
+            raise ValueError(f"missing standalone tool {path}")
+        return str(path)
     path = shutil.which(name + "-14")
     if not path:
         raise ValueError(f"{name}-14 is required (install clang-14 and llvm-14)")
@@ -38,6 +52,7 @@ def run(command, **options):
 
 
 def target_info(target):
+    target = re.sub(r"-apple-macos(?=\d)", "-apple-macosx", target)
     match = TARGET.fullmatch(target)
     if not match:
         raise ValueError(f"unsupported Metal target '{target}'")
@@ -49,6 +64,36 @@ def target_info(target):
     level = sum(version >= v for v in floors) + 3
     triple = f"air64_v2{level}-apple-{osname}{major}.{minor or '0'}.0{sim or ''}"
     return triple, level
+
+
+def resolve_binding_indices(source, compiler):
+    # Shared C/Metal headers often name resource slots with enums. Let the
+    # same Clang evaluate their constant expressions before constructing AIR.
+    slots = {"buffer", "texture", "sampler", "id", "attribute", "color"}
+    expressions = {}
+    for group in ATTR.finditer(source):
+        for name, value in attributes(group[0]).items():
+            if name in slots and value and not value.isdecimal():
+                expressions.setdefault(value, f"sp_binding_{len(expressions)}")
+    if not expressions:
+        return source
+    enums = re.findall(r"\b(?:typedef\s+)?enum\b[^{};]*\{[^{}]*\}\s*\w*\s*;", source)
+    globals_ = [f'extern "C" const int {symbol} = ({expr});' for expr, symbol in expressions.items()]
+    evaluation = "\n".join(["using uint = unsigned; using ushort = unsigned short;", *enums, *globals_])
+    ir = run([*compiler, "-S", "-emit-llvm", "-", "-o", "-"], input=evaluation.encode()).decode()
+    values = dict(re.findall(r"^@(sp_binding_\d+) = [^\n]*?constant i32 (\d+)", ir, re.M))
+    if set(values) != set(expressions.values()):
+        raise ValueError("resource binding indices must be nonnegative integral constants")
+
+    def substitute(group):
+        text = group[0]
+        for name, value in attributes(text).items():
+            if name in slots and value in expressions:
+                text = re.sub(r"\b" + name + r"\(\s*" + re.escape(value) + r"\s*\)",
+                              name + "(" + values[expressions[value]] + ")", text)
+        return text
+
+    return ATTR.sub(substitute, source)
 
 
 def compile_air(args, work):
@@ -69,10 +114,16 @@ def compile_air(args, work):
         header = work / name
         header.parent.mkdir(exist_ok=True)
         header.touch()
+        if name == "simd/simd.h":
+            header.write_text("\n".join(
+                f"#define vector_{base}{lanes} {base}{lanes}"
+                for base in ("float", "half", "int", "uint", "short", "ushort", "char", "uchar", "long", "ulong")
+                for lanes in (2, 3, 4)) + "\n")
     version = language[0] * 100 + language[1] * 10
     clang = tool("clang++")
     cpp_version = "-std=c++17" if language >= (4, 0) else "-std=c++14"
-    base = [clang, "-x", "c++", "-target", "spir64", cpp_version, "-nostdinc"]
+    native = bundled_llvm() is not None
+    base = [clang, "-x", "metal" if native else "c++", "-target", "spir64", cpp_version, "-nostdinc"]
     defines = [f"-D{d}" for d in args.D] + [f"-I{i}" for i in args.I] + [f"-F{f}" for f in args.F]
     dependencies = []
     if args.MMD:
@@ -92,6 +143,7 @@ def compile_air(args, work):
             source,
         ]
     ).decode()
+    pre = resolve_binding_indices(pre, base)
     if re.search(r"\bdouble\b", pre):
         raise ValueError("double is not a supported Metal value type")
     for expr in re.finditer(r"\bnew\b", pre):
@@ -148,21 +200,30 @@ def compile_air(args, work):
         "viewport_array_index",
         "id",
     }
-    for group in ATTR.finditer(source_text):
-        if not attributes(group[0]).keys() <= supported | {"maybe_unused"}:
+    def emit_clang_attributes(group):
+        fields = split(group[1])
+        retained = [field for field in fields if re.fullmatch(r"clang\s*::\s*optnone", field)]
+        remaining = [field for field in fields if field not in retained]
+        if remaining and not attributes("[[" + ",".join(remaining) + "]]").keys() <= supported | {"maybe_unused"}:
             raise ValueError(f"unsupported Metal annotation {group[0]}")
+        return "[[clang::optnone]]" if retained else ""
+
+    body_source = ATTR.sub(emit_clang_attributes, source_text)
     qualified_methods = bool(
         re.search(r"\)\s*(?:const\s+)?(?:threadgroup|thread|device|constant)\s*[{;]", pre)
     )
+    qualified_methods |= bool(re.search(r"\barray\s*<\s*(?:metal::)?(?:texture\w*|depth\w*|sampler)\b", pre))
+    textures, depth_wrappers = texture_library(pre)
     implementation = (
         functions(pre, args.fmetal_math_fp32_functions == "fast")
         + GPU_TYPES
-        + TEXTURES
-        + atomic.declarations(pre)
+        + textures
+        + atomic.declarations(pre, language)
+        + threadgroup.barriers(language)
         + "\n"
         + "\n".join(dict.fromkeys(f for s in stages for f in s.forwards))
         + "\n"
-        + ATTR.sub("", source_text)
+        + body_source
         + "\n"
         + "\n".join(dict.fromkeys(h for s in stages for h in s.helpers))
         + "\n"
@@ -178,13 +239,15 @@ def compile_air(args, work):
             + implementation
         )
         compiler = (
-            [clang, "-x", "cl", "-target", "spir64", "-cl-std=clc++", "-cl-no-stdinc", "-nostdinc"]
+            [clang, "-x", "cl", "-target", "spir64", "-cl-std=clc++", "-cl-no-stdinc", "-nostdinc",
+             *(["-Xclang", "-fmetal-language"] if native else [])]
             if qualified
             else base
         )
         return run(
             [
                 *compiler,
+                f"-D__METAL_VERSION__={version}",
                 "-S",
                 "-emit-llvm",
                 "-Xclang",
@@ -214,15 +277,25 @@ def compile_air(args, work):
         # address-space-aware frontend to synthesize Metal's aggregate assignment.
         qualified_methods = True
         ir = frontend(qualified_methods, storage_copies=True)
-    ir = ir.replace("spir_func ", "")
+    ir = threadgroup.allocations(ir.replace("spir_func ", ""))
     ir = constants.initializers(ir, function_constants, md)
-    ir = texture_intrinsics(ir)
+    ir = texture_intrinsics(ir, depth_wrappers)
     ir = re.sub(r"^define (.*?)void @__sp_impl_", r"define internal \1void @__sp_impl_", ir, flags=re.M)
     if any('%"struct.metal::_imageblock_base"' in t for s in stages for t, p in s.parameters):
         ir += '\n%struct._imageblock_t = type opaque\n%"struct.metal::_imageblock_base" = type { %struct._imageblock_t addrspace(4)* }\n'
     ir += "\n" + "\n".join(s.llvm() for s in stages)
     md.add("version", integer(2), integer(level), integer(0))
     md.add("language_version", string("Metal"), integer(language[0]), integer(language[1]), integer(0))
+    if level == 9 and "-apple-macosx" in triple:
+        limits = {"device_buffers": 31, "constant_buffers": 31, "threadgroup_buffers": 31,
+                  "textures": 128, "read_write_textures": 8, "samplers": 16}
+        flags = [md.node(integer(7), string("air.max_" + key), integer(value))
+                 for key, value in limits.items()]
+        pattern = r"^!llvm\.module\.flags = !\{([^}]*)\}"
+        match = re.search(pattern, ir, re.M)
+        operands = [match[1], *flags] if match and match[1] else flags
+        declaration = "!llvm.module.flags = !{" + ", ".join(operands) + "}"
+        ir = re.sub(pattern, declaration, ir, flags=re.M) if match else ir + "\n" + declaration + "\n"
     md.add("compile_options", string("air.compile.framebuffer_fetch_enable"))
     if args.math_mode == "fast":
         md.add("compile_options", string("air.compile.fast_math_enable"))
@@ -236,6 +309,12 @@ def compile_air(args, work):
                 [tool("opt"), "-S", "-passes=function(dce),strip-dead-prototypes", "-o", "-", "-"],
                 input=concrete.encode(),
             ).decode()
+    if qualified_methods and "addrspace(4)" in optimized:
+        native_dir = bundled_llvm()
+        helper = native_dir / "metal-air-opt" if native_dir else os.environ.get("SWEETPAD_AIR_OPT")
+        if helper and Path(helper).is_file():
+            inferred = run([helper], input=optimized.encode())
+            optimized = run([tool("opt"), "-S", "-O2", "-o", "-", "-"], input=inferred).decode()
     if qualified_methods and ("addrspacecast" in optimized or "addrspace(4)" in optimized):
         raise ValueError(
             "escaping generic pointers in address-space-qualified methods are not implemented"
@@ -251,7 +330,7 @@ def compile_air(args, work):
         ).decode()
         if "addrspacecast" in optimized:
             raise ValueError("escaping constant address-space pointers are not implemented")
-    optimized = vertex_activity(optimized)
+    optimized = argument_activity(optimized)
     optimized = constants.prune(optimized)
     optimized = re.sub(r'^target triple = ".*"', f'target triple = "{triple}"', optimized, flags=re.M)
     optimized = re.sub(

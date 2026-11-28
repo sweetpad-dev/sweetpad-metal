@@ -3,16 +3,19 @@
 import re
 
 
-def declarations(source):
+def declarations(source, language):
+    values = "memory_order_relaxed=0"
+    if language >= (3, 2):
+        values += ", memory_order_acquire=2, memory_order_release=3, memory_order_acq_rel=4, memory_order_seq_cst=5"
+    orders = "namespace metal {enum memory_order {" + values + "};}\n"
     if not re.search(r"\batomic_(?:u?int|float)\b", source):
-        return ""
+        return orders
     ops = set(re.findall(r"\batomic_(\w+)_explicit\s*\(", source))
     lines = [
-        """namespace metal {
+        orders + """namespace metal {
 template<class T> struct _atomic { T __s; };
 using atomic_uint = _atomic<uint>;
 using atomic_int = _atomic<int>;
-enum memory_order { memory_order_relaxed = 0 };
 """
     ]
     for scalar, sign in (("uint", "u"), ("int", "s")):
@@ -54,9 +57,9 @@ enum memory_order { memory_order_relaxed = 0 };
                 if op == "store":
                     ret = result = "void"
                 parameters += ["uint", "uint", "bool"]
-                args += [str(scope), "0", "true"]
+                args += [str(scope), "0"]
                 lines.append(f'{ret} {name}({", ".join(parameters)}) asm("air.atomic.{loc}.{air}.i32");')
-                lines.append(
-                    f"SP_INLINE {result} atomic_{op}_explicit({param}) {{return {name}({', '.join(args)});}}"
-                )
+                for signature, is_volatile in ((param, "true"), (param.replace(" volatile ", " "), "false")):
+                    lines.append(f"SP_INLINE {result} atomic_{op}_explicit({signature}) "
+                                 f"{{return {name}({', '.join([*args, is_volatile])});}}")
     return "\n".join([*lines, "}"]) + "\n"

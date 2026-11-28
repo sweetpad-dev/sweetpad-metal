@@ -1,6 +1,8 @@
 """Compile the pinned CoMaps Xcode target, then exercise its own program table."""
 
 from concurrent.futures import ThreadPoolExecutor
+import gpu
+import build_cache
 import base64
 import hashlib
 import json
@@ -55,15 +57,21 @@ def inventory(root):
     return files, dict(revision=REVISION, stages=stages, programs=programs, outsideTarget=outside)
 
 
-def build(args, output, modes, prefix, linker, exports):
+def build(args, output, modes, prefix, linker, exports, cache):
     files, manifest = inventory(args.comaps)
     dest = output / "comaps"
     dest.mkdir(exist_ok=True)
+
+    source_ids = {path: build_cache.source_key(path) for path in files}
 
     def compile_unit(item):
         version, source = item
         air = dest / f"{version}-{source.stem}.air"
         language = ("macos-" if version == "2.4" else "") + "metal" + version
+        signature = build_cache.key([source_ids[source], args.target, language, "metal-math-fast+fp32-fast"])
+        slot = "comaps/" + air.name
+        if cache.get(slot, signature, [air]):
+            return
         subprocess.run(
             [
                 *prefix,
@@ -80,15 +88,20 @@ def build(args, output, modes, prefix, linker, exports):
             check=True,
         )
 
+        cache.put(slot, signature, {"status": "built"}, [air])
+
     with ThreadPoolExecutor(args.jobs) as pool:
         list(pool.map(compile_unit, ((v, f) for v in modes for f in files)))
     manifest["sources"] = [p.name for p in files]
     manifest["exports"] = {}
     for version in modes:
         lib = dest / f"{version}-default.metallib"
-        subprocess.run(
-            [*linker, *(dest / f"{version}-{f.stem}.air" for f in files), "-o", lib], check=True
-        )
+        units = [dest / f"{version}-{f.stem}.air" for f in files]
+        signature = build_cache.key([build_cache.digest(unit) for unit in units])
+        slot = "comaps/" + lib.name
+        if not cache.get(slot, signature, [lib]):
+            subprocess.run([*linker, *units, "-o", lib], check=True)
+            cache.put(slot, signature, {"status": "built"}, [lib])
         result = exports(lib)
         if result.keys() != manifest["stages"].keys():
             raise ValueError(f"unexpected CoMaps exports in {lib}")
@@ -97,7 +110,7 @@ def build(args, output, modes, prefix, linker, exports):
     return manifest
 
 
-def compare(roots, versions, dest, runner):
+def compare(roots, versions, dest, runner, host):
     manifests = [json.loads((root / "comaps/manifest.json").read_text()) for root in roots]
     if manifests[0] != manifests[1]:
         raise ValueError("CoMaps inventories or exported function tables differ")
@@ -119,20 +132,20 @@ def compare(roots, versions, dest, runner):
         ],
         check=True,
     )
+    names = ("comaps-screen", "comaps-smaa", "comaps-depth", "comaps-depth-only", "comaps-rect")
+    requests = {f"{i}/{v}/{case}": [case, root / "comaps" / f"{v}-default.metallib", ".", v, "-"]
+                for i, root in enumerate(roots) for v in versions for case in names}
+    frames = gpu.batch(runner, requests)
     results = {}
     for v in versions:
         observations = []
-        for root in roots:
+        for i, root in enumerate(roots):
             lib = root / "comaps" / f"{v}-default.metallib"
             observation = json.loads(subprocess.check_output([swift, lib, table]))
-            for case in (
-                "comaps-screen",
-                "comaps-smaa",
-                "comaps-depth",
-                "comaps-depth-only",
-                "comaps-rect",
-            ):
-                image = json.loads(subprocess.check_output([runner, case, lib, ".", v, "-"]))
+            for case in names:
+                image = frames[f"{i}/{v}/{case}"]
+                if "error" in image:
+                    raise ValueError(f"CoMaps {v} {case}: {image['error']}")
                 observation[case] = image["values"]
                 if case in ("comaps-depth", "comaps-rect") and image["values"] != [191, 64, 0, 255, 256]:
                     raise ValueError(f"{lib}: unexpected {case} colors: {image['values']}")
@@ -172,7 +185,7 @@ def compare(roots, versions, dest, runner):
             preservedClearColor=sorted(cleared),
             differentPixelCounts=mismatches,
         )
-        for label, observation in zip(("linux", "xcode"), observations):
+        for label, observation in zip((host, "xcode"), observations):
             (dest / f"comaps-{v}-{label}.json").write_text(
                 json.dumps(observation, sort_keys=True) + "\n"
             )

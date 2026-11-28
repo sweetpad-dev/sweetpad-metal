@@ -114,10 +114,14 @@ def aggregates(source, storage_copies=False):
                     f"{space} {name}& operator=(unpacked v) {space} {{ {writes} return *this; }}"
                 )
         lines.append("};")
-        for space in ("constant", "device", ""):
+        for space in ("constant", "device", "threadgroup", ""):
             lines.append(
                 f"SP_INLINE {vec} __sp_value(const {space} {name}& p) {{ return {{{values}}}; }}"
             )
+            # A packed value occupies N scalars, including when selected from
+            # an array or a nested structure in a different address space.
+            lines.append(f"SP_INLINE {vec} __sp_make_{vec}(const {space} {name}& p) "
+                         f"{{ return __sp_value(p); }}")
     return "\n".join(lines) + "\n"
 
 
@@ -152,6 +156,49 @@ def load_constant_fields(head, body, structs):
     return body
 
 
+def explicit_fast(source):
+    names = set(re.findall(r"\bfast\s*::\s*(\w+)", source))
+    if not names:
+        return ""
+    lines = ["namespace fast {"]
+    if "normalize" in names:
+        lines.append('float sp_fast_rsqrt(float) asm("air.fast_rsqrt.f32") __attribute__((const));')
+    for n in (1, 2, 3, 4):
+        typ = "float" if n == 1 else "float" + str(n)
+        suffix = "f32" if n == 1 else f"v{n}f32"
+        for name, arity in (("clamp", 3), ("sinh", 1), ("cosh", 1), ("tanh", 1), ("atan2", 2)):
+            if name in names:
+                lines.append(f'{typ} {name}({", ".join([typ] * arity)}) asm("air.fast_{name}.{suffix}") __attribute__((const));')
+        if n > 1:
+            if "normalize" in names:
+                lines.append(f"SP_INLINE {typ} normalize({typ} x) {{return x * sp_fast_rsqrt(metal::dot(x,x));}}")
+            if "clamp" in names:
+                lines.append(f"SP_INLINE {typ} clamp({typ} x, float lo, float hi) "
+                             f"{{return fast::clamp(x, ({typ})lo, ({typ})hi);}}")
+    return "\n".join([*lines, "}"])
+
+
+def float_bits(t, base, n, words):
+    unsigned, sign, exponent, fraction = (
+        ("uint", "0x80000000u", "0x7f800000u", "0x7fffffu") if base == "float"
+        else ("ushort", "0x8000u", "0x7c00u", "0x03ffu"))
+    bits = unsigned + (str(n) if n > 1 else "")
+    lines = []
+    if "copysign" in words:
+        lines.append(f"SP_INLINE {t} copysign({t} x, {t} y) {{ {bits} mask=({bits}){sign}; "
+                     f"{bits} v=(__builtin_bit_cast({bits}, x) & ~mask) | (__builtin_bit_cast({bits}, y) & mask); "
+                     f"return __builtin_bit_cast({t}, v); }}")
+    for name, condition in (("isnormal", "(e != 0) & (e != expmask)"),
+                            ("isinf", "(e == expmask) & (f == 0)"),
+                            ("isnan", "(e == expmask) & (f != 0)"), ("isfinite", "e != expmask")):
+        if name in words:
+            mask_type = ("int" if base == "float" else "short") + str(n) if n > 1 else "bool"
+            lines.append(f"SP_INLINE {mask_type} {name}({t} x) {{ {bits} v=__builtin_bit_cast({bits},x); "
+                         f"{bits} expmask=({bits}){exponent}, e=v & expmask, f=v & ({bits}){fraction}; "
+                         f"return {condition}; }}")
+    return lines
+
+
 def functions(source, fast=False):
     lines = [
         "namespace metal {",
@@ -159,6 +206,20 @@ def functions(source, fast=False):
         'static_assert(sizeof(To)==sizeof(From), "bitcast size"); return __builtin_bit_cast(To,x); }',
     ]
     words = set(re.findall(r"\b\w+(?=\s*\()", source))
+    if "mulhi" in words:
+        for scalar, bits, sign in (("int", 32, "s"), ("uint", 32, "u"), ("long", 64, "s"), ("ulong", 64, "u")):
+            for n in (1, 2, 3, 4):
+                typ = scalar if n == 1 else scalar + str(n)
+                suffix = ("" if n == 1 else f"v{n}") + f"i{bits}"
+                lines.append(f'{typ} mulhi({typ},{typ}) asm("air.mul_hi.{sign}.{suffix}") __attribute__((const));')
+    for scalar in ("int", "uint", "short", "ushort", "char", "uchar", "long", "ulong"):
+        for n in (1, 2, 3, 4):
+            t = scalar if n == 1 else scalar + str(n)
+            for name, op in (("min", "<"), ("max", ">")):
+                if name in words:
+                    lines.append(f"SP_INLINE {t} {name}({t} x, {t} y) {{ return x {op} y ? x : y; }}")
+                    if n > 1:
+                        lines.append(f"SP_INLINE {t} {name}({t} x, {scalar} y) {{ return {name}(x,({t})y); }}")
     for n in (2, 3, 4):
         for base in ("char", "short", "int", "long"):
             mask = f"{base}{n}"
@@ -182,11 +243,12 @@ def functions(source, fast=False):
         )
     # Emit overloads used by these operations. AIR's floating-point library
     # takes the same vector width in each operand.
-    needed = words | ({"dot", "sqrt"} if words & {"length", "normalize", "distance"} else set())
+    needed = words | ({"dot", "sqrt"} if words & {"length", "normalize", "distance", "reflect", "refract"} else set())
     needed |= {"min", "max", "clamp"} if words & {"smoothstep", "clamp"} else set()
     for base in ("float", "half"):
         for n in (1, 2, 3, 4):
             t = base + (str(n) if n > 1 else "")
+            lines.extend(float_bits(t, base, n, words))
             suffix = ("v" + str(n) if n > 1 else "") + ("f32" if base == "float" else "f16")
 
             def intrinsic(name, air, count, ret=None):
@@ -237,6 +299,14 @@ def functions(source, fast=False):
                     )
             if "dot" in needed and n > 1:
                 intrinsic("dot", "dot", 2, base)
+            product = "dot(normal,incident)" if n > 1 else "normal*incident"
+            if "reflect" in words:
+                lines.append(f"SP_INLINE {t} reflect({t} incident, {t} normal) "
+                             f"{{ return incident - ({base})2 * {product} * normal; }}")
+            if "refract" in words:
+                lines.append(f"SP_INLINE {t} refract({t} incident, {t} normal, {base} eta) "
+                             f"{{ {base} d={product}, k=({base})1-eta*eta*(({base})1-d*d); "
+                             f"if (k<0) return ({t})0; return eta*incident-(eta*d+sqrt(k))*normal; }}")
             if "length" in needed or "normalize" in needed or "distance" in needed:
                 if n > 1:
                     lines.append(f"SP_INLINE {base} length({t} x) {{return sqrt(dot(x,x));}}")
@@ -259,5 +329,15 @@ def functions(source, fast=False):
                 lines.append(f'{t} sincos({t}, {t}&) asm("air.{op}.{suffix}");')
             if "fma" in needed:
                 intrinsic("fma", "fma", 3)
-    lines.extend(['void discard_fragment() asm("air.discard_fragment");', "}"])
+    lines.append(explicit_fast(source))
+    lines.append("""
+#ifdef __SWEETPAD_METAL__
+SP_INLINE void discard_fragment() { __builtin_metal_discard_fragment(); }
+SP_INLINE bool simd_is_helper_thread() { return __builtin_metal_simd_is_helper_thread(); }
+#else
+void discard_fragment() asm("air.discard_fragment");
+bool simd_is_helper_thread() asm("air.simd_is_helper_thread") __attribute__((convergent));
+#endif
+}
+""")
     return "\n".join(lines) + "\n"

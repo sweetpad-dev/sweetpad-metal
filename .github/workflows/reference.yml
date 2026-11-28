@@ -7,6 +7,13 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y clang-14 llvm-14
-      - run: python3 tests/test_driver.py
-      - run: python3 tests/verify.py build --compiler linux --jobs 4 --output build/linux
+      - run: sudo apt-get update && sudo apt-get install -y clang-14 llvm-14-dev
+      - run: |
+          bash native/build.sh llvm-config-14 build/metal-air-opt
+          echo "SWEETPAD_AIR_OPT=$PWD/build/metal-air-opt" >> "$GITHUB_ENV"
+      - run: python3 tests/test_build_cache.py
+      - run: python3 scripts/build-local.py --output build/local
+      - run: install -D build/metal-air-opt build/local/libexec/llvm/metal-air-opt
+      - run: SWEETPAD_METAL_TOOLS="$PWD/build/local/bin" python3 tests/test_driver.py
+      - run: python3 tests/verify.py build --compiler linux --tools build/local/bin --jobs 4 --output build/linux
+      - run: python3 tests/bindings.py --candidate build/linux --baseline coverage/registrations.json --llvm-dis /usr/bin/llvm-dis-14

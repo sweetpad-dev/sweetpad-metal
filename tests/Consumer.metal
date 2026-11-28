@@ -3,6 +3,9 @@
 using namespace metal;
 
 fragment float4 clipColor() { return float4(1, 0, 0, 1); }
+fragment float4 sampleColor(uint sample [[sample_id]], constant uint &base [[buffer(0)]]) {
+    return float4(float(base + sample + 1) / 255.0f, 0, 0, 1);
+}
 using namespace metal::raytracing;
 
 struct KhronosVertex {
