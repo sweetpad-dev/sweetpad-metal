@@ -31,6 +31,41 @@ class DriverTests(unittest.TestCase):
     def compile(self, source, *opts, target="air64-apple-macosx27.0", out="test.air", success=True):
         return self.invoke("metal", "-c", "-target", target, *opts, source, "-o", out, success=success)
 
+    def test_fragment_color_indices_and_stencil_types(self):
+        source = self.work / "outputs.metal"
+        prefix = "#include <metal_stdlib>\nusing namespace metal;\n"
+        for fields, valid in (
+            ("float4 a [[color(0),index(1)]];", True), ("float4 a [[color(1),index(0)]];", True),
+            ("ushort a [[stencil]];", True), ("float4 a [[index(1)]];", False),
+            ("float4 a [[color(0),index(2)]];", False), ("float4 a [[color(1),index(1)]];", False),
+            ("float4 a [[color(8)]];", False), ("float4 a [[color(0)]];float4 b [[color(0),index(0)]];", False),
+            ("float a [[stencil]];", False), ("int a [[stencil]];", False), ("uchar a [[stencil]];", False),
+            ("uint a [[stencil]]; uint b [[stencil]];", False), ("uint a [[stencil,color(0)]];", False),
+            ("uint a [[stencil(1)]];", False),
+        ):
+            with self.subTest(fields=fields):
+                source.write_text(prefix + "struct Outputs {" + fields + "}; fragment Outputs draw() {return {};}")
+                self.compile(source, "-std=metal4.1", success=valid)
+
+    def test_float_atomic_overload_restrictions(self):
+        source = self.work / "atomic.metal"
+        prefix = "#include <metal_atomic>\nusing namespace metal;\n"
+        for space, mode, op, order, valid in (
+            ("device", "3.0", "add", "memory_order_relaxed", True),
+            ("device", "4.1", "min", "memory_order_relaxed", False),
+            ("device", "4.1", "and", "memory_order_relaxed", False),
+            ("device", "4.1", "add", "memory_order_acquire", False),
+            ("device", "4.1", "add", "memory_order(*dynamic)", False),
+            ("threadgroup", "4.0", "add", "memory_order_relaxed", False),
+            ("threadgroup", "4.1", "add", "memory_order_relaxed", True),
+        ):
+            with self.subTest(space=space, mode=mode, op=op, order=order):
+                local = "threadgroup atomic_float group;" if space == "threadgroup" else ""
+                arg = "&group" if local else "value"
+                source.write_text(prefix + "kernel void change(device atomic_float *value [[buffer(0)]], device int *dynamic [[buffer(1)]]) {"
+                                  + local + f"atomic_fetch_{op}_explicit({arg}, 1.0f, {order});}}")
+                self.compile(source, "-std=metal" + mode, success=valid)
+
     def test_subgroup_parameter_restrictions(self):
         source = self.work / "lane.metal"
         prefix = "#include <metal_stdlib>\nusing namespace metal;\n"

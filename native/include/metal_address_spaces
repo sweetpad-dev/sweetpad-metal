@@ -1,0 +1,7 @@
+#ifndef SWEETPAD_METAL_ADDRESS_SPACES
+#define SWEETPAD_METAL_ADDRESS_SPACES
+#define device __attribute__((address_space(1)))
+#define constant const __attribute__((address_space(2)))
+#define threadgroup __attribute__((address_space(3)))
+#define thread
+#endif

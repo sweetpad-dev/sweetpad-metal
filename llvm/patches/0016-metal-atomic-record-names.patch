@@ -1,0 +1,113 @@
+diff --git a/clang/lib/CodeGen/CGDecl.cpp b/clang/lib/CodeGen/CGDecl.cpp
+--- a/clang/lib/CodeGen/CGDecl.cpp
++++ b/clang/lib/CodeGen/CGDecl.cpp
+@@ -206,6 +206,17 @@
+     return EmitStaticVarDecl(D, Linkage);
+   }
+ 
++  if (getLangOpts().Metal && !getLangOpts().OpenCL &&
++      getContext().getTargetAddressSpace(D.getType()) == 3) {
++    // The reservation is shared by the workgroup. An explicit initializer
++    // executes when control reaches the declaration in each invocation.
++    llvm::Constant *Ptr = CGM.getOrCreateStaticVarDecl(D, llvm::GlobalValue::InternalLinkage);
++    Address Storage(Ptr, getContext().getDeclAlign(&D));
++    setAddrOfLocalVar(&D, Storage);
++    if (const Expr *Init = D.getInit())
++      EmitExprAsInit(Init, &D, MakeAddrLValue(Storage, D.getType()), false);
++    return;
++  }
+   if (D.getType().getAddressSpace() == LangAS::opencl_local)
+     return CGM.getOpenCLRuntime().EmitWorkGroupLocalVarDecl(*this, D);
+ 
+diff --git a/clang/lib/CodeGen/CGMetal.cpp b/clang/lib/CodeGen/CGMetal.cpp
+--- a/clang/lib/CodeGen/CGMetal.cpp
++++ b/clang/lib/CodeGen/CGMetal.cpp
+@@ -60,10 +60,19 @@
+     return RD ? RD->getDefinition() : nullptr;
+   }
+ 
++  static bool isMetalAtomic(const CXXRecordDecl *RD) {
++    const auto *NS = dyn_cast<NamespaceDecl>(RD->getDeclContext());
++    return NS && NS->getParent()->isTranslationUnit() && NS->getName() == "metal" &&
++           RD->getIdentifier() && RD->getName() == "_atomic";
++  }
++
+   std::string typeName(QualType T) const {
+     if (const auto *RD = record(T)) {
+-      if (RD->getIdentifier())
++      if (RD->getIdentifier()) {
++        if (isMetalAtomic(RD))
++          return "metal::_atomic";
+         return RD->getName().str();
++      }
+       if (const auto *Alias = RD->getTypedefNameForAnonDecl())
+         return Alias->getName().str();
+       return {};
+@@ -120,7 +129,8 @@
+       return true;
+     // Resource wrappers and foreign C++ layouts have separate AIR representations.
+     if (RD->isUnion() || !RD->isStandardLayout() || !RD->isTriviallyCopyable() ||
+-        RD->getNumBases() || RD->field_empty() || !RD->getDeclContext()->isTranslationUnit())
++        RD->getNumBases() || RD->field_empty() ||
++        (!RD->getDeclContext()->isTranslationUnit() && !isMetalAtomic(RD)))
+       return false;
+     for (const auto *F : RD->fields()) {
+       uint64_t Count;
+diff --git a/clang/lib/Sema/SemaDecl.cpp b/clang/lib/Sema/SemaDecl.cpp
+--- a/clang/lib/Sema/SemaDecl.cpp
++++ b/clang/lib/Sema/SemaDecl.cpp
+@@ -8069,7 +8069,17 @@
+   // This includes arrays of objects with address space qualifiers, but not
+   // automatic variables that point to other address spaces.
+   // ISO/IEC TR 18037 S5.1.2
+-  if (!getLangOpts().OpenCL && NewVD->hasLocalStorage() &&
++  const auto *MetalEntry = getLangOpts().Metal
++      ? dyn_cast_or_null<FunctionDecl>(NewVD->getParentFunctionOrMethod()) : nullptr;
++  bool MetalGroupLocal = MetalEntry && MetalEntry->hasAttr<OpenCLKernelAttr>() &&
++                         Context.getTargetAddressSpace(T) == 3 && T->isConstantSizeType();
++  if (MetalGroupLocal && NewVD->isStaticLocal()) {
++    Diag(NewVD->getLocation(), getDiagnostics().getCustomDiagID(
++        DiagnosticsEngine::Error, "threadgroup variables in a Metal kernel cannot be static"));
++    NewVD->setInvalidDecl();
++    return;
++  }
++  if (!getLangOpts().OpenCL && !MetalGroupLocal && NewVD->hasLocalStorage() &&
+       T.getAddressSpace() != LangAS::Default) {
+     Diag(NewVD->getLocation(), diag::err_as_qualified_auto_decl) << 0;
+     NewVD->setInvalidDecl();
+@@ -13041,6 +13051,14 @@
+         if (!CXXRecord->isPOD())
+           setFunctionHasBranchProtectedScope();
+       }
++    }
++    // Reserving a trivial record in Metal threadgroup memory does not invoke
++    // a thread-space constructor. Explicit initializers still run normally.
++    if (getLangOpts().Metal && Var->hasLocalStorage() &&
++        Context.getTargetAddressSpace(Type) == 3 && !Type.isConstQualified()) {
++      const auto *RD = Context.getBaseElementType(Type)->getAsCXXRecordDecl();
++      if (RD && RD->hasTrivialDefaultConstructor())
++        return;
+     }
+     // In OpenCL, we can't initialize objects in the __local address space,
+     // even implicitly, so don't synthesize an implicit initializer.
+diff --git a/clang/test/CodeGen/sweetpad-metal-atomic.cpp b/clang/test/CodeGen/sweetpad-metal-atomic.cpp
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-atomic.cpp
+@@ -0,0 +1,16 @@
++// RUN: %clang_cc1 -triple spir64 -x c++ -std=c++14 -fmetal-language -emit-llvm -o - %s | FileCheck %s
++namespace metal { template<typename T> struct _atomic { T __s; }; }
++struct Wrapper { metal::_atomic<float> value; };
++kernel void store(metal::_atomic<float> __attribute__((address_space(1))) *state [[buffer(0)]], Wrapper __attribute__((address_space(1))) &box [[buffer(1)]]) {
++  __attribute__((address_space(3))) volatile float group = box.value.__s;
++  __attribute__((address_space(3))) metal::_atomic<float> local;
++  local.__s = group;
++  state->__s = local.__s;
++}
++// CHECK: internal addrspace(3) global float
++// CHECK: store volatile float {{.*}}float addrspace(3)*
++// CHECK: load volatile float, float addrspace(3)*
++// CHECK: !air.kernel =
++// CHECK-DAG: !"air.arg_type_name", !"metal::_atomic", !"air.arg_name", !"state"
++// CHECK-DAG: i32 0, i32 4, i32 0, !"float", !"__s"
++// CHECK-DAG: i32 0, i32 4, i32 0, !"metal::_atomic", !"value"

@@ -4,10 +4,12 @@
       "asm/frag/pull-model-interpolation.asm.msl23.frag"
     ],
     "3.0": [
-      "asm/frag/pull-model-interpolation.asm.msl23.frag"
+      "asm/frag/pull-model-interpolation.asm.msl23.frag",
+      "comp/atomic-float.msl3.comp"
     ],
     "3.1": [
       "asm/frag/pull-model-interpolation.asm.msl23.frag",
+      "comp/atomic-float.msl3.comp",
       "comp/atomic-image.msl31.comp",
       "comp/coherent-image-atomic.msl31.argument.comp",
       "comp/coherent-image-atomic.msl31.comp",
@@ -18,6 +20,7 @@
     ],
     "3.2": [
       "asm/frag/pull-model-interpolation.asm.msl23.frag",
+      "comp/atomic-float.msl3.comp",
       "comp/atomic-image.msl31.comp",
       "comp/barriers.msl32.comp",
       "comp/coherent-image-atomic.msl31.argument.comp",
@@ -29,6 +32,7 @@
     ],
     "4.0": [
       "asm/frag/pull-model-interpolation.asm.msl23.frag",
+      "comp/atomic-float.msl3.comp",
       "comp/atomic-image.msl31.comp",
       "comp/barriers.msl32.comp",
       "comp/coherent-image-atomic.msl31.argument.comp",
@@ -39,6 +43,7 @@
       "frag/pixel-interlock-ordered.msl31.frag"
     ],
     "4.1": [
+      "comp/atomic-float.msl3.comp",
       "comp/atomic-image.msl31.comp",
       "comp/barriers.msl32.comp",
       "comp/coherent-image-atomic.msl31.argument.comp",
@@ -292,6 +297,7 @@
     "frag/depth-out-early-frag-tests.frag",
     "frag/depth-out-no-early-frag-tests.frag",
     "frag/disable-frag-output.frag-output.frag",
+    "frag/dual-source-blending.frag",
     "frag/early-fragment-tests.frag",
     "frag/false-loop-init.frag",
     "frag/flush_params.frag",
@@ -382,6 +388,7 @@
     "frag/shader-debug-info-line-directives.line.gV.frag",
     "frag/spec-constant-block-size.frag",
     "frag/spec-constant-ternary.frag",
+    "frag/stencil-export.msl21.frag",
     "frag/struct-array-stride-padded-element.frag",
     "frag/subgroup-builtins.msl22.frag",
     "frag/subgroup-globals-extract.msl22.frag",
@@ -491,12 +498,12 @@
     "vulkan/vert/vulkan-vertex.vk.vert"
   ],
   "publicInterfaceSha256": {
-    "2.4": "a56d289334ecea2c12aa95030cf51ae7fab6b123fa32f3698661f4e6e77f85d0",
-    "3.0": "b7d5ab453ae0801dec9ee593acaab0dcbeaafaf374d53e054b4dcd0dd77d5e77",
-    "3.1": "0b7364d55f1c953f2820dd9433ae3142c6b42a1734c75eab2a53d5f7c88e8bf2",
-    "3.2": "7e9e52ea9aa6369329770e8a1ac13b257aa7b934f649089eb08fb546082a080d",
-    "4.0": "6f386a38767e766eb3dd9ef4a7ef4144ad639ae4f274b1443913bb50c68a0b8a",
-    "4.1": "7df983a59c534a7668d8902669d246aec7ecffb6884af6928fa4ee50bc60d0eb"
+    "2.4": "7a55830ddcdff462e06754cdc82023d847beddcc3645f75218671c2f5e79ba8e",
+    "3.0": "a4a57c51085349829446730fdb3e232b8c57b7d942609c50dff38690442c9a04",
+    "3.1": "41984541012a34b63d919f5c3ba555aa70189a7e533be8686c86516321f25eda",
+    "3.2": "55eff86a0546bf5aaff992910941fb9d68bbf9293b12496290ffd283daf63054",
+    "4.0": "41d81e2521c3438e58d0c1cff3f164ad6b61045b1512be0a91d72263f70a9b3d",
+    "4.1": "c71edecd08fb95119d479f71f09ec19ddd7ca1381e913af3d7433f932f7090c0"
   },
   "revision": "78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4",
   "target": "air64-apple-macosx27.0",

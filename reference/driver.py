@@ -76,7 +76,7 @@ def target_info(target):
 def resolve_binding_indices(source, compiler):
     # Shared C/Metal headers often name resource slots with enums. Let the
     # same Clang evaluate their constant expressions before constructing AIR.
-    slots = {"buffer", "texture", "sampler", "id", "attribute", "color"}
+    slots = {"buffer", "texture", "sampler", "id", "attribute", "color", "index"}
     expressions = {}
     for group in ATTR.finditer(source):
         for name, value in attributes(group[0]).items():
@@ -241,6 +241,8 @@ def compile_air(args, work):
         "post_depth_coverage",
         "invariant",
         "color",
+        "index",
+        "stencil",
         "raster_order_group",
         "buffer",
         "payload",
@@ -295,7 +297,7 @@ def compile_air(args, work):
         + GPU_TYPES
         + interpolants(pre)
         + textures
-        + atomic.declarations(pre, language)
+        + atomic.declarations(pre, language, includes)
         + threadgroup.barriers(language)
         + "\n"
         + "\n".join(dict.fromkeys(f for s in stages for f in s.forwards))

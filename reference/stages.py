@@ -249,7 +249,7 @@ class Stage:
         if "<" in name:
             return self.concrete_layout(self.storage_record(name))
         if name not in self.structs:
-            if name in ("atomic_int", "atomic_uint"):
+            if name in ("atomic_int", "atomic_uint", "atomic_float"):
                 return 4, 4, [integer(0), integer(4), integer(0), string(name[7:]), string("__s")]
             matrix = re.fullmatch(r"(float|half)([234])x([234])", name)
             if matrix:
@@ -276,7 +276,7 @@ class Stage:
                     integer(size),
                     integer(math.prod(field.dimensions) if field.dimensions else 0),
                     string(
-                        "metal::_atomic" if field.type in {"atomic_uint", "atomic_int"} else
+                        "metal::_atomic" if field.type in {"atomic_uint", "atomic_int", "atomic_float"} else
                         field.type.partition("<")[0] if nested else field.type
                     ),
                     string(field.name),
@@ -376,7 +376,7 @@ class Stage:
                     tags.extend([string("air.struct_type_info"), layout])
                 tags.extend([*raster_order(f.attrs), string("air.arg_type_size"), integer(data_size),
                              string("air.arg_type_align_size"), integer(align)])
-                if reflected in {"atomic_uint", "atomic_int"}:
+                if reflected in {"atomic_uint", "atomic_int", "atomic_float"}:
                     reflected = "metal::_atomic"
             elif self.value_record(typ):
                 nested = self.argument_metadata(typ)
@@ -533,7 +533,7 @@ class Stage:
             else:
                 size, align, members = self.layout(name)
                 type_info = self.md.node(*members) if members else None
-            atomic_buffer = name in {"atomic_uint", "atomic_int"}
+            atomic_buffer = name in {"atomic_uint", "atomic_int", "atomic_float"}
             scalar = name[7:] if atomic_buffer else name
             ir = "%struct." + name if name in self.structs else primitive(scalar)[0]
             tags = (
@@ -690,6 +690,8 @@ class Stage:
         if e.result == "void":
             return
         ret = self.fields(e.result) if e.result in self.structs else [Field(e.result, "", {})]
+        color_outputs = set()
+        has_stencil = False
         for f in ret:
             if f.dimensions:
                 if (
@@ -759,9 +761,28 @@ class Stage:
                     if f.type != "uint":
                         raise ValueError("sample_mask requires uint")
                     tag = [string("air.sample_mask")]
+                elif "stencil" in f.attrs:
+                    exact(f.attrs, {"stencil"})
+                    if f.attrs["stencil"] or f.type not in {"ushort", "uint"}:
+                        raise ValueError("stencil requires an unparameterized attribute on ushort or uint")
+                    if has_stencil:
+                        raise ValueError("duplicate stencil output")
+                    has_stencil = True
+                    tag = [string("air.stencil")]
                 else:
-                    exact(f.attrs, {"color"})
-                    tag = [string("air.render_target"), integer(f.attrs.get("color", 0)), integer(0)]
+                    exact(f.attrs, {"color", "index"})
+                    color = int(f.attrs.get("color", 0))
+                    index = int(f.attrs.get("index", 0))
+                    if not 0 <= color < 8:
+                        raise ValueError("color attachment must be in [0, 7]")
+                    if "index" in f.attrs and "color" not in f.attrs:
+                        raise ValueError("index requires a color attribute")
+                    if index not in (0, 1) or (index == 1 and color != 0):
+                        raise ValueError("index must be 0, or 1 on color attachment 0")
+                    if (color, index) in color_outputs:
+                        raise ValueError(f"duplicate color({color}), index({index}) output")
+                    color_outputs.add((color, index))
+                    tag = [string("air.render_target"), integer(color), integer(index)]
             elif e.kind == "intersection" and f.type == "bool":
                 tag = [string("air.accept_intersection")]
             elif e.kind in {"visible", "stitchable"}:

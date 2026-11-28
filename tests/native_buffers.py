@@ -15,11 +15,14 @@ tools = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 oracle = json.loads((here.parent / "coverage/registrations.json").read_text())
 cases = [(here / "GpuAddress.metal", "walk", "stages/gpu-address"),
          (here / "ConstantDimensions.metal", "gridAt", "stages/constant-dimensions"),
-         (here / "RayQuery.metal", "traceInstances", "stages/ray-query")]
+         (here / "RayQuery.metal", "traceInstances", "stages/ray-query"),
+         (here / "FloatAtomics.metal", "floatAtomics", "stages/float-atomics")]
 folder = here / "upstream/spirv-cross/reference/shaders-msl/asm/comp"
 for name in ("bda-ptr-access-chain-loaded-pointer", "bda-ptr-access-chain-loaded-pointer-array"):
     path = folder / (name + ".spv16.msl23.asm.comp")
     cases.append((path, "main0", "khronos/" + hashlib.sha256(path.read_bytes()).hexdigest()))
+atomic_source = folder.parent.parent / "comp/atomic-float.msl3.comp"
+cases.append((atomic_source, "main0", "khronos/" + hashlib.sha256(atomic_source.read_bytes()).hexdigest()))
 
 with tempfile.TemporaryDirectory() as tmp:
     obj, lib = Path(tmp) / "record.air", Path(tmp) / "record.metallib"
@@ -27,10 +30,21 @@ with tempfile.TemporaryDirectory() as tmp:
         version = int(mode.replace(".", "")) * 10
         std = ("macos-" if mode == "2.4" else "") + "metal" + mode
         for source, function, key in cases:
+            if mode == "2.4" and source in (here / "FloatAtomics.metal", atomic_source):
+                rejected = subprocess.run([clang, "-target", "spir64", "-x", "metal", "-std=c++14",
+                                           "-D__METAL_VERSION__=240", "-fsyntax-only", source], capture_output=True)
+                if not rejected.returncode or b"atomic_float" not in rejected.stderr:
+                    raise ValueError("native Clang must diagnose atomic_float in MSL 2.4")
+                continue
             ir = subprocess.check_output([clang, "-target", "spir64", "-x", "metal",
                 "-std=c++17" if version >= 400 else "-std=c++14", f"-D__METAL_VERSION__={version}",
                 "-Werror=unknown-attributes", "-S", "-emit-llvm", "-O1", source, "-o", "-"], text=True)
             registered = bindings.signature({function: bindings.registration(ir, function)})
+            if function == "floatAtomics":
+                for operation in ("load", "store", "add", "sub", "xchg", "cmpxchg.weak"):
+                    for space in (("global", "local") if mode == "4.1" else ("global",)):
+                        if f"@air.atomic.{space}.{operation}.f32" not in ir:
+                            raise ValueError(f"missing native {space} atomic {operation} in {mode}")
             if function == "traceInstances":
                 for state in ("candidate", "committed"):
                     for direction in ("object_to_world", "world_to_object"):
@@ -53,4 +67,4 @@ with tempfile.TemporaryDirectory() as tmp:
                 exports = bindings.export_signature(lib, mode)
                 if mode not in expected.get(linked, []) or mode not in oracle["exports"][key].get(exports, []):
                     raise ValueError(f"linked record kernel differs from Xcode for {source.name} in {mode}")
-print("Native buffer and acceleration structure registrations match Xcode in all six modes.")
+print("Native buffer, atomic and acceleration structure registrations match Xcode in all six modes.")

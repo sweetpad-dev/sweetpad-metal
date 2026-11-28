@@ -1,0 +1,67 @@
+#ifndef SWEETPAD_METAL_ATOMIC
+#define SWEETPAD_METAL_ATOMIC
+#ifndef SWEETPAD_TRANSLATED_ATOMIC
+#include <metal_address_spaces>
+#endif
+
+namespace metal {
+enum memory_order {
+    memory_order_relaxed = 0,
+#if __METAL_VERSION__ >= 320
+    memory_order_acquire = 2, memory_order_release = 3, memory_order_acq_rel = 4, memory_order_seq_cst = 5,
+#endif
+};
+template<class T> struct _atomic { T __s; };
+using atomic_uint = _atomic<unsigned int>;
+using atomic_int = _atomic<int>;
+
+#if __METAL_VERSION__ >= 300
+using atomic_float = _atomic<float>;
+namespace __float_atomic {
+#define SP_ATOMIC_AIR(S, LOC) \
+    float load(const volatile S float *, unsigned, unsigned, unsigned, bool) asm("air.atomic." LOC ".load.f32"); \
+    void store(volatile S float *, float, unsigned, unsigned, unsigned, bool) asm("air.atomic." LOC ".store.f32"); \
+    float exchange(volatile S float *, float, unsigned, unsigned, unsigned, bool) asm("air.atomic." LOC ".xchg.f32"); \
+    float add(volatile S float *, float, unsigned, unsigned, unsigned, bool) asm("air.atomic." LOC ".add.f32"); \
+    float sub(volatile S float *, float, unsigned, unsigned, unsigned, bool) asm("air.atomic." LOC ".sub.f32"); \
+    float compare(volatile S float *, thread float *, float, unsigned, unsigned, unsigned, unsigned, bool) \
+        asm("air.atomic." LOC ".cmpxchg.weak.f32");
+SP_ATOMIC_AIR(device, "global")
+#if __METAL_VERSION__ >= 410
+SP_ATOMIC_AIR(threadgroup, "local")
+#endif
+#undef SP_ATOMIC_AIR
+}
+
+#define SP_RELAXED(O) __attribute__((enable_if(__builtin_constant_p(O) && (O) == memory_order_relaxed, \
+                                              "this atomic overload requires memory_order_relaxed")))
+#define SP_ATOMIC_INLINE inline __attribute__((always_inline))
+#define SP_FLOAT_ATOMICS(S, SCOPE, CV, VOL) \
+    SP_ATOMIC_INLINE float atomic_load_explicit(const CV S atomic_float *p, memory_order o) SP_RELAXED(o) \
+        { return __float_atomic::load(&p->__s, o, SCOPE, 0, VOL); } \
+    SP_ATOMIC_INLINE void atomic_store_explicit(CV S atomic_float *p, float v, memory_order o) SP_RELAXED(o) \
+        { __float_atomic::store(&p->__s, v, o, SCOPE, 0, VOL); } \
+    SP_ATOMIC_INLINE float atomic_exchange_explicit(CV S atomic_float *p, float v, memory_order o) SP_RELAXED(o) \
+        { return __float_atomic::exchange(&p->__s, v, o, SCOPE, 0, VOL); } \
+    SP_ATOMIC_INLINE float atomic_fetch_add_explicit(CV S atomic_float *p, float v, memory_order o) SP_RELAXED(o) \
+        { return __float_atomic::add(&p->__s, v, o, SCOPE, 0, VOL); } \
+    SP_ATOMIC_INLINE float atomic_fetch_sub_explicit(CV S atomic_float *p, float v, memory_order o) SP_RELAXED(o) \
+        { return __float_atomic::sub(&p->__s, v, o, SCOPE, 0, VOL); } \
+    SP_ATOMIC_INLINE bool atomic_compare_exchange_weak_explicit(CV S atomic_float *p, thread float *expected, \
+            float desired, memory_order success, memory_order failure) SP_RELAXED(success) SP_RELAXED(failure) { \
+        unsigned before = __builtin_bit_cast(unsigned, *expected); \
+        float old = __float_atomic::compare(&p->__s, expected, desired, success, failure, SCOPE, 0, VOL); \
+        return before == __builtin_bit_cast(unsigned, old); \
+    }
+SP_FLOAT_ATOMICS(device, 2, , false)
+SP_FLOAT_ATOMICS(device, 2, volatile, true)
+#if __METAL_VERSION__ >= 410
+SP_FLOAT_ATOMICS(threadgroup, 1, , false)
+SP_FLOAT_ATOMICS(threadgroup, 1, volatile, true)
+#endif
+#undef SP_FLOAT_ATOMICS
+#undef SP_RELAXED
+#undef SP_ATOMIC_INLINE
+#endif
+}
+#endif

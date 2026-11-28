@@ -65,6 +65,8 @@ ENTRIES = {
     "constant-dimensions": ("gridAt", 2),
     "specialized-storage": ("readSettings", 2),
     "ray-query": ("traceInstances", 2),
+    "raster-outputs": ("rasterOutputs", 1),
+    "float-atomics": ("floatAtomics", 2),
     "vector-construct": ("convertVectors", 2),
     "dispatch-region": ("dispatchRegion", 2),
     "texture-shapes": ("textureShapes", 2),
@@ -102,6 +104,8 @@ PROBES = {
     "constant-dimensions": "ConstantDimensions.metal",
     "specialized-storage": "SpecializedStorage.metal",
     "ray-query": "RayQuery.metal",
+    "raster-outputs": "RasterOutputs.metal",
+    "float-atomics": "FloatAtomics.metal",
     "vector-construct": "VectorConstruct.metal",
     "dispatch-region": "DispatchRegion.metal",
     "texture-shapes": "TextureShapes.metal",
@@ -167,8 +171,13 @@ EXPECTED = {
     "constant-dimensions": [18,26,777],
     "specialized-storage": [14,0x10000000a,13,7,777,0x100000017,0x200000009,19,37,777],
     "ray-query": RAY_TRIANGLE + RAY_BOX + RAY_MISSES + RAY_TRIANGLE,
+    "raster-outputs": [0.625,0.375,2.5,1.25,0.25,0.5,0.75,1,42,19],
+    "float-atomics": [0,0,10,16,30,22,6,9,14,24,777],
 }
 KHRONOS_RUNTIME = {
+    "comp/atomic-float.msl3.comp": "khronos-atomic-float",
+    "frag/dual-source-blending.frag": "khronos-dual-source",
+    "frag/stencil-export.msl21.frag": "khronos-stencil",
     "asm/vert/copy-memory-interface.asm.vert": "khronos-vertex",
     "frag/false-loop-init.frag": "khronos-fragment",
     "asm/comp/bitcast_sar.asm.comp": "khronos-compute",
@@ -282,6 +291,9 @@ EXPECTED.update(
         "khronos-composite-array": [5,4,777,9.5,4,777],
         "khronos-native-return-array": [255,0,0,255,256],
         "khronos-ray-pipeline": ["pipeline-created"],
+        "khronos-dual-source": [1.5,2,2.5,3,0.25,0.5,0.75,1],
+        "khronos-atomic-float": [19.5,777],
+        "khronos-stencil": [1,1,1,1,0.25,0.5,0.75,1,1,0,1,1,0.25,0.5,0.75,1,110,19],
         "khronos-ray-fragment": [1.0625,0.5625,0.25,1,-1,-1,-1,-1],
         "khronos-ray-descriptors": [1,0],
         "khronos-rel-ordered": [0,4,0,4],
@@ -563,7 +575,7 @@ def check_baseline(report, root):
 
 
 def gated_probe(kind, version):
-    return (version == "2.4" and kind in {"mesh", "object"}
+    return (version == "2.4" and kind in {"mesh", "object", "float-atomics", "khronos-atomic-float"}
             or version != "4.1" and kind == "multisample-sampler")
 
 
@@ -785,8 +797,11 @@ def compare(args):
         equal = left == right == "built" and candidate["exports"] == source["exports"]
         if shader in ENTRIES or shader == "specialization":
             if gated_probe(shader, v):
-                diagnosed = (all("read" in row.get("diagnostic", "") for row in (candidate, source))
-                             if shader == "multisample-sampler" else "3.0" in candidate.get("diagnostic", ""))
+                if shader in {"float-atomics", "multisample-sampler"}:
+                    marker = "atomic_float" if shader == "float-atomics" else "read"
+                    diagnosed = all(marker in row.get("diagnostic", "") for row in (candidate, source))
+                else:
+                    diagnosed = "3.0" in candidate.get("diagnostic", "")
                 ok = left == right == "compile-rejected" and diagnosed
                 runtime[key] = {"version-gated": ok}
             else:
@@ -799,6 +814,8 @@ def compare(args):
                         expected = [x + add for x in (0, 1, 7, 19)]
                 elif shader == "texture-atomics" and v in ("2.4", "3.0"):
                     expected = [5, 6, 0, 0, 0, 0, 0, 777, 5, 6, 21]
+                elif shader == "float-atomics" and v != "4.1":
+                    expected = EXPECTED[shader][:6] + [777] * 5
                 else:
                     expected = EXPECTED[shader]
                 ok = equal and all(row[n].get("values") == expected for n in ("xcode", host))
@@ -815,6 +832,11 @@ def compare(args):
                     probe = KHRONOS_RUNTIME[path]
                     row = runtime[v + "-" + probe] = observe(probe, key)
                     row["path"] = path
+                    if gated_probe(probe, v):
+                        row["version-gated"] = row["match"] = left == right == "compile-rejected"
+                        if not row["match"]:
+                            failures.append(v + "-" + probe)
+                        continue
                     if probe == "khronos-ray-pipeline":
                         row["pipelineOnly"] = "The original aborts a query before reset and commits without a valid candidate."
                     row["match"] = equal and all(

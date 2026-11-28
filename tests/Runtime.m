@@ -629,6 +629,104 @@ static NSArray *khronosModfAttachments(void) {
     return values;
 }
 
+static NSArray *rasterOutputs(void) {
+    BOOL reduced = [kind isEqual:@"raster-outputs"];
+    BOOL dual = reduced || [kind isEqual:@"khronos-dual-source"];
+    BOOL stencil = reduced || [kind isEqual:@"khronos-stencil"];
+    NSUInteger colors = dual ? 1 : 2;
+    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA16Float
+        width:2 height:1 mipmapped:NO];
+    td.usage = MTLTextureUsageRenderTarget;
+    td.storageMode = MTLStorageModeShared;
+    MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new];
+    pd.vertexFunction = function(consumer, @"khronosVertices");
+    pd.fragmentFunction = function(candidate, reduced ? @"rasterOutputs" : @"main0");
+    MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
+    for (NSUInteger i = 0; i < colors; ++i) {
+        pd.colorAttachments[i].pixelFormat = td.pixelFormat;
+        pass.colorAttachments[i].texture = [gpu newTextureWithDescriptor:td];
+        pass.colorAttachments[i].loadAction = MTLLoadActionClear;
+        pass.colorAttachments[i].clearColor = MTLClearColorMake(0.25,0.5,0.75,1);
+        pass.colorAttachments[i].storeAction = MTLStoreActionStore;
+    }
+    if (dual) {
+        MTLRenderPipelineColorAttachmentDescriptor *attachment = pd.colorAttachments[0];
+        attachment.blendingEnabled = YES;
+        attachment.sourceRGBBlendFactor = MTLBlendFactorOne;
+        attachment.sourceAlphaBlendFactor = MTLBlendFactorOne;
+        attachment.destinationRGBBlendFactor = MTLBlendFactorSource1Color;
+        attachment.destinationAlphaBlendFactor = MTLBlendFactorSource1Alpha;
+    }
+    MTLDepthStencilDescriptor *depth = [MTLDepthStencilDescriptor new];
+    if (stencil) {
+        td.pixelFormat = MTLPixelFormatStencil8;
+        td.storageMode = MTLStorageModePrivate;
+        pd.stencilAttachmentPixelFormat = td.pixelFormat;
+        pass.stencilAttachment.texture = [gpu newTextureWithDescriptor:td];
+        pass.stencilAttachment.loadAction = MTLLoadActionClear;
+        pass.stencilAttachment.storeAction = MTLStoreActionStore;
+        pass.stencilAttachment.clearStencil = 19;
+        MTLStencilDescriptor *face = [MTLStencilDescriptor new];
+        face.stencilCompareFunction = MTLCompareFunctionAlways;
+        face.depthStencilPassOperation = MTLStencilOperationReplace;
+        depth.frontFaceStencil = depth.backFaceStencil = face;
+    }
+    NSError *error = nil;
+    id<MTLRenderPipelineState> pipeline = [gpu newRenderPipelineStateWithDescriptor:pd error:&error];
+    require(pipeline != nil, error.description);
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:pass];
+    [enc setRenderPipelineState:pipeline];
+    if (stencil) {
+        [enc setDepthStencilState:[gpu newDepthStencilStateWithDescriptor:depth]];
+        [enc setStencilReferenceValue:7];
+    }
+    if (reduced) {
+        const float source[] = {0.5f,0.25f,1,0.5f};
+        [enc setFragmentBytes:source length:sizeof(source) atIndex:3];
+    }
+    [enc setScissorRect:(MTLScissorRect){0,0,1,1}];
+    [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [enc endEncoding];
+    id<MTLBuffer> bytes = nil;
+    if (stencil) {
+        bytes = [gpu newBufferWithLength:256 options:MTLResourceStorageModeShared];
+        id<MTLBlitCommandEncoder> blit = [cmd blitCommandEncoder];
+        [blit copyFromTexture:pass.stencilAttachment.texture sourceSlice:0 sourceLevel:0
+            sourceOrigin:MTLOriginMake(0,0,0) sourceSize:MTLSizeMake(2,1,1)
+            toBuffer:bytes destinationOffset:0 destinationBytesPerRow:256 destinationBytesPerImage:256];
+        [blit endEncoding];
+    }
+    finish(cmd);
+    NSMutableArray *values = [NSMutableArray new];
+    for (NSUInteger i = 0; i < colors; ++i) {
+        __fp16 pixels[8];
+        [pass.colorAttachments[i].texture getBytes:pixels bytesPerRow:sizeof(pixels)
+            fromRegion:MTLRegionMake2D(0,0,2,1) mipmapLevel:0];
+        for (unsigned j = 0; j < 8; ++j) [values addObject:@((float)pixels[j])];
+    }
+    if (bytes) {
+        const uint8_t *values8 = bytes.contents;
+        [values addObjectsFromArray:@[@(values8[0]), @(values8[1])]];
+    }
+    return values;
+}
+
+static NSArray *floatAtomics(void) {
+    const float initial[] = {3.5f,777};
+    id<MTLBuffer> state = [gpu newBufferWithBytes:initial length:sizeof(initial) options:MTLResourceStorageModeShared];
+    BOOL original = [kind isEqual:@"khronos-atomic-float"];
+    const uint32_t sentinel[] = {777,777,777,777,777,777,777,777,777,777,777};
+    id<MTLBuffer> out = words(sentinel,11);
+    id<MTLFunction> fn = function(candidate, original ? @"main0" : @"floatAtomics");
+    dispatchLanes(computePipeline(fn,nil), original ? @[state] : @[state,out], original ? 16 : 1);
+    if (original) {
+        const float *values = state.contents;
+        return @[@(values[0]), @(values[1])];
+    }
+    return readWords(out,11);
+}
+
 static NSArray *fragmentPixelWithFormat(NSString *vertex, id<MTLFunction> fragment, MTLPixelFormat format,
                                         void (^configure)(id<MTLRenderCommandEncoder>)) {
     MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
@@ -2762,6 +2860,9 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     else if ([kind isEqual:@"khronos-long-casts"]) values = longCasts();
     else if ([kind isEqual:@"khronos-composite-array"]) values = compositeArray();
     else if ([kind isEqual:@"ray-query"]) values = rayQueryValues();
+    else if ([kind isEqual:@"float-atomics"] || [kind isEqual:@"khronos-atomic-float"]) values = floatAtomics();
+    else if ([kind isEqual:@"raster-outputs"] || [kind isEqual:@"khronos-dual-source"] ||
+             [kind isEqual:@"khronos-stencil"]) values = rasterOutputs();
     else if ([kind isEqual:@"khronos-ray-fragment"]) values = rayQueryPixels();
     else if ([kind isEqual:@"khronos-ray-descriptors"]) values = rayDescriptorVisibility();
     else if ([kind isEqual:@"khronos-ray-pipeline"]) {

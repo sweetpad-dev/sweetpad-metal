@@ -1,6 +1,7 @@
 """Finish target-specific address spaces and public vertex reflection after optimization."""
 
 import re
+from msl import split
 
 
 def specialize_memory_copies(ir):
@@ -124,10 +125,14 @@ def argument_activity(ir):
             if not m:
                 raise ValueError(f"invalid {group[1]} entry registration")
             body = re.search(r"^define [^@\n]*@" + re.escape(m[1]) +
-                             r"\([^\n]*\)[^\n{]*\{\n(.*?)^\}", ir, re.M | re.S)
+                             r"\(([^\n]*)\)[^\n{]*\{\n(.*?)^\}", ir, re.M | re.S)
             if not body:
                 raise ValueError(f"missing body of {group[1]} function {m[1]}")
-            used = set(re.findall(r"%a(\d+)\b", body[1]))
+            # LLVM can rename a parameter if a local already owns its requested
+            # name. AIR registration indices always refer to signature order.
+            references = set(re.findall(r"%[-\w.$]+", body[2]))
+            used = {str(i) for i, param in enumerate(split(body[1]))
+                    if (name := re.search(r"%[-\w.$]+$", param)) and name[0] in references}
             inputs = []
             changed = False
             for param in re.findall(r"!(\d+)", nodes[m[2]]):

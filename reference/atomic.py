@@ -3,7 +3,7 @@
 import re
 
 
-def declarations(source, language):
+def declarations(source, language, headers):
     values = "memory_order_relaxed=0"
     if language >= (3, 2):
         values += ", memory_order_acquire=2, memory_order_release=3, memory_order_acq_rel=4, memory_order_seq_cst=5"
@@ -11,13 +11,24 @@ def declarations(source, language):
     if not re.search(r"\batomic_(?:u?int|float)\b", source):
         return orders
     ops = set(re.findall(r"\batomic_(\w+)_explicit\s*\(", source))
-    lines = [
-        orders + """namespace metal {
+    base = orders + """namespace metal {
 template<class T> struct _atomic { T __s; };
 using atomic_uint = _atomic<uint>;
 using atomic_int = _atomic<int>;
+}
 """
-    ]
+    if re.search(r"\batomic_float\b", source):
+        base = "#define SWEETPAD_TRANSLATED_ATOMIC\n" + (headers / "metal_atomic").read_text()
+    # Clang predeclares OpenCL atomic types in the global namespace. Metal
+    # programs import metal::atomic_uint and must resolve to its record in
+    # fields, casts and overloads when compiling address-qualified methods.
+    cl_aliases = """#ifdef __OPENCL_CPP_VERSION__
+#define atomic_uint __sp_msl_atomic_uint
+#define atomic_int __sp_msl_atomic_int
+#define atomic_float __sp_msl_atomic_float
+#endif
+"""
+    lines = [cl_aliases, base, "namespace metal {"]
     for scalar, sign in (("uint", "u"), ("int", "s")):
         for space, loc, scope in (("device", "global", 2), ("threadgroup", "local", 1)):
             for op in sorted(ops):
