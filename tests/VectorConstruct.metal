@@ -2,6 +2,8 @@
 using namespace metal;
 
 template<class T, class S> T convertLanes(S value) { return T(value); }
+template<class T> vec<T, 4> join(vec<T, 2> a, vec<T, 2> b) { return vec<T, 4>(a, b.yx); }
+template<class T> vec<T, 4> fill(vec<T, 2> a, T b) { return vec<T, 4>(a, b); }
 
 kernel void convertVectors(const device float *in [[buffer(0)]], device uint *out [[buffer(1)]]) {
     float3 v = float3(in[0], in[1], in[2]);
@@ -16,4 +18,10 @@ kernel void convertVectors(const device float *in [[buffer(0)]], device uint *ou
     out[5] = integers.x;
     out[6] = integers.y;
     out[7] = integers.z;
+    uint4 combined = join(integers.xy, integers.yz);
+    uint4 padded = fill(integers.xy, integers.z);
+    for (uint i = 0; i < 4; ++i) {
+        out[8+i] = combined[i];
+        out[12+i] = padded[i];
+    }
 }

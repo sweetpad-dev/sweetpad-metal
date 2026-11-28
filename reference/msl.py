@@ -181,6 +181,10 @@ class Entry:
 
 def dependent_constructors(head, body):
     """Supply stock Clang's missing Metal functional cast after template substitution."""
+    # Keep the type expression intact so Clang resolves the vector element and
+    # count at the point of instantiation. Ordinary declarations stay untouched.
+    body = re.sub(r"(?<![\w:])((?:metal\s*::\s*)?vec\s*<[^<>{};()]+>)\s*\(",
+                  r"__sp_vector_parts<\1>::make(", body)
     template = re.match(r"\s*template\s*<", head)
     if not template or not head.rstrip().endswith(")"):
         return body
@@ -211,6 +215,18 @@ static inline auto __sp_construct(A&&... a) -> decltype(__sp_construct_impl<D>(0
     return __sp_construct_impl<D>(0, static_cast<A&&>(a)...);
 }
 """
+
+
+def vector_components():
+    parts = ["template<class D> struct __sp_vector_parts;"]
+    for base in sorted(SCALARS.keys() - {"bool"}):
+        for lanes in (2, 3, 4):
+            vec = f"{base}{lanes}"
+            parts.append(f"template<> struct __sp_vector_parts<{vec}> {{ "
+                         f"template<class A> static inline {vec} make(A a) {{ return __sp_construct<{vec}>(a); }} "
+                         f"template<class A, class B, class... R> static inline {vec} make(A a, B b, R... r) "
+                         f"{{ return __sp_make_{vec}(a,b,r...); }} }};")
+    return "\n".join(parts) + "\n"
 
 
 def parse(source, language, *, native_vectors=False):
@@ -290,6 +306,8 @@ def parse(source, language, *, native_vectors=False):
     if len({e.name for e in entries}) != len(entries):
         raise ValueError("duplicate or overloaded Metal entry point")
     translated = "".join(chunks)
+    if not native_vectors and "__sp_vector_parts<" in translated:
+        translated = vector_components() + translated
     if not native_vectors and "__sp_construct<" in translated:
         translated = DEPENDENT_CASTS + translated
     return structs, aliases, entries, translated

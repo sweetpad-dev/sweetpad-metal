@@ -114,6 +114,22 @@ class DriverTests(unittest.TestCase):
                 self.assertIn(diagnostic, self.compile(shader, out=out, success=False).stderr)
                 self.assertEqual(out.read_bytes(), b"previous successful build")
 
+    def test_grid_region_declarations(self):
+        shader = self.work / "region.metal"
+        for parameters, error in (
+            ("ushort2 start [[grid_origin]], ushort2 size [[grid_size]]", None),
+            ("uint2 start [[grid_origin]], ushort3 id [[thread_position_in_grid]]", None),
+            ("int3 start [[grid_origin]]", "invalid"),
+            ("uint4 start [[grid_origin]]", "invalid"),
+            ("uint3 start [[grid_origin]], ushort3 size [[grid_size]]", "matching types"),
+            ("uint3 start [[grid_origin]], uint2 again [[grid_origin]]", "duplicate"),
+        ):
+            with self.subTest(parameters=parameters):
+                shader.write_text("kernel void region(" + parameters + ") {}")
+                result = self.compile(shader, success=not error)
+                if error:
+                    self.assertIn(error, result.stderr)
+
     def test_link_helper_from_a_different_translation_unit(self):
         (self.work / "helper.metal").write_text("uint helper(uint x) { return x * 3u; }")
         (self.work / "consumer.metal").write_text(

@@ -214,24 +214,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "1565160ff7d220680527f40abee575d2f636f42d5038b07142120f48172dfbe8": [
-    {
-      "diagnostic": "excess elements in scalar initializer",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "comp/force-recompile-hooks.swizzle.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "1a2eea012a8b73b053b7504553067fdef8f3d7e1f47610151adb62d3cdc6013b": [
     {
       "diagnostic": "unsupported Metal value type 'spvPaddedArrayElement<S0_1, 32>'",
@@ -299,42 +281,6 @@
       ],
       "paths": [
         "asm/frag/undef-variable-store.asm.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "20eafac71f00bfd347dc489cbf95d38762b2b67af95db57295b0252b84b7bc5f": [
-    {
-      "diagnostic": "excess elements in scalar initializer",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "frag/array-of-texture-swizzle-nonconstant-uniform.msl2.swizzle.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "20fa8e816e1266dd8dcf2d71df66e87cf9f6daa96c8a535bb8b4acb335abeb66": [
-    {
-      "diagnostic": "excess elements in scalar initializer",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "frag/array-of-texture-swizzle.msl2.argument.discrete.swizzle.frag"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"
@@ -530,24 +476,6 @@
       ],
       "paths": [
         "frag/dual-source-blending.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "3b0077b5f6ca2e56cb1180135129967cca4afe4ab609929af651a28fa3a37796": [
-    {
-      "diagnostic": "unsupported kernel input 'spvDispatchBase' (grid_origin)",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "desktop-only/vert/shader-draw-parameters.desktop.for-tess.vert"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"
@@ -824,24 +752,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "68713b399ff8d68da204fc322a4d73d0ca4341d8e9970aac07ac291dc2144b1d": [
-    {
-      "diagnostic": "excess elements in scalar initializer",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "frag/array-of-texture-swizzle.msl2.swizzle.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "69abdc5c355fa87c06042e9faac7f531a1e644445346647f52327a73789ed2e9": [
     {
       "diagnostic": "unsupported Metal value type 'spvPaddedArrayElement<SpotLight, 64>'",
@@ -981,24 +891,6 @@
       ],
       "paths": [
         "comp/shared-matrix-array-of-array.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "8a149da2b2204822fb1176d15858a59472a702eba46efa4ca988fc7761a4a3da": [
-    {
-      "diagnostic": "unsupported kernel input 'spvDispatchBase' (grid_origin)",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "comp/basic.dispatchbase.comp"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"
@@ -1171,24 +1063,6 @@
       ],
       "paths": [
         "frag/texture-cube-array.ios.emulate-cube-array.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "9abdcbff5055771eab066424ce41c273bfcaf9bf886937dbc9f24d35e5054825": [
-    {
-      "diagnostic": "excess elements in scalar initializer",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "frag/array-of-texture-swizzle-nonconstant-uniform.msl2.argument.discrete.swizzle.frag"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"
@@ -1727,24 +1601,6 @@
       ],
       "paths": [
         "comp/argument-buffers-runtime-array.argument.device-argument-buffer.argument-tier-1.msl2.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "e394455792ffb93615afaf95b27eb4f7c50427a01fe5a2e1ea106cee784fca5f": [
-    {
-      "diagnostic": "unsupported kernel input 'spvDispatchBase' (grid_origin)",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "vert/multiview-view-instance-index.for-tess.multiview.vert"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"
