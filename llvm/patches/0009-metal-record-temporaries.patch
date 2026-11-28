@@ -1,0 +1,110 @@
+diff --git a/clang/lib/CodeGen/CGExprAgg.cpp b/clang/lib/CodeGen/CGExprAgg.cpp
+index 73b0569..1d4d236 100644
+--- a/clang/lib/CodeGen/CGExprAgg.cpp
++++ b/clang/lib/CodeGen/CGExprAgg.cpp
+@@ -406,10 +406,21 @@ AggExprEmitter::VisitCXXStdInitializerListExpr(CXXStdInitializerListExpr *E) {
+     return;
+   }
+ 
++  // Metal list backing arrays materialize in thread storage. The C++
++  // element type itself can still have the default address space.
++  auto MatchesElement = [&](QualType PointerTy) {
++    if (!PointerTy->isPointerType())
++      return false;
++    QualType Element = ArrayType->getElementType();
++    QualType Pointee = PointerTy->getPointeeType();
++    if (CGF.getLangOpts().Metal && CGF.getLangOpts().OpenCLCPlusPlus &&
++        !Element.hasAddressSpace() &&
++        Pointee.getAddressSpace() == LangAS::opencl_private)
++      Element = Ctx.getAddrSpaceQualType(Element, LangAS::opencl_private);
++    return Ctx.hasSameType(Pointee, Element);
++  };
+   // Start pointer.
+-  if (!Field->getType()->isPointerType() ||
+-      !Ctx.hasSameType(Field->getType()->getPointeeType(),
+-                       ArrayType->getElementType())) {
++  if (!MatchesElement(Field->getType())) {
+     CGF.ErrorUnsupported(E, "weird std::initializer_list");
+     return;
+   }
+@@ -431,9 +442,7 @@ AggExprEmitter::VisitCXXStdInitializerListExpr(CXXStdInitializerListExpr *E) {
+ 
+   llvm::Value *Size = Builder.getInt(ArrayType->getSize());
+   LValue EndOrLength = CGF.EmitLValueForFieldInitialization(DestLV, *Field);
+-  if (Field->getType()->isPointerType() &&
+-      Ctx.hasSameType(Field->getType()->getPointeeType(),
+-                      ArrayType->getElementType())) {
++  if (MatchesElement(Field->getType())) {
+     // End pointer.
+     llvm::Value *IdxEnd[] = { Zero, Size };
+     llvm::Value *ArrayEnd = Builder.CreateInBoundsGEP(
+diff --git a/clang/lib/Sema/SemaExpr.cpp b/clang/lib/Sema/SemaExpr.cpp
+index 85553ec..6682104 100644
+--- a/clang/lib/Sema/SemaExpr.cpp
++++ b/clang/lib/Sema/SemaExpr.cpp
+@@ -6878,6 +6878,13 @@ ExprResult Sema::BuildResolvedCallExpr(Expr *Fn, NamedDecl *NDecl,
+   // We know the result type of the call, set it.
+   TheCall->setType(FuncT->getCallResultType(Context));
+   TheCall->setValueKind(Expr::getValueKindForType(FuncT->getReturnType()));
++  // A record returned by value materializes in thread storage in Metal.
++  // Keep references to device, constant and threadgroup objects unchanged.
++  if (getLangOpts().Metal && getLangOpts().OpenCLCPlusPlus &&
++      TheCall->isPRValue() && TheCall->getType()->isRecordType() &&
++      !TheCall->getType().hasAddressSpace())
++    TheCall->setType(Context.getAddrSpaceQualType(TheCall->getType(),
++                                                 LangAS::opencl_private));
+ 
+   if (Proto) {
+     if (ConvertArgumentsForCall(TheCall, Fn, FDecl, Proto, Args, RParenLoc,
+diff --git a/clang/lib/Sema/SemaExprCXX.cpp b/clang/lib/Sema/SemaExprCXX.cpp
+index ec9c611..fc8c0a4 100644
+--- a/clang/lib/Sema/SemaExprCXX.cpp
++++ b/clang/lib/Sema/SemaExprCXX.cpp
+@@ -1496,6 +1496,13 @@ Sema::BuildCXXTypeConstructExpr(TypeSourceInfo *TInfo,
+                                 bool ListInitialization) {
+   QualType Ty = TInfo->getType();
+   SourceLocation TyBeginLoc = TInfo->getTypeLoc().getBeginLoc();
++  // Select the thread overload of an address-qualified constructor for an
++  // unnamed object, just as initialization of a named local already does.
++  if (getLangOpts().Metal && getLangOpts().OpenCLCPlusPlus &&
++      Ty->isRecordType() && !Ty.hasAddressSpace()) {
++    Ty = Context.getAddrSpaceQualType(Ty, LangAS::opencl_private);
++    TInfo = Context.getTrivialTypeSourceInfo(Ty, TyBeginLoc);
++  }
+ 
+   assert((!ListInitialization ||
+           (Exprs.size() == 1 && isa<InitListExpr>(Exprs[0]))) &&
+diff --git a/clang/test/CodeGen/sweetpad-metal-record-temporaries.cl b/clang/test/CodeGen/sweetpad-metal-record-temporaries.cl
+new file mode 100644
+index 0000000..117415d
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-record-temporaries.cl
+@@ -0,0 +1,28 @@
++// RUN: %clang_cc1 -triple spir64 -cl-std=clc++ -fmetal-language -O1 -emit-llvm -o - %s | FileCheck %s
++struct Box {
++  int value;
++  Box(int v) __private : value(v) {}
++  __local Box &operator=(const __private Box &) __local = default;
++};
++struct Pair { int x, y; };
++Pair pair(int n) { return {n, 9}; }
++template<class T> int read(const __private T &v) { return v.x; }
++template<class T> int read(const __global T &v) { return v.y; }
++extern "C" int temporary(__local Box *dst, const __global Pair *src) {
++  *dst = Box(7);
++  return read(pair(3)) + read(*src);
++}
++// CHECK-LABEL: @temporary(
++// CHECK: store i32 7
++// CHECK: add nsw i32 {{.*}}, 3
++
++namespace std {
++template<class T> struct initializer_list {
++  const __private T *first;
++  unsigned long size;
++};
++}
++static int second(std::initializer_list<int> values) { return values.first[1]; }
++extern "C" int list_storage(int x) { return second({5, x, 7}); }
++// CHECK-LABEL: @list_storage(
++// CHECK: ret i32

@@ -55,7 +55,7 @@
   ],
   "0ada7a7cb9aed68b030dc72e61df5d36f418687115ac38f4648f6d0a3a4a138a": [
     {
-      "diagnostic": "use of undeclared identifier 'bool2'",
+      "diagnostic": "no matching member function for call to 'read'",
       "modes": [
         "2.4",
         "3.0",
@@ -137,24 +137,6 @@
       ],
       "paths": [
         "frag/runtime_array_as_argument_buffer.msl3.argument-tier-1.rich-descriptor.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "12759db56fb3181c99ec34fd96561cb8da54befbf234a9a3d19e1ab6d9da1056": [
-    {
-      "diagnostic": "no template named 'initializer_list'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "comp/shared-matrix-cast.comp"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"
@@ -643,24 +625,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "8911fb59ed2cb3e5ad587636e2e293dde3340d69a7df78f54a2cacc2391601cd": [
-    {
-      "diagnostic": "no template named 'initializer_list'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "comp/shared-matrix-array-of-array.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "8c1e9596d899500a6b7afbe76528cf85b1b65161d71aca78b0b2a4b14b235388": [
     {
       "diagnostic": "unsupported Metal value type 'spvUnsafeArray<float, 2>'",
@@ -681,7 +645,7 @@
   ],
   "8ec52fa63dae9889cb7850e5243dfa6be692299c911edbb75e7e27178f537701": [
     {
-      "diagnostic": "use of undeclared identifier 'bool2'; did you mean 'bool'?",
+      "diagnostic": "no viable conversion from 'int __attribute__((ext_vector_type(2)))' (vector of 2 'int' values) to 'bool2'",
       "modes": [
         "2.4",
         "3.0",
@@ -866,24 +830,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "a457544606818022100fc19bff0bedea3f21ed813bac477346d60bb3b7e44744": [
-    {
-      "diagnostic": "unknown type name 'bool4'; did you mean 'bool'?",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "comp/shared-struct-bool-cast.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "a8b9c1c5f3dffe09a001891fb4f57bb38410e0831f3d048accddac663d6a72ee": [
     {
       "diagnostic": "use of undeclared identifier 'isordered'",
@@ -969,24 +915,6 @@
       ],
       "paths": [
         "comp/copy-array-of-arrays.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "b52e81f90712902f736285c46732c5edd8ab2b99270afd66aab8d6df84981f60": [
-    {
-      "diagnostic": "no template named 'initializer_list'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "comp/shared-matrix-nested-struct.comp"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"
@@ -1317,42 +1245,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "e931e6cf5e3ac052e7065fdea3136141004e88386d3efb625ef0f29a1fe1ad9b": [
-    {
-      "diagnostic": "no template named 'initializer_list'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "comp/shared-matrix-nested-struct-array.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "ebc2d06af263c4a5861724cb7ecea4075be24be54f267f9be8af658a0f9b6661": [
-    {
-      "diagnostic": "use of undeclared identifier 'bool4'; did you mean 'bool'?",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "frag/mix.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "ed5f7ebaf47bdbb4fb44a87c55641ef932bfdfcb32ab52bc51314a00ed356421": [
     {
       "diagnostic": "unsupported Metal address-space parameter 'raytracing::acceleration_structure<raytracing::instancing>'",
@@ -1371,24 +1263,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "ee00ba112e94c0dd2548cc480daf39c948bfbd0158cb71e28fd2e80efccd476b": [
-    {
-      "diagnostic": "use of undeclared identifier 'bool4'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "comp/threadgroup-boolean-workaround.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "ee55daab2923e358cec82f3b80228f83800899116d55504a000890bfc8dde119": [
     {
       "diagnostic": "use of undeclared identifier 'modf'",
@@ -1402,24 +1276,6 @@
       ],
       "paths": [
         "comp/modf.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "f2bfa9f2a886cfe4c966deb369adedd2d465eb327abe4538912b58a03b24a761": [
-    {
-      "diagnostic": "unsupported Metal texture type 'texture_buffer<float>'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "frag/buffer-read-write.texture-buffer-native.msl21.frag"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"
@@ -1456,24 +1312,6 @@
       ],
       "paths": [
         "comp/shader_ballot.msl22.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "f81c5e3dcca8224c8facb1e0fd95692069ee99cce8628178fade0879e837c03a": [
-    {
-      "diagnostic": "unsupported Metal texture type 'texture_buffer<float>'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "vert/texture_buffer.texture-buffer-native.msl21.vert"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"

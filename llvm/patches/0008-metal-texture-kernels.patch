@@ -1,5 +1,5 @@
 diff --git a/clang/include/clang/Basic/Attr.td b/clang/include/clang/Basic/Attr.td
-index be56373..1d5adef 100644
+index be56373..d1f031d 100644
 --- a/clang/include/clang/Basic/Attr.td
 +++ b/clang/include/clang/Basic/Attr.td
 @@ -328,6 +328,7 @@ def HIP : LangOpt<"HIP">;
@@ -15,7 +15,7 @@ index be56373..1d5adef 100644
  }
  
 +def MetalResourceBinding : InheritableParamAttr {
-+  let Spellings = [CXX11<"", "buffer">, CXX11<"", "texture">, CXX11<"", "sampler">];
++  let Spellings = [CXX11<"", "buffer", 2>, CXX11<"", "texture", 2>, CXX11<"", "sampler", 2>];
 +  let Subjects = SubjectList<[ParmVar], ErrorDiag>;
 +  let LangOpts = [Metal];
 +  let Args = [UnsignedArgument<"Index">];

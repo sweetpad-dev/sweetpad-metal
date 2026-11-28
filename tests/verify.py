@@ -59,6 +59,8 @@ ENTRIES = {
     "vector-construct": ("convertVectors", 2),
     "dispatch-region": ("dispatchRegion", 2),
     "texture-shapes": ("textureShapes", 2),
+    "bool-vectors": ("booleanLanes", 2),
+    "initializer-list": ("listValues", 2),
     "helper": ("helper", 1),
 }
 PROBES = {
@@ -80,6 +82,8 @@ PROBES = {
     "vector-construct": "VectorConstruct.metal",
     "dispatch-region": "DispatchRegion.metal",
     "texture-shapes": "TextureShapes.metal",
+    "bool-vectors": "BoolVectors.metal",
+    "initializer-list": "Initializers.metal",
     "helper": "Helper.metal",
     "specialization": "Specialization.metal",
 }
@@ -111,6 +115,8 @@ EXPECTED = {
     "vector-construct": [0x3c01, 0xc080, 0x7bff, 0x3f802000, 0xc0100000, 3, 4, 65, 3, 4, 65, 4, 3, 4, 65, 65, 777],
     "dispatch-region": [2, 3, 4, 5, 6, 7, 777],
     "texture-shapes": [4,33,55,2,58,106,23,2,29,37,2,112,140,777],
+    "bool-vectors": [2,4,4,4,0,1,11,50,777,1,0,1,0,1,1,0,1,1,85],
+    "initializer-list": [0,13,85,777],
     "helper": [128, 128],
 }
 KHRONOS_RUNTIME = {
@@ -135,6 +141,13 @@ KHRONOS_RUNTIME = {
     "frag/barycentric-nv-nopersp.msl22.frag": "khronos-barycentric-linear",
     "asm/frag/interpolate-at-chained-access-chain.msl23.asm.frag": "khronos-pull",
     "comp/image-cube-array-load-store.comp": "khronos-cube-copy",
+    "comp/shared-struct-bool-cast.comp": "khronos-shared-bool",
+    "comp/shared-matrix-array-of-array.comp": "khronos-shared-matrix-array",
+    "comp/shared-matrix-cast.comp": "khronos-shared-matrix-cast",
+    "comp/shared-matrix-nested-struct.comp": "khronos-shared-matrix-struct",
+    "comp/shared-matrix-nested-struct-array.comp": "khronos-shared-matrix-struct-array",
+    "comp/threadgroup-boolean-workaround.comp": "khronos-boolean-neighbors",
+    "frag/buffer-read-write.texture-buffer-native.msl21.frag": "khronos-texture-buffer",
 }
 EXPECTED.update(
     {
@@ -155,6 +168,13 @@ EXPECTED.update(
         "khronos-matrix-product": [192, 6, 21, 5, 1, 4],
         "khronos-swizzle": [13, 47, 89, 175, 175, 89, 47, 13, 13, 0, 255, 175],
         "khronos-cube-copy": [1, 8, 3071],
+        "khronos-shared-bool": [18,777],
+        "khronos-shared-matrix-array": [18,777],
+        "khronos-shared-matrix-cast": [18,777],
+        "khronos-shared-matrix-struct": [18,777],
+        "khronos-shared-matrix-struct-array": [18,777],
+        "khronos-boolean-neighbors": [30,30,30,40,30,30,40,30,30,40,30,30,40,30,30,30,777],
+        "khronos-texture-buffer": [4,11,53,129,255,90],
         "khronos-barycentric": [
             0x0b9f, 0x20b5, 0, 0, 0x0b75, 0x208a, 0x359f, 0,
             0x0b4a, 0x2060, 0x3575, 0x4a8a, 0x0b20, 0x2035, 0x354a, 0x4a60],

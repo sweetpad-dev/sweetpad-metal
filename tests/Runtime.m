@@ -235,6 +235,53 @@ static NSArray *khronosCubeCopy(void) {
     return @[@(changed), @(copied), @(12*256-1)];
 }
 
+static NSArray *khronosTextureBuffer(void) {
+    const MTLPixelFormat format = MTLPixelFormatRGBA8Unorm;
+    NSUInteger size = MAX(256u, [gpu minimumTextureBufferAlignmentForPixelFormat:format]);
+    MTLTextureDescriptor *td = [MTLTextureDescriptor textureBufferDescriptorWithPixelFormat:format width:size/4
+        resourceOptions:MTLResourceStorageModeShared usage:MTLTextureUsageShaderRead];
+    id<MTLBuffer> src = [gpu newBufferWithLength:size options:MTLResourceStorageModeShared];
+    id<MTLBuffer> dst = [gpu newBufferWithLength:size options:MTLResourceStorageModeShared];
+    const uint8_t rgba[] = {11,53,129,255};
+    memset(src.contents, 31, size);
+    memcpy(src.contents, rgba, 4);
+    memset(dst.contents, 90, size);
+    id<MTLTexture> input = [src newTextureWithDescriptor:td offset:0 bytesPerRow:size];
+    td.usage = MTLTextureUsageShaderWrite;
+    id<MTLTexture> output = [dst newTextureWithDescriptor:td offset:0 bytesPerRow:size];
+    td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format width:4 height:1 mipmapped:NO];
+    td.usage = MTLTextureUsageRenderTarget;
+    td.storageMode = MTLStorageModeShared;
+    id<MTLTexture> image = [gpu newTextureWithDescriptor:td];
+    require(input && output && image, @"texture buffer or render target allocation failed");
+    MTLRenderPipelineDescriptor *rd = [MTLRenderPipelineDescriptor new];
+    rd.vertexFunction = function(consumer, @"khronosVertices");
+    rd.fragmentFunction = function(candidate, @"main0");
+    rd.colorAttachments[0].pixelFormat = format;
+    NSError *error = nil;
+    id<MTLRenderPipelineState> pipeline = [gpu newRenderPipelineStateWithDescriptor:rd error:&error];
+    require(pipeline != nil, error.description);
+    MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture = image;
+    pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+    pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:pass];
+    [enc setRenderPipelineState:pipeline];
+    [enc setFragmentTexture:input atIndex:0];
+    [enc setFragmentTexture:output atIndex:1];
+    [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [enc endEncoding];
+    finish(cmd);
+    uint8_t pixels[16];
+    [image getBytes:pixels bytesPerRow:sizeof(pixels) fromRegion:MTLRegionMake2D(0,0,4,1) mipmapLevel:0];
+    for (unsigned i=0; i<4; ++i)
+        require(!memcmp(pixels+4*i, rgba, 4) && !memcmp((uint8_t *)dst.contents+4*i, rgba, 4), @"texel transfer mismatch");
+    for (NSUInteger i=sizeof(pixels); i<size; ++i)
+        require(((uint8_t *)dst.contents)[i]==90, @"texture write crossed the rendered region");
+    return @[@4,@(rgba[0]),@(rgba[1]),@(rgba[2]),@(rgba[3]),@90];
+}
+
 static NSArray *textureShapes(void) {
     MTLTextureDescriptor *d = [MTLTextureDescriptor new];
     d.textureType = MTLTextureType1D;
@@ -285,6 +332,59 @@ static NSArray *textureShapes(void) {
     [enc endEncoding];
     finish(cmd);
     return readWords(out, 14);
+}
+
+static NSArray *booleanLanes(void) {
+    uint8_t storage[16];
+    memset(storage, 0x55, sizeof(storage));
+    id<MTLBuffer> flags = [gpu newBufferWithBytes:storage length:sizeof(storage) options:MTLResourceStorageModeShared];
+    uint32_t initial[] = {99,99,99,99,99,99,99,99,777};
+    id<MTLBuffer> out = words(initial, 9);
+    const int32_t input[] = {-2,0,2,3};
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    [enc setComputePipelineState:computePipeline(function(candidate, @"booleanLanes"), nil)];
+    [enc setBuffer:flags offset:0 atIndex:0];
+    [enc setBuffer:out offset:0 atIndex:1];
+    [enc setBytes:input length:sizeof(input) atIndex:2];
+    [enc dispatchThreads:MTLSizeMake(1,1,1) threadsPerThreadgroup:MTLSizeMake(1,1,1)];
+    [enc endEncoding];
+    finish(cmd);
+    NSMutableArray *values = [readWords(out, 9) mutableCopy];
+    const unsigned live[] = {0,1,4,5,6,8,9,10,11,12};
+    for (unsigned i=0; i<sizeof(live)/sizeof(live[0]); ++i)
+        [values addObject:@(((uint8_t *)flags.contents)[live[i]])];
+    return values;
+}
+
+static NSArray *khronosSharedStorage(void) {
+    const uint32_t initial[] = {17, 777};
+    id<MTLBuffer> values = words(initial, 2);
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    [enc setComputePipelineState:computePipeline(function(candidate, @"main0"), nil)];
+    [enc setBuffer:values offset:0 atIndex:0];
+    [enc dispatchThreads:MTLSizeMake(1,1,1) threadsPerThreadgroup:MTLSizeMake(1,1,1)];
+    [enc endEncoding];
+    finish(cmd);
+    return readWords(values, 2);
+}
+
+static NSArray *khronosBooleanNeighbors(void) {
+    float input[17];
+    for (unsigned i=0; i<16; ++i) input[i] = (i / 4) == (i % 4) ? 10 : 20;
+    input[16] = 777;
+    id<MTLBuffer> grid = [gpu newBufferWithBytes:input length:sizeof(input) options:MTLResourceStorageModeShared];
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    [enc setComputePipelineState:computePipeline(function(candidate, @"main0"), nil)];
+    [enc setBuffer:grid offset:0 atIndex:0];
+    [enc dispatchThreadgroups:MTLSizeMake(1,1,1) threadsPerThreadgroup:MTLSizeMake(4,1,1)];
+    [enc endEncoding];
+    finish(cmd);
+    NSMutableArray *results = [NSMutableArray new];
+    for (unsigned i=0; i<17; ++i) [results addObject:@(((float *)grid.contents)[i])];
+    return results;
 }
 
 static NSArray *packedVectors(void) {
@@ -1304,7 +1404,15 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     else if ([kind isEqual:@"depth-cube"]) values = depthFaces();
     else if ([kind isEqual:@"texture-atomics"]) values = textureAtomics();
     else if ([kind isEqual:@"texture-shapes"]) values = textureShapes();
+    else if ([kind isEqual:@"bool-vectors"]) values = booleanLanes();
+    else if ([kind isEqual:@"initializer-list"]) {
+        const uint32_t lanes[] = {2,3,5,7};
+        values = wordProbe(@"listValues", lanes, sizeof(lanes), 3);
+    }
+    else if ([kind hasPrefix:@"khronos-shared-"]) values = khronosSharedStorage();
+    else if ([kind isEqual:@"khronos-boolean-neighbors"]) values = khronosBooleanNeighbors();
     else if ([kind isEqual:@"khronos-cube-copy"]) values = khronosCubeCopy();
+    else if ([kind isEqual:@"khronos-texture-buffer"]) values = khronosTextureBuffer();
     else if ([kind isEqual:@"packed-vectors"]) values = packedVectors();
     else if ([kind isEqual:@"fast-math"]) values = fastMath();
     else if ([kind isEqual:@"high-multiply"]) values = highMultiply();

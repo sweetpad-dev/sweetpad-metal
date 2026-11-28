@@ -245,7 +245,8 @@ def compile_air(args, work):
 
     def frontend(qualified, storage_copies=False):
         src.write_text(
-            stdlib(language, qualified, storage_copies, math_available=not texture_header_only)
+            stdlib(language, qualified, storage_copies, math_available=not texture_header_only,
+                   bool_vectors=bool(re.search(r"\bbool[234]\b", pre)))
             + aggregates(pre, storage_copies)
             + implementation
         )

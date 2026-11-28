@@ -4415,6 +4415,16 @@
         "4.1"
       ]
     },
+    "stages/bool-vectors": {
+      "e740444c0a432430f2bdbdc6d4e94cce4b7e0c80feae4926ac27b15d31d9a179": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
     "stages/compute": {
       "00c3e4b17aa3f646759e54ecdce2721a7ce3e695bc3df89251b0545d9ced249d": [
         "2.4",
@@ -4507,6 +4517,16 @@
     },
     "stages/inactive": {
       "88ddf5987651206073fbd9c6ac0f83d7e2e19dcd4c3429dfc75b030e42dfe018": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/initializer-list": {
+      "bb0c146d9f6fdd2267beff31d9825860cf15ed93b864ac7be5f0292e250734a8": [
         "2.4",
         "3.0",
         "3.1",
@@ -4706,6 +4726,7 @@
     "xcode": "Xcode 27.2\nBuild version 27B5019j"
   },
   "probeInputs": {
+    "stages/bool-vectors": "33d6a742ac7b06b3ccf82b0e03ad2fba8c86a554fc0e9be6642beed26640cb92",
     "stages/compute": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/depth-cube": "22b96cd9ec615ea53e03223aee0549e0951ad017995f7910c4856288c8ef995e",
     "stages/depth-sampling": "5cd226cee5ee384961a6a305eb166ac884b531c8df38a116e2e9d57b8adba5e0",
@@ -4716,6 +4737,7 @@
     "stages/helper": "ba8361438f456a467bbb7487051ec566ecbe4ed66a4cc09ad72455060c21d176",
     "stages/high-multiply": "b884e991b3c345d3c55dfb882d4367330e418a95ff536fd28c63c731dbf6ece2",
     "stages/inactive": "d600e428232b2a3138bab6520310b6449ca7d7d6a2085a8514ccdd3de6410205",
+    "stages/initializer-list": "bf1e53f8318b92738d311710005c9267a1ddf506c13212a056a9dd636a391522",
     "stages/intersection": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/language": "47b21a3d9e346ff99fa349f09caf8a3c1b914ef432bdf0cfc4da9be9cc8687c4",
     "stages/mesh": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
@@ -9152,6 +9174,16 @@
         "4.1"
       ]
     },
+    "stages/bool-vectors": {
+      "54da1663f85aad90d5db983ce9023dc86fa481581f1925488384124f711e8b2e": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
     "stages/compute": {
       "32d9f39424613c58e0cf17c2943a635f83be4548bec4812828902ee00e9d5d76": [
         "2.4",
@@ -9244,6 +9276,16 @@
     },
     "stages/inactive": {
       "23a566808b010edef1879bf5fcaa501c1bdd1e7aeec0d7ca630fd79bdec5a633": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/initializer-list": {
+      "3c2d664cfe50c4dbb734426757ffa09be9ada7b0c01a7ec125b7fb0610dff558": [
         "2.4",
         "3.0",
         "3.1",

@@ -53,7 +53,43 @@ def primitive(name):
     )
 
 
-def stdlib(language, qualified_methods=False, storage_copies=False, *, math_available=True):
+def boolean_vectors(scalars):
+    # Metal stores each lane as a byte. LLVM 14 disallows bool as an
+    # ext_vector_type element and represents comparison masks as signed lanes.
+    lines = []
+    for n in (2, 3, 4):
+        name, fields = "bool" + str(n), "xyzw"[:n]
+        parameters = ", ".join("bool " + c + "_" for c in fields)
+        splat = ", ".join(c + "(v)" for c in fields)
+        members = ", ".join(c + "(" + c + "_)" for c in fields)
+        pick = "".join(f"i == {i} ? {c} : " for i, c in enumerate(fields[:-1])) + fields[-1]
+        lines += [f"struct alignas({2 if n == 2 else 4}) {name} {{",
+                  "bool " + ", ".join(fields) + ";", f"{name}() = default;",
+                  f"constexpr {name}(bool v) : {splat} {{}}",
+                  f"constexpr {name}({parameters}) : {members} {{}}",
+                  f"bool &operator[](uint i) {{ return {pick}; }}",
+                  f"const bool &operator[](uint i) const {{ return {pick}; }}"]
+        for base in scalars:
+            values = ", ".join(f"{c}(bool(v[{i}]))" for i, c in enumerate(fields))
+            lines.append(f"explicit {name}({base}{n} v) : {values} {{}}")
+        lines.append("};")
+        for op in ("==", "!=", "&", "|", "^", "&&", "||"):
+            values = ", ".join(f"bool(a.{c} {op} b.{c})" for c in fields)
+            lines.append(f"SP_INLINE {name} operator{op}({name} a, {name} b) {{ return {{{values}}}; }}")
+        lines.append(f"SP_INLINE {name} operator!({name} a) {{ return {name}(" + ", ".join("!a." + c for c in fields) + "); }")
+        lines.append("namespace metal {")
+        for fun, op in (("all", " && "), ("any", " || ")):
+            lines.append(f"SP_INLINE bool {fun}({name} a) {{ return " + op.join("a." + c for c in fields) + "; }")
+        values = ", ".join(f"m.{c} ? b[{i}] : a[{i}]" for i, c in enumerate(fields))
+        lines += [f"template<class T> SP_INLINE T select(T a,T b,{name} m) {{return T{{{values}}};}}", "}"]
+        for base in scalars:
+            values = ", ".join(base + "(a." + c + ")" for c in fields)
+            for space in ("thread", "device", "constant"):
+                lines.append(f"SP_INLINE {base}{n} __sp_make_{base}{n}(const {space} {name} &a) {{ return {{{values}}}; }}")
+    return "\n".join(lines)
+
+
+def stdlib(language, qualified_methods=False, storage_copies=False, *, math_available=True, bool_vectors=False):
     lines = [
         """
 typedef unsigned char uchar;
@@ -95,10 +131,33 @@ typedef _Float16 half;
 #define threadgroup __attribute__((address_space(3)))
 #define thread
 """)
+    lines.append("""
+template<class T> using __sp_thread_value = thread T;
+namespace std {
+template<class T> class initializer_list {
+    const thread T *first;
+    size_t count;
+public:
+    using value_type = T;
+    using size_type = size_t;
+    using reference = const thread T &;
+    using const_reference = reference;
+    using iterator = const thread T *;
+    using const_iterator = iterator;
+    constexpr initializer_list() : first(nullptr), count(0) {}
+    constexpr size_t size() const { return count; }
+    constexpr const_iterator begin() const { return first; }
+    constexpr const_iterator end() const { return first + count; }
+};
+}
+namespace metal { using std::initializer_list; }
+""")
     vectors = [base for base in SCALARS if base != "bool"]
     for base in vectors:
         for n in (2, 3, 4):
             lines.append(f"typedef {base} {base}{n} __attribute__((ext_vector_type({n})));")
+    if bool_vectors:
+        lines.append(boolean_vectors(vectors))
     for base in vectors:
         for n in (2, 3, 4):
             vec = f"{base}{n}"
@@ -249,6 +308,7 @@ def value_parameter_spaces(head, language):
 def parse(source, language, *, native_vectors=False):
     # Inspect only declaration boundaries. Leave expressions and function bodies to Clang.
     structs, aliases, entries, chunks = {}, {}, [], []
+    thread_constructors = set(re.findall(r"\bbool[234]\b", source)) if not native_vectors else set()
     source = re.sub(r"^\s*#pragma[^\n]*", "", source, flags=re.M)
     start, i = 0, 0
     while i < len(source):
@@ -259,6 +319,12 @@ def parse(source, language, *, native_vectors=False):
             alias = re.fullmatch(r"\s*using\s+(" + NAME + r")\s*=\s*(.*?)\s*;", decl, re.S)
             if alias:
                 aliases[alias[1]] = " ".join(alias[2].split())
+            if thread_constructors:
+                typedef = re.fullmatch(r"\s*typedef\s+(.+?)\s+(" + NAME + r")\s*;", decl, re.S)
+                if alias or typedef:
+                    rhs, name = (alias[2], alias[1]) if alias else typedef.groups()
+                    if rhs.split("<", 1)[0].strip() in thread_constructors:
+                        thread_constructors.add(name)
             chunks.append(decl)
             start = i + 1
         elif source[i] == "{":
@@ -276,6 +342,12 @@ def parse(source, language, *, native_vectors=False):
             body = load_constant_fields(head, body, structs)
             if not native_vectors:
                 body = dependent_constructors(head, body)
+                if thread_constructors and head.rstrip().endswith(")"):
+                    # Stock CLC++ gives an unqualified temporary a different
+                    # address space from a named local. Preserve overload selection.
+                    names = "|".join(sorted(thread_constructors))
+                    construct = r"(?<![\w.:>])((?:" + names + r")(?:\s*<[^;{}()<>]+>)?)\s*\("
+                    body = re.sub(construct, r"__sp_thread_value<\1>(", body)
             if re.fullmatch(r"\s*typedef\s+struct\s*", head):
                 alias = re.match(r"\s*(" + NAME + r")\s*;", source[end:])
                 if not alias:
@@ -314,6 +386,10 @@ def parse(source, language, *, native_vectors=False):
             aggregate = re.fullmatch(
                 r"\s*(?:template\s*<[^{};]+>\s*)?struct\s+(" + NAME + r")\s*", head, re.S
             )
+            if aggregate and not native_vectors and re.search(
+                r"\b" + aggregate[1] + r"\s*\([^;{}]*\)\s*thread\b", body
+            ):
+                thread_constructors.add(aggregate[1])
             if aggregate and not re.search(
                 r"\boperator\s*=|\b" + re.escape(aggregate[1]) + r"\s*\(", body
             ):

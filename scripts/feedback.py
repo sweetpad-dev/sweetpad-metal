@@ -46,7 +46,7 @@ def reduce_shader(args):
     dump = verify.check("xcrun", "--sdk", "iphoneos", "--find", "metal-objdump")
     controls, tools = args.xcode.resolve(), args.tools.resolve()
     reference = [apple, "-isysroot", sdk]
-    compilers = {"xcode": ([*reference, "-fmodules-cache-path=" + str((controls / "modules").resolve())],
+    compilers = {"xcode": ([*reference, "-x", "metal", "-fmodules-cache-path=" + str((controls / "modules").resolve())],
                           [*reference, "-target", oracle["target"]]),
                  "candidate": ([*args.executor, tools / "metal"], [*args.executor, tools / "metallib"])}
     failures = 0

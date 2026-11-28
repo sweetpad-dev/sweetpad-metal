@@ -16,7 +16,7 @@ COLOR = {kind: kind.replace("texture", "texture_") for kind in (
 MULTISAMPLE = {"texture2d_ms": "texture_2d_ms", "texture2d_ms_array": "texture_2d_ms_array"}
 DEPTH = {kind: kind.replace("depth", "depth_") for kind in (
     "depth2d", "depth2d_array", "depthcube", "depthcube_array")}
-KINDS = {**COLOR, **DEPTH, **MULTISAMPLE}
+KINDS = {**COLOR, **DEPTH, **MULTISAMPLE, "texture_buffer": "texture_buffer_1d"}
 
 
 def array_element(name):
@@ -39,7 +39,9 @@ def texture_type(name):
     ):
         raise ValueError(f"unsupported Metal texture type '{name}'")
     kind, scalar = match[1], match[2]
-    access = match[3] or ("read" if kind in MULTISAMPLE else "sample")
+    access = match[3] or ("read" if kind in MULTISAMPLE or kind == "texture_buffer" else "sample")
+    if kind == "texture_buffer" and access == "sample":
+        raise ValueError("texture_buffer does not permit access::sample")
     if kind in MULTISAMPLE and access != "read":
         raise ValueError(f"{kind} only supports access::read on this target")
     if kind in DEPTH and (scalar, access) != ("float", "sample"):
@@ -292,6 +294,32 @@ def multisample_declarations(kind, native):
     return "\n".join(lines) + "\n"
 
 
+def buffer_declarations():
+    handle = "sp_texture_buffer"
+    lines = ["struct _texture_buffer_1d_t;",
+             f"using {handle} = _texture_buffer_1d_t __attribute__((address_space(1))) *;",
+             "namespace metal {template<class T, access A=access::read> struct texture_buffer;}",
+             f'uint sp_buffer_width({handle}) asm("air.get_width_texture_buffer_1d") __attribute__((pure));']
+    for scalar, (_, suffix) in TEXELS.items():
+        vec = scalar + "4"
+        read = f"sp_read_texture_buffer_{scalar}"
+        write = f"sp_write_texture_buffer_{scalar}"
+        lines += [f'extern "C" {vec} {read}({handle}, sp_sampler, uint, uint);',
+                  f'void {write}({handle}, uint, {vec}, uint) asm("air.write_texture_buffer_1d.{suffix}");']
+        for access in ("read", "write", "read_write"):
+            code = ACCESS.index(access)
+            lines += [f"namespace metal {{template<> struct texture_buffer<{scalar}, access::{access}> {{ {handle} handle;",
+                      "uint get_width() const {return sp_buffer_width(handle);}"]
+            if access != "write":
+                lines += [f"{vec} read(uint p) const {{return {read}(handle,sp_get_read_sampler(),p,{code});}}",
+                          "#if __METAL_VERSION__ >= 410",
+                          f"{vec} read(sampler s, int p) const {{return {read}(handle,s.handle,p,{code});}}", "#endif"]
+            if access != "read":
+                lines.append(f"void write({vec} v,uint p) const {{{write}(handle,p,v,{code});}}")
+            lines.append("};}")
+    return "\n".join(lines) + "\n"
+
+
 TEXTURE_TYPES = """
 struct _sampler_t;
 using sp_sampler = _sampler_t __attribute__((address_space(2))) *;
@@ -339,6 +367,8 @@ def texture_library(source):
             wrappers.update(intrinsic)
         elif kind in MULTISAMPLE:
             header = multisample_declarations(kind, native)
+        elif kind == "texture_buffer":
+            header = buffer_declarations()
         else:
             header = declarations(kind, native)
         headers.append(header)
@@ -358,7 +388,7 @@ def texel_wrapper(operation, symbol, kind, scalar):
     cube, one_d = kind.startswith("texturecube"), kind.startswith("texture1d")
     dim = 3 if cube or kind == "texture3d" else 2
     sample_coord = "float" if one_d else f"<{dim} x float>"
-    pixel_coord = index if one_d else f"<{2 if cube else dim} x {index}>"
+    pixel_coord = index if one_d or kind == "texture_buffer" else f"<{2 if cube else dim} x {index}>"
     sampled = operation in {"sample", "sample_grad"}
     coords = [(sample_coord if sampled else pixel_coord) + " %xy"]
     if cube and not sampled:
@@ -379,6 +409,9 @@ def texel_wrapper(operation, symbol, kind, scalar):
     elif kind in MULTISAMPLE:
         signature = [*base, *coords, index + " %sample"]
         operands = [*coords, index + " %sample", "i32 1"]
+    elif kind == "texture_buffer":
+        operands = [*coords, "i32 %access"]
+        signature = [*base, *operands]
     else:
         operands = [*coords, *offset, index + " %lod", "i32 %access"]
         signature = [*base, *operands]
@@ -402,7 +435,7 @@ define internal {vec} {symbol}({", ".join(signature)}) alwaysinline {{
 
 def texture_intrinsics(ir, depth_wrappers):
     pattern = (
-        r"^declare [^\n@]*(@sp_(sample_grad|sample|read_short|read)_(texture(?:1d|2d|3d|cube)(?:_ms)?(?:_array)?)_(float|half|int|uint))\([^\n]*$"
+        r"^declare [^\n@]*(@sp_(sample_grad|sample|read_short|read)_(texture(?:_buffer|(?:1d|2d|3d|cube)(?:_ms)?(?:_array)?))_(float|half|int|uint))\([^\n]*$"
     )
     ir = re.sub(pattern, lambda m: texel_wrapper(m[2], m[1], m[3], m[4]), ir, flags=re.M)
     ir = re.sub(

@@ -1,5 +1,8 @@
 #include <metal_texture>
 using namespace metal;
+#if __has_cpp_attribute(buffer) != 2 || __has_cpp_attribute(texture) != 2 || __has_cpp_attribute(sampler) != 2
+#error Metal resource binding attributes must advertise the Xcode feature-test revision
+#endif
 
 #if defined(CHECK_ACCESS)
 kernel void accessProbe(texture2d<float, access::MODE> t [[texture(1)]],
