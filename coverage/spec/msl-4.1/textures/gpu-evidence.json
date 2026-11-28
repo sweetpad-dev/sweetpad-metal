@@ -1,7 +1,7 @@
 {
   "builds": {
-    "candidate": "03a4b10e58d73b30e37fca4a638d462e1d6938cf84b0cc8dd9d791e53dc30323",
-    "xcode": "f6dd44ab189f969a29fccb4e30383357113b1cdf9f6e1cb024c8bf62f8799870"
+    "candidate": "f864e3418b6bfcd63c3baf6285adc9a323a69b0b0183ffd664c38e404ee0e229",
+    "xcode": "8cb628b2fe3d3475ed23db8442d936ace1447800a8fd253faff8a31f6ab11e58"
   },
   "engine": {
     "commit": "05982b0823da08a7dec332d5bb722add1e545559",
@@ -14,10 +14,10 @@
     "metallib": "fe1e054179a19c3eeab21dc912f841970b0d237a7a8353ebda4d3f545f5411a3"
   },
   "gpuHarness": {
-    "consumerLibrary": "3e3aa6153e401526354b4fadc17ca6ab2a30c56683bd4726c17f8c3e6e190034",
-    "consumerSource": "1fece6d437acfc7fef06a00a44003de543fba07fc92336c74075cbf5f5768676",
-    "runtimeBinary": "0a7cf1a8d81950dee1d2f22d3bc8413e6be4f71767fff3fb85ac7db5e5a69daa",
-    "runtimeSource": "5e6bb7bdf64081f8cbb06edd513234ca00a12216e259c7d0f176d6daa43c0f94"
+    "consumerLibrary": "ee0ea64950388d5bbf0ba8cb98a5232ae18df499804e3169201ab8d2c83e1ca7",
+    "consumerSource": "47f74ca937c039d28533cbe253ce863736a36b5978090101c6c51b068b0f1808",
+    "runtimeBinary": "f80d2c52ccc6065b7ebe79be382e86b84f3dcb1f0ac5981b65fb81f9a711ac8e",
+    "runtimeSource": "476a23365e591db50ca28c7321fd7d98f241a79a4b9811b875555ed8f63b4e74"
   },
   "khronosRevision": "78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4",
   "mode": "4.1",
@@ -28,11 +28,38 @@
     "xcode": "Xcode 27.2\nBuild version 27B5019j"
   },
   "reportSha256": {
-    "bindings.json": "a33a026c3f258602563a65fe6df388d5748e0f66fe4858e2204906f4486326e9",
-    "gpu/comparison.json": "f73e1a37e7276613b8a4aca814b21c6927530c9e0cc2eebcad844244b97ce41b",
+    "bindings.json": "dfce26618ab111589a823b0ada165005c948eea34a7fba4831a69caf61b17cf9",
+    "gpu/comparison.json": "b393e559a3043c50d8b703b3430475b716441c58c9f21d47616b4c949fd4c29a",
     "project/adoption.json": "0a1dc32fd1828ad58aa5ff6e2142fab439dbf8d86e252b23503299481ff2c724"
   },
   "tests": {
+    "depth-cube": {
+      "exportSha256": "b5f26abd1c08991d5fddc4405e5fe230646dc379269a33f20844bca1a2880b6e",
+      "file": "tests/DepthCube.metal",
+      "functions": [
+        "depthFaces"
+      ],
+      "gpu": "Apple M3 Pro",
+      "libraryKey": "stages/depth-cube",
+      "python": [
+        2,
+        11,
+        0,
+        1,
+        15,
+        777
+      ],
+      "registrationSha256": "ad759fae97c4481ecb1f784ae61a36b724fdc3c69614ab176b23ed3fc2361705",
+      "sourceSha256": "aea40fb68d265fae8b1db559d852387ccc48f24b50019ae02e5187bfbf97a792",
+      "xcode": [
+        2,
+        11,
+        0,
+        1,
+        15,
+        777
+      ]
+    },
     "depth-sampling": {
       "exportSha256": "443f35f67dd8ef24710b2fa468af43c1c25980e02f1a5ebd2c6ff73737b3e8aa",
       "file": "tests/Depth.metal",
@@ -62,6 +89,27 @@
         4,
         0,
         4
+      ]
+    },
+    "khronos-cube-copy": {
+      "exportSha256": "43da43768e521efb38c733445f3ab61ad9a47c6710d99c7c05a0c97153e939ad",
+      "file": "tests/upstream/spirv-cross/reference/shaders-msl/comp/image-cube-array-load-store.comp",
+      "functions": [
+        "main0"
+      ],
+      "gpu": "Apple M3 Pro",
+      "libraryKey": "khronos/f11c694f2d6c0f014f7704c44b152610481d40bc8680011fad064c2e5072720a",
+      "python": [
+        1,
+        8,
+        3071
+      ],
+      "registrationSha256": "8369eaa6ffe528c8bdd3d5fcce7109bb7ef673a17b33bba2545f7f2f3db24840",
+      "sourceSha256": "f11c694f2d6c0f014f7704c44b152610481d40bc8680011fad064c2e5072720a",
+      "xcode": [
+        1,
+        8,
+        3071
       ]
     },
     "khronos-depth": {
@@ -120,6 +168,47 @@
         22,
         23,
         24
+      ]
+    },
+    "multisample-sampler": {
+      "exportSha256": "ab26655f5b4418642ebab583fe30da054baaa953a995a6133dc04cb9daedfef0",
+      "file": "tests/MultisampleSampler.metal",
+      "functions": [
+        "readAddressedSamples"
+      ],
+      "gpu": "Apple M3 Pro",
+      "libraryKey": "stages/multisample-sampler",
+      "python": [
+        1,
+        2,
+        3,
+        4,
+        0,
+        0,
+        0,
+        0,
+        21,
+        22,
+        23,
+        24,
+        4294967295
+      ],
+      "registrationSha256": "3b12b62e121ca84b3e16f9ddea28a8753c41888a35d4b1c225d91d93d8b83e97",
+      "sourceSha256": "580dd3fcb967acc471b9cb6681e3f439baab50a2f4bf7bcfa66c7a04323b12a0",
+      "xcode": [
+        1,
+        2,
+        3,
+        4,
+        0,
+        0,
+        0,
+        0,
+        21,
+        22,
+        23,
+        24,
+        4294967295
       ]
     },
     "resource-arrays": {
@@ -217,6 +306,49 @@
         61,
         44,
         50
+      ]
+    },
+    "texture-shapes": {
+      "exportSha256": "606b7884554bcc80104d8fe0635a212d03cbf8660fe8e735e69b16794304f465",
+      "file": "tests/TextureShapes.metal",
+      "functions": [
+        "textureShapes"
+      ],
+      "gpu": "Apple M3 Pro",
+      "libraryKey": "stages/texture-shapes",
+      "python": [
+        4,
+        33,
+        55,
+        2,
+        58,
+        106,
+        23,
+        2,
+        29,
+        37,
+        2,
+        112,
+        140,
+        777
+      ],
+      "registrationSha256": "7f84e452e6c0e88a3333a2471afbac9dc5a59d0524322c6a05bb3cc115b5b456",
+      "sourceSha256": "cf8b10bafd78e17bfc8ed31fe6f24ea3b647bb6af5bc74cc246aa979e1766c16",
+      "xcode": [
+        4,
+        33,
+        55,
+        2,
+        58,
+        106,
+        23,
+        2,
+        29,
+        37,
+        2,
+        112,
+        140,
+        777
       ]
     }
   }

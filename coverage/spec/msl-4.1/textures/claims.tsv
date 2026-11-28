@@ -40,5 +40,32 @@ texture-header	header	1
 sample-access	access-sample	13
 read-access	access-read	15
 write-access	access-write	17
-texture2d_ms.read(sampler,int2,uint)	ms-sampler	7
+texture2d_ms.read(sampler,int2,uint)	multisample-sampler	8
+texture2d_ms_array.read(sampler,int2,uint,uint)	multisample-sampler	10
+texture1d.get_width(uint)	texture-shapes	9
+texture1d.read(ushort,ushort)	texture-shapes	10
+texture1d.sample(sampler,float)	texture-shapes	11
+texture3d.get_depth(uint)	texture-shapes	12
+depth-result	texture-shapes	12
+texture3d.read(uint3,uint)	texture-shapes	13
+texture3d.sample(sampler,float3,level,int3)	texture-shapes	14
+texture3d.sample(sampler,float3,gradient3d,int3)	texture-shapes	15
+sampling option.gradient3d(float3,float3)	texture-shapes	15
+texturecube.get_width(uint)	texture-shapes	16
+texturecube.sample(sampler,float3,level)	texture-shapes	17
+cube-face-1	texture-shapes	17
+texturecube.sample(sampler,float3,gradientcube)	texture-shapes	18
+cube-face-2	texture-shapes	18
+sampling option.gradientcube(float3,float3)	texture-shapes	18
+texturecube_array.get_array_size()	texture-shapes	19
+texturecube_array.read(uint2,uint,uint,uint)	texture-shapes	20
+texturecube_array.write(vec4<T>,uint2,uint,uint,uint)	khronos-cube-copy	12
+texturecube_array.sample(sampler,float3,uint,level)	texture-shapes	21
+cube-face-5	texture-shapes	21
+depthcube.sample(sampler,float3,level)	depth-cube	9
+depthcube_array.sample(sampler,float3,uint,gradientcube)	depth-cube	10
+cube-face-4	depth-cube	10
+depthcube_array.sample_compare(sampler,float3,uint,float,level)	depth-cube	11
+depthcube_array.sample_compare(sampler,float3,uint,float,gradientcube)	depth-cube	12
+depthcube.gather_compare(sampler,float3,float)	depth-cube	13
 sample-count-result	multisample	11

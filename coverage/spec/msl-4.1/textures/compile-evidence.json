@@ -2,7 +2,7 @@
   "cases": {
     "multisample-sampler/4.0": {
       "python": {
-        "diagnostic": "too many arguments to function call, expected 2, have 3",
+        "diagnostic": "no matching member function for call to 'read'",
         "outcome": "rejected"
       },
       "xcode": {
@@ -12,8 +12,7 @@
     },
     "multisample-sampler/4.1": {
       "python": {
-        "diagnostic": "too many arguments to function call, expected 2, have 3",
-        "outcome": "rejected"
+        "outcome": "accepted"
       },
       "xcode": {
         "outcome": "accepted"
@@ -97,8 +96,7 @@
         "outcome": "rejected"
       },
       "python": {
-        "diagnostic": "'metal_texture' file not found",
-        "outcome": "rejected"
+        "outcome": "accepted"
       },
       "xcode": {
         "outcome": "accepted"
@@ -142,7 +140,7 @@
     }
   },
   "native": {
-    "binary": "096ec8950386c2582ba2cb246232c917528ef44080e986364b6cc7eb2e8115ce",
+    "binary": "5e643ced603d26df4abc1decda93c2279b4a8dfc5843d924d3f4b7a6e896e9b1",
     "compiler": "clang version 14.0.6 (https://github.com/llvm/llvm-project f28c006a5895fc0e329fe15fead81e37457cb1d1)",
     "metalDialectMacro": true,
     "target": "spir64"
@@ -167,13 +165,13 @@
       "air.py": "a935a938cce4dd5c4f5b8d2d5002f148f37c3f9e7eec42429f7c1289ef9d90f1",
       "atomic.py": "b421b33ba8b9b507649bb18ba31157a38313314b05078f8be62eb46eb1bfa9ec",
       "constants.py": "093d0d4f94f7a772b1e96a7978e400b0cf1d9aa73ce2a6f1b24f6eb0a5c8037d",
-      "driver.py": "cc1ff9599082e719cea864d6d77205f732a80455785a27885ddef7ae90c9a519",
+      "driver.py": "9e9c7e4a01c508a1a2ebf871ffd38f2f62705cb8feb07529c9d622d61b2f2fd4",
       "entry.py": "d4526daaf349225b4374173ff1e2b78db93ea60149b11755a5f8e330e54c545d",
       "library.py": "b80a24653c71a53769ce756b021d0b4ecc04e0927f68e51b4ee1173eddd4b8cd",
-      "msl.py": "0d134ebe0dda7bd5b9754853ea4bdad2956b3a16f647a1f0042bb0a033e984bd",
+      "msl.py": "d5d305745450ce92fccf49cd59bf1920b772fdcff2b770144a1bbd32d4336121",
       "numerics.py": "468dba0734219bbbc7f62f940f8961972e75e8f2aa9869434fd164750f320505",
-      "resources.py": "3292f22133b76d979a1c023b5d63ec9500d14a8b009944ecdd39f327a844a018",
-      "stages.py": "1b770511534b451e50154f84802022666b1cb7de7a9a6e26f83c244d59d3f5cf",
+      "resources.py": "fadd5ec374a2d10a088a6e283685441a33b0cd4f7ac57eeed23d01220322a976",
+      "stages.py": "20f66561f9a0d82087dc1641e849cc757ad33418b1e3fce72c72663f9fc0b2a7",
       "threadgroup.py": "96052648992318aeba74b4edbc235c33adeda011db9639925f76383cead6f166"
     }
   },

@@ -14,6 +14,10 @@ GPU_TESTS = {
     "texture-io": "tests/Textures.metal",
     "depth-sampling": "tests/Depth.metal",
     "multisample": "tests/Multisample.metal",
+    "multisample-sampler": "tests/MultisampleSampler.metal",
+    "texture-shapes": "tests/TextureShapes.metal",
+    "depth-cube": "tests/DepthCube.metal",
+    "khronos-cube-copy": "tests/upstream/spirv-cross/reference/shaders-msl/comp/image-cube-array-load-store.comp",
     "texture-atomics": "tests/TextureAtomics.metal",
     "resource-arrays": "tests/ResourceArrays.metal",
     "khronos-depth": "tests/upstream/spirv-cross/reference/shaders-msl/frag/sample-depth-separate-image-sampler.frag",
@@ -56,7 +60,7 @@ def capture(run):
             raise ValueError(f"missing or differing runtime observation for {name}")
         category = "stages"
         label = name
-        if name == "khronos-depth":
+        if name.startswith("khronos-"):
             category, label = "khronos", sha(path)
             if not relative.endswith("/" + result["path"]):
                 raise ValueError("Khronos observation points to a different shader")
