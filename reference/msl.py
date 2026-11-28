@@ -229,6 +229,20 @@ def vector_components():
     return "\n".join(parts) + "\n"
 
 
+def value_parameter_spaces(head, language):
+    # Through MSL 4.0, explicit thread on a by-value helper parameter
+    # denotes the normal local copy. References and pointees keep their space.
+    if "(" not in head:
+        return head
+    param = r"([(,]\s*(?:(?:const|volatile)\s+)*)(thread|device|threadgroup|constant)\s+"
+    param += r"((?:\w+::)*\w+(?:\s+\w+)*)(?=\s*(?:[,)]|\[\[))"
+    def lower(m):
+        if m[2] != "thread" or language >= (4, 1):
+            raise ValueError("a by-value parameter may not be qualified with an address space")
+        return m[1] + m[3]
+    return re.sub(param, lower, head)
+
+
 def parse(source, language, *, native_vectors=False):
     # Inspect only declaration boundaries. Leave expressions and function bodies to Clang.
     structs, aliases, entries, chunks = {}, {}, [], []
@@ -237,6 +251,8 @@ def parse(source, language, *, native_vectors=False):
     while i < len(source):
         if source[i] == ";":
             decl = source[start : i + 1]
+            if "(" in decl and "=" not in decl.partition("(")[0]:
+                decl = value_parameter_spaces(decl, language)
             alias = re.fullmatch(r"\s*using\s+(" + NAME + r")\s*=\s*(.*?)\s*;", decl, re.S)
             if alias:
                 aliases[alias[1]] = " ".join(alias[2].split())
@@ -253,6 +269,7 @@ def parse(source, language, *, native_vectors=False):
             if depth:
                 raise ValueError("unbalanced Metal source")
             head, body = source[start:i], source[i:end]
+            head = value_parameter_spaces(head, language)
             body = load_constant_fields(head, body, structs)
             if not native_vectors:
                 body = dependent_constructors(head, body)

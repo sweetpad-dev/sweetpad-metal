@@ -293,6 +293,60 @@ static NSArray *khronosSwizzle(void) {
     return result;
 }
 
+static NSArray *khronosInterpolation(void) {
+    BOOL pull = [kind isEqual:@"khronos-pull"];
+    BOOL multisample = pull || [kind isEqual:@"khronos-interpolation"];
+    MTLPixelFormat format = multisample ? MTLPixelFormatRGBA8Unorm : MTLPixelFormatRG8Unorm;
+    MTLRenderPipelineDescriptor *rd = [MTLRenderPipelineDescriptor new];
+    rd.vertexFunction = function(consumer, pull ? @"pullVertices" : @"interpolationVertices");
+    rd.fragmentFunction = function(candidate, @"main0");
+    rd.rasterSampleCount = multisample ? 4 : 1;
+    rd.colorAttachments[0].pixelFormat = format;
+    NSError *error = nil;
+    id<MTLRenderPipelineState> pipe = [gpu newRenderPipelineStateWithDescriptor:rd error:&error];
+    require(pipe != nil, error.description);
+    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
+        width:4 height:4 mipmapped:NO];
+    td.storageMode = MTLStorageModeShared;
+    td.usage = MTLTextureUsageRenderTarget;
+    id<MTLTexture> result = [gpu newTextureWithDescriptor:td];
+    MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
+    MTLRenderPassColorAttachmentDescriptor *attachment = pass.colorAttachments[0];
+    attachment.loadAction = MTLLoadActionClear;
+    attachment.clearColor = MTLClearColorMake(0,0,0,0);
+    if (multisample) {
+        td.textureType = MTLTextureType2DMultisample;
+        td.sampleCount = 4;
+        td.storageMode = MTLStorageModePrivate;
+        attachment.texture = [gpu newTextureWithDescriptor:td];
+        attachment.resolveTexture = result;
+        attachment.storeAction = MTLStoreActionMultisampleResolve;
+    } else {
+        attachment.texture = result;
+        attachment.storeAction = MTLStoreActionStore;
+    }
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:pass];
+    [enc setRenderPipelineState:pipe];
+    if (!multisample) {
+        const float uv[][2] = {{0,0},{1,0},{0,1}};
+        [enc setFragmentBytes:uv length:sizeof(uv) atIndex:0];
+    }
+    [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [enc endEncoding];
+    finish(cmd);
+    unsigned channels = multisample ? 4 : 2;
+    uint8_t pixels[64];
+    [result getBytes:pixels bytesPerRow:4*channels fromRegion:MTLRegionMake2D(0,0,4,4) mipmapLevel:0];
+    NSMutableArray *values = [NSMutableArray new];
+    for (unsigned i=0; i<16; ++i) {
+        uint32_t color = 0;
+        for (unsigned c = 0; c < channels; ++c) color = (color << 8) | pixels[i * channels + c];
+        [values addObject:@(color)];
+    }
+    return values;
+}
+
 static NSArray *multisample(void) {
     MTLRenderPipelineDescriptor *rd = [MTLRenderPipelineDescriptor new];
     rd.vertexFunction = function(consumer, @"khronosVertices");
@@ -1119,6 +1173,8 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     else if ([kind isEqual:@"vector-construct"]) values = vectorConstruct();
     else if ([kind isEqual:@"dispatch-region"]) values = dispatchRegion();
     else if ([kind isEqual:@"khronos-swizzle"]) values = khronosSwizzle();
+    else if ([kind isEqual:@"khronos-interpolation"] || [kind isEqual:@"khronos-pull"] ||
+             [kind hasPrefix:@"khronos-barycentric"]) values = khronosInterpolation();
     else if ([kind isEqual:@"resource-arrays"]) values = resourceArrays();
     else if ([kind isEqual:@"threadgroup"]) values = groupNeighbors();
     else if ([kind isEqual:@"depth-sampling"] || [kind isEqual:@"khronos-depth"]) values = depthSampling([kind hasPrefix:@"khronos-"]);

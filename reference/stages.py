@@ -93,13 +93,59 @@ def exact(attrs, allowed):
         raise ValueError("unsupported Metal attribute " + ", ".join(sorted(extra)))
 
 
-def varying(field):
+def varying(field, element=None):
     annotation = field.attrs.get("user")
     return string(
         "user(" + annotation + ")"
         if annotation
-        else f"generated({len(field.name)}{field.name}{primitive(field.type)[2]})"
+        else f"generated({len(field.name)}{field.name}{primitive(element or field.type)[2]})"
     )
+
+
+INTERPOLATION = {
+    site + "_" + mode: ("air." + site, "air." + mode)
+    for site in ("center", "centroid", "sample")
+    for mode in ("perspective", "no_perspective")
+}
+INTERPOLATION["flat"] = ("air.flat",)
+PULL = re.compile(r"(?:metal::)?interpolant\s*<\s*((?:half|float)[234]?)\s*,\s*"
+                  r"(?:metal::)?interpolation::(perspective|no_perspective)\s*>")
+
+
+def interpolants(source):
+    pairs = sorted(set(PULL.findall(source)))
+    if not pairs:
+        return ""
+    lines = ["struct _interpolant_t;",
+             "using sp_interpolant = _interpolant_t __attribute__((address_space(1))) *;",
+             "namespace metal { enum class interpolation { perspective, no_perspective };",
+             "template<class T, interpolation I> struct interpolant;"]
+    for typ, mode in pairs:
+        width = typ[-1] if typ[-1].isdigit() else ""
+        suffix = ("v" + width if width else "") + ("f16" if typ.startswith("half") else "f32")
+        methods = []
+        for site, arg in (("center", ""), ("centroid", ""), ("sample", "uint"), ("offset", "float2")):
+            name = f"sp_interp_{site}_{mode}_{typ}"
+            lines.append(f'{typ} {name}(sp_interpolant{", " + arg if arg else ""}) '
+                         f'asm("air.interpolate_{site}_{mode}.{suffix}") __attribute__((pure));')
+            methods.append(f'{typ} interpolate_at_{site}({arg + " v" if arg else ""}) const '
+                           f'{{ return {name}(handle{", v" if arg else ""}); }}')
+        lines.append(f"template<> struct interpolant<{typ}, interpolation::{mode}> {{ "
+                     f"sp_interpolant handle; {' '.join(methods)} }};")
+    return "\n".join([*lines, "}"]) + "\n"
+
+
+def interpolation(field):
+    qualifiers = field.attrs.keys() & INTERPOLATION.keys()
+    if len(qualifiers) > 1:
+        raise ValueError("incompatible Metal interpolation qualifiers")
+    integer_type = re.fullmatch(r"(?:bool|u?(?:char|short|int|long))[234]?", field.type)
+    qualifier = next(iter(qualifiers), "flat" if integer_type else "center_perspective")
+    if integer_type and qualifier != "flat":
+        raise ValueError(f"type '{field.type}' requires flat interpolation")
+    if "barycentric_coord" in field.attrs and qualifier == "flat":
+        raise ValueError("barycentric_coord is incompatible with flat interpolation")
+    return [string(tag) for tag in INTERPOLATION[qualifier]]
 
 
 BUILTINS = {
@@ -284,26 +330,38 @@ class Stage:
     def scalar_field(self, f):
         if f.dimensions:
             raise ValueError("array-valued stage inputs are not implemented")
+        pull = PULL.fullmatch(f.type)
+        if pull and self.e.kind == "fragment":
+            exact(f.attrs, {"user"})
+            typ, mode = pull.groups()
+            tags = [string("air.fragment_input"), varying(f, typ), string("air.interpolation_function"),
+                    string("air." + mode), *label(typ, f.name)]
+            arg = self.input("%struct._interpolant_t addrspace(1)*", "sp_interpolant", tags)
+            return f"{f.type}{{{arg}}}"
         ir = primitive(f.type)[0]
         if self.e.kind == "fragment":
-            exact(f.attrs, {"position", "user", "flat", "center_perspective", "center_no_perspective"})
             if "position" in f.attrs:
+                exact(f.attrs, {"position", "center_no_perspective", "invariant"})
+                if f.type != "float4":
+                    raise ValueError("fragment position requires float4")
                 tags = [string("air.position"), string("air.center"), string("air.no_perspective")]
+            elif "barycentric_coord" in f.attrs:
+                exact(f.attrs, {"barycentric_coord", *INTERPOLATION})
+                if f.type not in {"float", "float2", "float3"}:
+                    raise ValueError("fragment barycentric_coord requires float, float2 or float3")
+                tags = [string("air.barycentric_coord"), *interpolation(f)]
+            elif "sample_mask" in f.attrs:
+                exact(f.attrs, {"sample_mask", "post_depth_coverage"})
+                if f.type != "uint":
+                    raise ValueError("fragment sample_mask requires uint")
+                tags = [string("air.sample_mask_in")]
+                if "post_depth_coverage" in f.attrs:
+                    if "early_fragment_tests" not in self.e.attrs:
+                        raise ValueError("post_depth_coverage requires early_fragment_tests")
+                    tags.append(string("air.post_depth_coverage"))
             else:
-                tags = [string("air.fragment_input"), varying(f)]
-                if "flat" in f.attrs:
-                    tags.append(string("air.flat"))
-                else:
-                    tags.extend(
-                        [
-                            string("air.center"),
-                            string(
-                                "air.no_perspective"
-                                if "center_no_perspective" in f.attrs
-                                else "air.perspective"
-                            ),
-                        ]
-                    )
+                exact(f.attrs, {"user", *INTERPOLATION})
+                tags = [string("air.fragment_input"), varying(f), *interpolation(f)]
         elif self.e.kind == "vertex" and "attribute" in f.attrs:
             exact(f.attrs, {"attribute"})
             slot = int(f.attrs["attribute"])
@@ -358,9 +416,9 @@ class Stage:
             return (
                 value_type + "{" + ", ".join(self.scalar_field(f) for f in self.fields(value_type)) + "}"
             )
-        if "position" in p.attrs and self.e.kind == "fragment":
-            if typ != "float4":
-                raise ValueError("fragment position requires float4")
+        if self.e.kind == "fragment" and p.attrs.keys() & {"position", "barycentric_coord", "sample_mask"}:
+            if "invariant" in p.attrs or "flat" in p.attrs:
+                raise ValueError("flat and invariant require stage structure fields")
             return self.scalar_field(p)
         if "buffer" in p.attrs or "payload" in p.attrs:
             payload = "payload" in p.attrs
@@ -576,12 +634,16 @@ class Stage:
                         raise ValueError(f"{name} requires {required}")
                     tag = [string("air." + name)]
                 else:
-                    exact(f.attrs, {"position", "user"})
+                    exact(f.attrs, {"position", "user", "invariant"})
                     tag = (
                         [string("air.position")]
                         if "position" in f.attrs or not f.name
                         else [string("air.vertex_output"), varying(f)]
                     )
+                    if "invariant" in f.attrs:
+                        if "position" not in f.attrs or f.type != "float4":
+                            raise ValueError("invariant requires a float4 position")
+                        tag.append(string("air.invariant"))
             elif e.kind == "fragment":
                 if "depth" in f.attrs:
                     exact(f.attrs, {"depth"})

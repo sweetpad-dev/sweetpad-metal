@@ -86,11 +86,14 @@ class DriverTests(unittest.TestCase):
         self.assertIn("duplicate Metal function", repeated.stderr)
         self.assertEqual(lib.read_bytes(), saved)
 
-    def test_optnone_keeps_a_real_helper(self):
-        self.compile(HERE / "HighMultiply.metal", "-std=metal4.1")
+    def air_ir(self):
         local = os.environ.get("SWEETPAD_METAL_TOOLS")
         dis = Path(local).resolve().parent / "libexec/llvm/llvm-dis" if local else None
-        ir = subprocess.check_output([dis if dis and dis.is_file() else "llvm-dis-14", self.work / "test.air", "-o", "-"], text=True)
+        return subprocess.check_output([dis if dis and dis.is_file() else "llvm-dis-14", self.work / "test.air", "-o", "-"], text=True)
+
+    def test_optnone_keeps_a_real_helper(self):
+        self.compile(HERE / "HighMultiply.metal", "-std=metal4.1")
+        ir = self.air_ir()
         helpers = re.findall(r"^define [^\n]*@[^\s(]*upper[^\s(]*\([^\n]*\) [^{\n]*?#(\d+) ", ir, re.M)
         self.assertTrue(helpers)
         for group in set(helpers):
@@ -99,6 +102,23 @@ class DriverTests(unittest.TestCase):
             self.assertIn("noinline", attributes[1])
         self.assertIn("@air.mul_hi.s.i64(", ir)
         self.assertIn("@air.mul_hi.u.v2i32(", ir)
+
+    def test_interpolation_registrations(self):
+        corpus = HERE / "upstream/spirv-cross/reference/shaders-msl"
+        self.compile(corpus / "frag/interpolation-qualifiers.frag")
+        ir = self.air_ir()
+        for slot, qualifier in enumerate(("center perspective", "center no_perspective", "centroid perspective",
+                                           "centroid no_perspective", "sample perspective", "sample no_perspective", "flat")):
+            fields = ", ".join('!"air.' + word + '"' for word in qualifier.split())
+            self.assertIn(f'!"user(locn{slot})", {fields}', ir)
+        self.compile(corpus / "vert/invariant.msl21.vert")
+        self.assertIn('!"air.position", !"air.invariant"', self.air_ir())
+        self.compile(corpus / "frag/post-depth-coverage.ios.msl2.frag")
+        self.assertIn('!"air.sample_mask_in", !"air.post_depth_coverage"', self.air_ir())
+        self.compile(corpus / "asm/frag/pull-model-interpolation.asm.msl23.frag", "-std=metal4.0")
+        self.assertIn('!"user(locn3)", !"air.flat"', self.air_ir())
+        self.assertIn("address space", self.compile(
+            corpus / "asm/frag/pull-model-interpolation.asm.msl23.frag", "-std=metal4.1", success=False).stderr)
 
     def test_unsupported_inputs_fail_without_replacing_output(self):
         out = self.work / "saved.air"
