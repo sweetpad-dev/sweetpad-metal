@@ -27,9 +27,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ inputs.toolchain_run }}
+          BRANCH: ${{ github.ref_name }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" > "$RUNNER_TEMP/native.json"
-          jq -e '.conclusion=="success" and .path==".github/workflows/toolchain.yml" and .event!="pull_request" and .head_branch=="main"' "$RUNNER_TEMP/native.json"
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg branch "$BRANCH" '
+            .conclusion=="success" and .path==".github/workflows/toolchain.yml"
+            and (.event=="push" or .event=="workflow_dispatch") and .head_repository.full_name==$repo
+            and (.head_branch=="main" or .head_branch==$branch)' "$RUNNER_TEMP/native.json"
           git diff --exit-code "$(jq -r .head_sha "$RUNNER_TEMP/native.json")" HEAD -- llvm native
       - uses: actions/download-artifact@v4
         with:

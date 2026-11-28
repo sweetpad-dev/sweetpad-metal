@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-set -euo pipefail
-config=$1
-output=$2
+# Bash 3.2 on macOS treats a declared empty array as unset under nounset.
+# llvm-config may legitimately return no system libraries or linker flags.
+set -eo pipefail
+config=${1:?expected llvm-config}
+output=${2:?expected output path}
 source_dir=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$(dirname "$output")"
 extra=()
