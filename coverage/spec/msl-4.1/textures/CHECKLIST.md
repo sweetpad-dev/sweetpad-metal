@@ -7,9 +7,9 @@ The denominator counts each distinct published overload and each indexed restric
 | Python reference | Overloads | 55/668 (8.23%) | 55/668 (8.23%) | 0 | 0 | 613 |
 | Python reference | Restrictions | 17/147 (11.56%) | 17/147 (11.56%) | 0 | 0 | 130 |
 | Python reference | All entries | 72/815 (8.83%) | 72/815 (8.83%) | 0 | 0 | 743 |
-| Native Clang | Overloads | 0/668 (0.00%) | 4/668 (0.60%) | 0 | 4 | 664 |
-| Native Clang | Restrictions | 4/147 (2.72%) | 4/147 (2.72%) | 0 | 0 | 143 |
-| Native Clang | All entries | 4/815 (0.49%) | 8/815 (0.98%) | 0 | 4 | 807 |
+| Native Clang | Overloads | 8/668 (1.20%) | 11/668 (1.65%) | 0 | 3 | 657 |
+| Native Clang | Restrictions | 9/147 (6.12%) | 9/147 (6.12%) | 0 | 0 | 138 |
+| Native Clang | All entries | 17/815 (2.09%) | 20/815 (2.45%) | 0 | 3 | 795 |
 
 ## Restrictions and specified behavior
 
@@ -26,10 +26,10 @@ The denominator counts each distinct published overload and each indexed restric
 | `sample-compare-depth` | 6.13 [p. 238](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=238) | Comparison sampling takes a depth texture. | Untested | Untested |
 | `gather-compare-depth` | 6.13 [p. 238](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=238) | Comparison gathering takes a depth texture. | Untested | Untested |
 | `compare-sampler` | 6.13 [p. 238](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=238) | The sampler's compare_func selects the comparison for sample_compare and gather_compare. | Untested | Untested |
-| `width-result` | 6.13 [p. 238](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=238) | The width query gives the selected mip's width. | [GPU match](../../../../tests/Textures.metal#L11) | Untested |
-| `height-result` | 6.13 [p. 238](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=238) | The height query gives the selected mip's height. | [GPU match](../../../../tests/Textures.metal#L11) | Untested |
+| `width-result` | 6.13 [p. 238](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=238) | The width query gives the selected mip's width. | [GPU match](../../../../tests/Textures.metal#L11) | [GPU match](../../../../tests/Multisample.metal#L8) |
+| `height-result` | 6.13 [p. 238](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=238) | The height query gives the selected mip's height. | [GPU match](../../../../tests/Textures.metal#L11) | [GPU match](../../../../tests/Multisample.metal#L9) |
 | `mip-count-result` | 6.13 [p. 238](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=238) | The mip-count query reports the texture's number of mip levels, subject to the documented 1D exceptions. | [GPU match](../../../../tests/Textures.metal#L11) | Untested |
-| `array-count-result` | 6.13 [p. 238](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=238) | The array-size query reports the number of array slices. | [GPU match](../../../../tests/Textures.metal#L17) | Untested |
+| `array-count-result` | 6.13 [p. 238](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=238) | The array-size query reports the number of array slices. | [GPU match](../../../../tests/Textures.metal#L17) | [GPU match](../../../../tests/Multisample.metal#L10) |
 | `texture-coherence` | 6.13 [p. 238](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=238) | Texture coherence begins in MSL 3.2. Section 2.9 defines the coherence modes. | Untested | Untested |
 | `sample-offset-shapes` | 6.13 [p. 238](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=238) | Sampling, gather and their depth-comparison variants admit offsets on the listed 2D, 2D-array and 3D shapes. The receiver-specific signatures specify which operations exist. | Untested | Untested |
 | `sample-offset-order` | 6.13 [p. 238](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=238) | Sampling adds the integer texel offset before each fetch. | Untested | Untested |
@@ -137,7 +137,7 @@ The denominator counts each distinct published overload and each indexed restric
 | `vector-float` | 6.13 [p. 241](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=241) | With float elements the Tv shorthand denotes float4. | Untested | Untested |
 | `vector-half` | 6.13 [p. 241](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=241) | With half elements the Tv shorthand denotes half4. | Untested | Untested |
 | `vector-int` | 6.13 [p. 241](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=241) | With int elements the Tv shorthand denotes int4. | Untested | Untested |
-| `vector-uint` | 6.13 [p. 241](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=241) | With uint elements the Tv shorthand denotes uint4. | [GPU match](../../../../tests/Textures.metal#L12) | Untested |
+| `vector-uint` | 6.13 [p. 241](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=241) | With uint elements the Tv shorthand denotes uint4. | [GPU match](../../../../tests/Textures.metal#L12) | [GPU match](../../../../tests/Multisample.metal#L13) |
 | `vector-short` | 6.13 [p. 241](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=241) | With short elements the Tv shorthand denotes short4. | Untested | Untested |
 | `vector-ushort` | 6.13 [p. 241](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=241) | With ushort elements the Tv shorthand denotes ushort4. | Untested | Untested |
 | `vector-ulong` | 6.13 [p. 241](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=241) | With ulong elements the Tv shorthand denotes ulong4 from MSL 3.1. | Untested | Untested |
@@ -160,7 +160,7 @@ The denominator counts each distinct published overload and each indexed restric
 | `cube-face-5` | 6.13.6 [p. 262](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=262) | Face index 5 selects the -Z side of the cube in Table 6.23. | [GPU match](../../../../tests/TextureShapes.metal#L21) | Untested |
 | `oob-classification` | 6.13 [p. 239](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=239) | Any one of the coordinate, mip, slice, face or sample bounds violations is sufficient for an out-of-bounds access, and these are the section's complete criteria. | Untested | Untested |
 | `depth-result` | 6.13.5 [p. 258](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=258) | The 3D depth query reports the selected mip's depth in texels. | [GPU match](../../../../tests/TextureShapes.metal#L12) | Untested |
-| `sample-count-result` | 6.13.8, 6.13.9, 6.13.12 [p. 269, 270, 278](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=269) | The sample-count query reports the number of samples in a multisampled texture where the receiver lists this query. | [GPU match](../../../../tests/Multisample.metal#L11) | Untested |
+| `sample-count-result` | 6.13.8, 6.13.9, 6.13.12 [p. 269, 270, 278](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=269) | The sample-count query reports the number of samples in a multisampled texture where the receiver lists this query. | [GPU match](../../../../tests/Multisample.metal#L11) | [GPU match](../../../../tests/Multisample.metal#L11) |
 | `atomic-offset-range` | 6.13 [p. 240](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=240) | The offset rule extends the per-component range of minus eight through seven to integer-coordinate texture atomic operations with offsets. | Untested | Untested |
 
 ## Overloads
@@ -638,11 +638,11 @@ Types, argument order, defaults, return types and qualifiers are recorded in [ov
 
 | Signature | § and PDF page | Availability | Python reference | Native Clang |
 |---|---|---|---|---|
-| `texture2d_ms.read(uint2,uint)` | 6.13.8 [p. 269](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=269) | base | [GPU match](../../../../tests/Multisample.metal#L13) | Untested |
+| `texture2d_ms.read(uint2,uint)` | 6.13.8 [p. 269](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=269) | base | [GPU match](../../../../tests/Multisample.metal#L13) | [GPU match](../../../../tests/Multisample.metal#L13) |
 | `texture2d_ms.read(ushort2,ushort)` | 6.13.8 [p. 269](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=269) | 1.2 | Untested | Untested |
-| `texture2d_ms.read(sampler,int2,uint)` | 6.13.8 [p. 269](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=269) | 4.1 | [GPU match](../../../../tests/MultisampleSampler.metal#L8) | [Compile only](probe.metal#L7) |
-| `texture2d_ms.get_width()` | 6.13.8 [p. 269](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=269) | base | [GPU match](../../../../tests/Multisample.metal#L8) | Untested |
-| `texture2d_ms.get_height()` | 6.13.8 [p. 269](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=269) | base | [GPU match](../../../../tests/Multisample.metal#L9) | Untested |
+| `texture2d_ms.read(sampler,int2,uint)` | 6.13.8 [p. 269](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=269) | 4.1 | [GPU match](../../../../tests/MultisampleSampler.metal#L8) | [GPU match](../../../../tests/MultisampleSampler.metal#L8) |
+| `texture2d_ms.get_width()` | 6.13.8 [p. 269](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=269) | base | [GPU match](../../../../tests/Multisample.metal#L8) | [GPU match](../../../../tests/Multisample.metal#L8) |
+| `texture2d_ms.get_height()` | 6.13.8 [p. 269](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=269) | base | [GPU match](../../../../tests/Multisample.metal#L9) | [GPU match](../../../../tests/Multisample.metal#L9) |
 | `texture2d_ms.get_num_samples()` | 6.13.8 [p. 269](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=269) | base | Untested | Untested |
 | `texture2d_ms.sparse_read(ushort2,ushort)` | 6.13.8 [p. 269](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=269) | macOS 2.3 / iOS 2.2 | Untested | Untested |
 | `texture2d_ms.sparse_read(uint2,uint)` | 6.13.8 [p. 269](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=269) | macOS 2.3 / iOS 2.2 | Untested | Untested |
@@ -652,13 +652,13 @@ Types, argument order, defaults, return types and qualifiers are recorded in [ov
 
 | Signature | § and PDF page | Availability | Python reference | Native Clang |
 |---|---|---|---|---|
-| `texture2d_ms_array.read(uint2,uint,uint)` | 6.13.9 [p. 270](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=270) | macOS 2.0 / iOS 2.3 | [GPU match](../../../../tests/Multisample.metal#L14) | Untested |
+| `texture2d_ms_array.read(uint2,uint,uint)` | 6.13.9 [p. 270](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=270) | macOS 2.0 / iOS 2.3 | [GPU match](../../../../tests/Multisample.metal#L14) | [GPU match](../../../../tests/Multisample.metal#L14) |
 | `texture2d_ms_array.read(ushort2,ushort,ushort)` | 6.13.9 [p. 270](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=270) | macOS 2.0 / iOS 2.3 | Untested | Untested |
-| `texture2d_ms_array.read(sampler,int2,uint,uint)` | 6.13.9 [p. 270](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=270) | 4.1 | [GPU match](../../../../tests/MultisampleSampler.metal#L10) | Untested |
+| `texture2d_ms_array.read(sampler,int2,uint,uint)` | 6.13.9 [p. 270](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=270) | 4.1 | [GPU match](../../../../tests/MultisampleSampler.metal#L10) | [GPU match](../../../../tests/MultisampleSampler.metal#L10) |
 | `texture2d_ms_array.get_width()` | 6.13.9 [p. 270](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=270) | macOS 2.0 / iOS 2.3 | Untested | Untested |
 | `texture2d_ms_array.get_height()` | 6.13.9 [p. 270](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=270) | macOS 2.0 / iOS 2.3 | Untested | Untested |
-| `texture2d_ms_array.get_num_samples()` | 6.13.9 [p. 270](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=270) | macOS 2.0 / iOS 2.3 | [GPU match](../../../../tests/Multisample.metal#L11) | Untested |
-| `texture2d_ms_array.get_array_size()` | 6.13.9 [p. 270](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=270) | macOS 2.0 / iOS 2.3 | [GPU match](../../../../tests/Multisample.metal#L10) | Untested |
+| `texture2d_ms_array.get_num_samples()` | 6.13.9 [p. 270](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=270) | macOS 2.0 / iOS 2.3 | [GPU match](../../../../tests/Multisample.metal#L11) | [GPU match](../../../../tests/Multisample.metal#L11) |
+| `texture2d_ms_array.get_array_size()` | 6.13.9 [p. 270](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=270) | macOS 2.0 / iOS 2.3 | [GPU match](../../../../tests/Multisample.metal#L10) | [GPU match](../../../../tests/Multisample.metal#L10) |
 | `texture2d_ms_array.sparse_read(ushort2,ushort,ushort)` | 6.13.9 [p. 270](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=270) | macOS 2.3 / iOS 2.3 (receiver floor) | Untested | Untested |
 | `texture2d_ms_array.sparse_read(uint2,uint,uint)` | 6.13.9 [p. 270](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=270) | macOS 2.3 / iOS 2.3 (receiver floor) | Untested | Untested |
 | `texture2d_ms_array.sparse_read(sampler,int2,uint,uint)` | 6.13.9 [p. 270](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf#page=270) | 4.1 | Untested | Untested |

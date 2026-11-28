@@ -1,7 +1,7 @@
 {
   "builds": {
-    "candidate": "67e97dcc9fbc0e8d51bde01c1e9678245f126300963b70ad1e7644774dd71b18",
-    "xcode": "a53e89ce4ac5ae2ff4dc742e75a8eefea2a2b2f22b266f151ed535528ca26b29"
+    "candidate": "437c2041cadcec2497c3540067f08c71fe7f26310d1f939bc4ba8719fed573d1",
+    "xcode": "3c11b1e551ab35fd7404d111e06ee6e1ccb2aaf7bf9137d0c177290eea705db2"
   },
   "engine": {
     "commit": "05982b0823da08a7dec332d5bb722add1e545559",
@@ -14,10 +14,10 @@
     "metallib": "fe1e054179a19c3eeab21dc912f841970b0d237a7a8353ebda4d3f545f5411a3"
   },
   "gpuHarness": {
-    "consumerLibrary": "ee0ea64950388d5bbf0ba8cb98a5232ae18df499804e3169201ab8d2c83e1ca7",
-    "consumerSource": "47f74ca937c039d28533cbe253ce863736a36b5978090101c6c51b068b0f1808",
-    "runtimeBinary": "8e871826c369413ba3b7958e4a56b94ef25bbb090a76c300197efd5ab513d48b",
-    "runtimeSource": "10b2b110986aac8c6fd5537f3229086d4be911218ed79e35cb0fbac4a420b35f"
+    "consumerLibrary": "c4379e46852f78ea2a08ac97ba0292d5bdb3664c4452bef2be9f0a33faa1655b",
+    "consumerSource": "07390815d62b8229dbb21f6e0aef750b5b2004599869b9191ed1697dd4de9683",
+    "runtimeBinary": "78f15edb3a501ff3ecbedbc8e56f272cb787d008b65beb67f20e58adb6d2e131",
+    "runtimeSource": "9369154891318a6d1e32d4eaaa2e98f48a4b0dedb059005555612c75975b3f7e"
   },
   "khronosRevision": "78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4",
   "mode": "4.1",
@@ -28,8 +28,8 @@
     "xcode": "Xcode 27.2\nBuild version 27B5019j"
   },
   "reportSha256": {
-    "bindings.json": "0a301a53b2de02e4250cec38dc5cdf9e874e42c6a908fab9408d495a809d6115",
-    "gpu/comparison.json": "57d057684ca130d3fbea68254f7e2c49175c8cf878b94b7b21cf3173c9558601",
+    "bindings.json": "0f17eacb252581148983b4083c55af74fb7ba3dc21ed6495aa6a0f0dae41ba7c",
+    "gpu/comparison.json": "2522f04529610b0917c7c6334207fba350f197120547875f7c66abca7bf0c7f2",
     "project/adoption.json": "0a1dc32fd1828ad58aa5ff6e2142fab439dbf8d86e252b23503299481ff2c724"
   },
   "tests": {

@@ -24,7 +24,7 @@ The oracle is Xcode 27.2 build `27B5019j`, macOS SDK 27.2 build `26B5086k`, targ
 | Difference | At least one observed candidate result differs from Xcode. Source-level rejections record the diagnostic. |
 | Untested | No observation for this engine is linked to this row. |
 
-The Python lane uses the Linux reference driver and system LLVM 14. The native lane invokes the patched Linux Clang directly on the original source, without the Python-generated texture declarations or lowering. The direct front end uses the project’s intermediate target `spir64`. Its dialect macro and binary fingerprint are checked. A run of the Python driver using patched LLVM would still use its Python texture implementation. The separate native percentage measures the direct front end.
+The Python lane uses the Linux reference driver and system LLVM 14. The native lane measures the patched Linux Clang compiling the original source for the project’s intermediate target `spir64`. The checklist records the compiler fingerprint. For each direct GPU witness it checks the Clang marker on every exported kernel in the linked library, compares its resource registrations with Xcode, and replays that library on the Apple GPU. Both lanes use the project’s linker. [Direct Linux libraries and GPU observations](native-gpu-evidence.json)
 
 A row with a GPU match covers the concrete types, stage, arguments and observed values exercised by its linked shader. For example, the depth gather probe observes one vector lane. Its overload has a witness, while the separate four-lane gather-order rule remains untested. Multiple source files or modes reaching one overload still count once. [Rule-to-test mapping](claims.tsv) · [Per-probe GPU values, exports and binding signatures](gpu-evidence.json) · [Compile outcomes, diagnostics and binary identities](compile-evidence.json)
 
@@ -51,8 +51,11 @@ python3 -B "$checklist/probe.py" --reference "$PYTHON_BUNDLE" --clang "$PATCHED_
   --executor orb --executor=-m --executor "$LINUX_VM" --work-parent build \
   --output "$checklist/compile-evidence.json"
 python3 -B "$checklist/evidence.py" "$NEW_FEEDBACK_RUN" --output "$checklist/gpu-evidence.json"
+python3 -B "$checklist/evidence.py" "$NATIVE_FEEDBACK_RUN" --native-candidate "$NATIVE_RESULTS" \
+  --xcode "$XCODE_CONTROLS" --output "$checklist/native-gpu-evidence.json"
 python3 -B "$checklist/check.py" --write
-python3 -B "$checklist/check.py"
+python3 -B "$checklist/check.py" --run "$NEW_FEEDBACK_RUN" --native-run "$NATIVE_FEEDBACK_RUN" \
+  --native-candidate "$NATIVE_RESULTS" --xcode "$XCODE_CONTROLS"
 ```
 
 To add a witness, map its stable rule ID to the exact source line and record the relevant test inputs and observed outputs. A new specification edition gets its own directory and PDF checksum so the earlier denominator and results remain reproducible.

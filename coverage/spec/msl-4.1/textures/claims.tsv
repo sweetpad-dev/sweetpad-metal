@@ -1,12 +1,12 @@
 id	test	line	native_test	native_line
 texture2d.get_width(uint)	texture-io	11
-width-result	texture-io	11
+width-result	texture-io	11	multisample	8
 texture2d.get_height(uint)	texture-io	11
-height-result	texture-io	11
+height-result	texture-io	11	multisample	9
 texture2d.get_num_mip_levels()	texture-io	11
 mip-count-result	texture-io	11
 texture2d.read(uint2,uint)	texture-io	12	access-read	15
-vector-uint	texture-io	12
+vector-uint	texture-io	12	multisample	13
 texture2d.write(vec4<T>,uint2,uint)	texture-io	13	access-write	17
 texture2d_array.sample(sampler,float2,uint,level,int2)	texture-io	15
 sampling option.level(float)	texture-io	15
@@ -14,7 +14,7 @@ lod-level	texture-io	15
 texture2d_array.read(uint2,uint,uint)	texture-io	16
 texture2d_array.write(vec4<T>,uint2,uint,uint)	texture-io	17
 texture2d_array.get_array_size()	texture-io	17
-array-count-result	texture-io	17
+array-count-result	texture-io	17	multisample	10
 sampling option.gradient2d(float2,float2)	depth-sampling	9
 depth2d.sample(sampler,float2,gradient2d,int2)	depth-sampling	10
 depth2d.sample_compare(sampler,float2,float,level,int2)	depth-sampling	11
@@ -40,7 +40,7 @@ texture-header	header	1
 sample-access	access-sample	13
 read-access	access-read	15
 write-access	access-write	17
-texture2d_ms.read(sampler,int2,uint)	multisample-sampler	8	ms-sampler	7
+texture2d_ms.read(sampler,int2,uint)	multisample-sampler	8
 texture2d_ms_array.read(sampler,int2,uint,uint)	multisample-sampler	10
 texture1d.get_width(uint)	texture-shapes	9
 texture1d.read(ushort,ushort)	texture-shapes	10

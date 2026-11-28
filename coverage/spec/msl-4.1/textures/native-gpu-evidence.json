@@ -1,0 +1,127 @@
+{
+  "builds": {
+    "candidate": "1c15387d1e6b750d7146bb9316f72cc0b55e4e31675f5d90a9545fe66fb72f4d",
+    "xcode": "3c11b1e551ab35fd7404d111e06ee6e1ccb2aaf7bf9137d0c177290eea705db2"
+  },
+  "compilerSha256": "89ab7d085eeb65956ffdb1d06a99b0b15aa840768152e1969c93ef121e16a8a8",
+  "engine": {
+    "commit": "940bc85a7f17720f02c229d261a45b8a86d0b4f5",
+    "engine": "patched LLVM",
+    "host": "linux-aarch64",
+    "llvmDirectory": "/Users/hyzyla_home/Developer/sweetpad-metal/build/local-native/toolchain-v10",
+    "version": "0.1.0-dev"
+  },
+  "executables": {
+    "metal": "fddb3e247970a1eaa18ce03d82b537261d8b81a9afaf4f74e0e0d7d68c93a03d",
+    "metallib": "fddb3e247970a1eaa18ce03d82b537261d8b81a9afaf4f74e0e0d7d68c93a03d"
+  },
+  "gpuHarness": {
+    "consumerLibrary": "c4379e46852f78ea2a08ac97ba0292d5bdb3664c4452bef2be9f0a33faa1655b",
+    "consumerSource": "07390815d62b8229dbb21f6e0aef750b5b2004599869b9191ed1697dd4de9683",
+    "runtimeBinary": "78f15edb3a501ff3ecbedbc8e56f272cb787d008b65beb67f20e58adb6d2e131",
+    "runtimeSource": "9369154891318a6d1e32d4eaaa2e98f48a4b0dedb059005555612c75975b3f7e"
+  },
+  "khronosRevision": "78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4",
+  "mode": "4.1",
+  "oracle": {
+    "sdkBuild": "26B5086k",
+    "sdkVersion": "27.2",
+    "target": "air64-apple-macosx27.0",
+    "xcode": "Xcode 27.2\nBuild version 27B5019j"
+  },
+  "reportSha256": {
+    "bindings.json": "5fbde68e2425b79e305e8cc3eab553c784380f9847b3b567f870f9ce2c39fe71",
+    "gpu/comparison.json": "7e598a4049ce180effc1b29730f2acb1d36a605c6d59fbb91cfab570645ac9cb",
+    "project/adoption.json": "7080e67881b572a1f5fd5f4b3609cd6bdf823f30d264786022d56e53ecfe4cd3"
+  },
+  "tests": {
+    "multisample": {
+      "directFunctions": [
+        "samples"
+      ],
+      "exportSha256": "4b74725978c47b2361de9b5f7c50441cc82c8f398203c17091cbfaddf2e4b6e4",
+      "file": "tests/Multisample.metal",
+      "functions": [
+        "samples"
+      ],
+      "gpu": "Apple M3 Pro",
+      "libraryKey": "stages/multisample",
+      "librarySha256": "487133209803384ca07639cfe7628c2ab8a1d0d2d363fb07cf2423ba3e1c4d3a",
+      "native": [
+        3,
+        2,
+        2,
+        4,
+        1,
+        2,
+        3,
+        4,
+        21,
+        22,
+        23,
+        24
+      ],
+      "registrationSha256": "540dfca072f732e12ca21601dee23332aeed727fe83e8090cf3a28c5b993f144",
+      "sourceSha256": "6cf4845a0f5fd72f5d6a48affcdcdccd02138d5381133619ff57dc566574b4e1",
+      "xcode": [
+        3,
+        2,
+        2,
+        4,
+        1,
+        2,
+        3,
+        4,
+        21,
+        22,
+        23,
+        24
+      ]
+    },
+    "multisample-sampler": {
+      "directFunctions": [
+        "readAddressedSamples"
+      ],
+      "exportSha256": "ab26655f5b4418642ebab583fe30da054baaa953a995a6133dc04cb9daedfef0",
+      "file": "tests/MultisampleSampler.metal",
+      "functions": [
+        "readAddressedSamples"
+      ],
+      "gpu": "Apple M3 Pro",
+      "libraryKey": "stages/multisample-sampler",
+      "librarySha256": "1bb28feead4c847bc07f05654e5a4b510b71c93d8a83704f11e4cf9957888eba",
+      "native": [
+        1,
+        2,
+        3,
+        4,
+        0,
+        0,
+        0,
+        0,
+        21,
+        22,
+        23,
+        24,
+        4294967295
+      ],
+      "registrationSha256": "3b12b62e121ca84b3e16f9ddea28a8753c41888a35d4b1c225d91d93d8b83e97",
+      "sourceSha256": "580dd3fcb967acc471b9cb6681e3f439baab50a2f4bf7bcfa66c7a04323b12a0",
+      "xcode": [
+        1,
+        2,
+        3,
+        4,
+        0,
+        0,
+        0,
+        0,
+        21,
+        22,
+        23,
+        24,
+        4294967295
+      ]
+    }
+  }
+}

@@ -55,9 +55,10 @@ def inputs():
     return overloads, restrictions, claims
 
 
-def validate(gpu, comp):
+def validate(gpu, comp, native):
     pinned = evidence.load(ROOT / "tests/oracle.json")
-    require(gpu["oracle"] == comp["oracle"] == pinned and gpu["mode"] == "4.1", "oracle or mode changed")
+    require(gpu["oracle"] == native["oracle"] == comp["oracle"] == pinned
+            and gpu["mode"] == native["mode"] == "4.1", "oracle or mode changed")
     registry = evidence.load(ROOT / "coverage/registrations.json")
     require(registry["oracle"] == pinned, "registration oracle changed")
     require(gpu["engine"]["engine"] == comp["python"]["manifest"]["engine"] ==
@@ -65,6 +66,8 @@ def validate(gpu, comp):
     require(comp["native"]["metalDialectMacro"] is True and comp["native"]["target"] == "spir64"
             and re.fullmatch(r"[0-9a-f]{64}", comp["native"]["binary"]), "missing direct Clang identity")
     require(set(gpu["tests"]) == set(evidence.GPU_TESTS), "incomplete GPU snapshot")
+    require(native["engine"]["engine"] == "patched LLVM" and native["compilerSha256"] == comp["native"]["binary"]
+            and set(native["tests"]) == {"multisample", "multisample-sampler"}, "incomplete direct GPU snapshot")
     for name, file in evidence.GPU_TESTS.items():
         data = gpu["tests"][name]
         path = ROOT / file
@@ -78,6 +81,12 @@ def validate(gpu, comp):
             require(key == "khronos/" + data["sourceSha256"], "incorrect Khronos content key")
         for table, field in (("registrations", "registrationSha256"), ("exports", "exportSha256")):
             require("4.1" in registry[table][key][data[field]], f"missing pinned {table}: {name}")
+        if name in native["tests"]:
+            direct = native["tests"][name]
+            same = ("file", "sourceSha256", "libraryKey", "registrationSha256", "exportSha256", "gpu", "xcode", "functions")
+            require(all(direct[k] == data[k] for k in same) and direct["native"] == data["xcode"]
+                    and direct["directFunctions"] == data["functions"] and re.fullmatch(r"[0-9a-f]{64}", direct["librarySha256"]),
+                    f"missing direct compiled library, resource registrations or GPU values: {name}")
     for file in ("probe.metal", "header.metal"):
         require(evidence.sha(HERE / file) == comp["sources"][file], f"changed acceptance witness: {file}")
     cases = list(probe.cases())
@@ -100,7 +109,7 @@ def validate(gpu, comp):
                     f"missing direct code generation or different resource slots: {key}")
 
 
-def outcomes(claims, gpu, comp):
+def outcomes(claims, gpu, comp, native):
     results = {}
     for claim in claims:
         rule = claim["id"]
@@ -108,11 +117,11 @@ def outcomes(claims, gpu, comp):
             override = claim.get("native_test") if lane == "native" else None
             key = override or claim["test"]
             line = int(claim["native_line"] if override else claim["line"])
-            if key in gpu["tests"]:
-                if lane == "native":
-                    continue
+            if key in (native if lane == "native" else gpu)["tests"]:
                 file = ROOT / gpu["tests"][key]["file"]
                 state = "GPU match"
+            elif key in gpu["tests"]:
+                continue
             else:
                 file_name, case_keys = COMPILE_TESTS[key]
                 file = HERE / file_name
@@ -190,17 +199,24 @@ def main():
     parser.add_argument("--write", action="store_true", help="regenerate CHECKLIST.md after updating evidence")
     parser.add_argument("--pdf", type=Path, help="re-extract all overloads from the exact pinned Apple PDF")
     parser.add_argument("--run", type=Path, help="cross-check GPU evidence against the original feedback output")
+    parser.add_argument("--native-run", type=Path, help="replay the directly compiled kernels from this feedback run")
+    parser.add_argument("--native-candidate", type=Path)
+    parser.add_argument("--xcode", type=Path)
     opts = parser.parse_args()
     overloads, rules, claims = inputs()
     gpu, comp = (evidence.load(HERE / n) for n in ("gpu-evidence.json", "compile-evidence.json"))
-    validate(gpu, comp)
+    native = evidence.load(HERE / "native-gpu-evidence.json")
+    validate(gpu, comp, native)
     if opts.pdf:
         catalog, printed = extract.from_pdf(opts.pdf)
         require(tuple(printed[i] for i in range(19)) == PRINTED, "per-section declaration counts changed")
         require(extract.as_tsv(catalog) == (HERE / "overloads.tsv").read_text(), "PDF overload inventory differs")
     if opts.run:
         require(evidence.capture(opts.run) == gpu, "raw GPU/binding evidence differs from recorded snapshot")
-    results = outcomes(claims, gpu, comp)
+    if any((opts.native_run, opts.native_candidate, opts.xcode)):
+        require(all((opts.native_run, opts.native_candidate, opts.xcode)), "native replay needs --native-run, --native-candidate and --xcode")
+        require(evidence.capture(opts.native_run, opts.native_candidate, opts.xcode) == native, "direct GPU snapshot differs")
+    results = outcomes(claims, gpu, comp, native)
     expected = render(overloads, rules, results)
     doc = HERE / "CHECKLIST.md"
     if opts.write:
