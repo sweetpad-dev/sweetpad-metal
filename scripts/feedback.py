@@ -177,7 +177,7 @@ def probe(args):
             _, result, lib = compile_shader([*exe, tools / "metal"], [*exe, tools / "metallib"],
                                             work, path, mode, oracle["oracle"]["target"], defines)
             expected = next((d for d, modes in oracle["registrations"].get(key, {}).items() if mode in modes), None)
-            known_reject = label in baseline["xcodeRejected"][mode] or mode == "2.4" and label in ("mesh", "object")
+            known_reject = label in baseline["xcodeRejected"][mode] or verify.gated_probe(label, mode)
             if not expected and not known_reject:
                 raise ValueError(f"unclassified oracle cell {key} {mode}; refresh the Xcode controls")
             if result.returncode:
