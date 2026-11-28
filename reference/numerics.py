@@ -245,10 +245,12 @@ def functions(source, fast=False):
     # takes the same vector width in each operand.
     needed = words | ({"dot", "sqrt"} if words & {"length", "normalize", "distance", "reflect", "refract"} else set())
     needed |= {"min", "max", "clamp"} if words & {"smoothstep", "clamp"} else set()
+    if "modf" in words:
+        needed.update(("trunc", "copysign", "isinf"))
     for base in ("float", "half"):
         for n in (1, 2, 3, 4):
             t = base + (str(n) if n > 1 else "")
-            lines.extend(float_bits(t, base, n, words))
+            lines.extend(float_bits(t, base, n, needed))
             suffix = ("v" + str(n) if n > 1 else "") + ("f32" if base == "float" else "f16")
 
             def intrinsic(name, air, count, ret=None):
@@ -278,6 +280,10 @@ def functions(source, fast=False):
             ):
                 if name in needed:
                     intrinsic(name, air, 1)
+            if "modf" in words:
+                lines.append(f"SP_INLINE {t} modf({t} x, thread {t} &integral) {{ "
+                             f"integral = trunc(x); {t} fraction = isinf(x) ? ({t})0 : x - integral; "
+                             "return copysign(fraction, x); }")
             for name, air in (
                 ("min", "fmin"),
                 ("max", "fmax"),

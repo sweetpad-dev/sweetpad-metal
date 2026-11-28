@@ -553,24 +553,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "73fab266e963d7978afe45a6c1efc052733c5c0edcb3dc5fb2911ebfddf273be": [
-    {
-      "diagnostic": "use of undeclared identifier 'modf'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "frag/modf-access-tracking-function.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "7b8260178cf18fca387a74dd90d056c7a4b06150b1a6b71e5fe75678e9598aa2": [
     {
       "diagnostic": "variable has incomplete type 'void'",
@@ -1258,24 +1240,6 @@
       ],
       "paths": [
         "frag/ray-query-object-in-function.spv14.vk.msl24.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "ee55daab2923e358cec82f3b80228f83800899116d55504a000890bfc8dde119": [
-    {
-      "diagnostic": "use of undeclared identifier 'modf'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "comp/modf.comp"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"

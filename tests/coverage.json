@@ -187,6 +187,7 @@
     "comp/mat3.comp",
     "comp/metal3_1_regression_patch.replace-recursive-inputs.msl3.comp",
     "comp/mod.comp",
+    "comp/modf.comp",
     "comp/outer-product.comp",
     "comp/packing-test-1.comp",
     "comp/packing-test-2.comp",
@@ -297,6 +298,7 @@
     "frag/interpolation-qualifiers.frag",
     "frag/lut-promotion.frag",
     "frag/mix.frag",
+    "frag/modf-access-tracking-function.frag",
     "frag/mrt-array.frag",
     "frag/mtce4-struct.shader-inputs.frag",
     "frag/nonuniform-qualifier.msl2.frag",
@@ -425,12 +427,12 @@
     "vulkan/vert/vulkan-vertex.vk.vert"
   ],
   "publicInterfaceSha256": {
-    "2.4": "8d743ebd98b58a73952058bbdb81f67ba5738c9d1192f3dab1c3a7e4c2d72c0b",
-    "3.0": "21861056fb4ed9dbeaac690893a69cecd731e59e2b2ec5fdaf3558a9035f4f9d",
-    "3.1": "cd0ade209446484a3cda1896d561dd73e721a9ca57aa74b703c2c8d7f10f4815",
-    "3.2": "8f5d97254dc313e009481c47bf21bca55bc5507494e8f8b655210266d65c6f84",
-    "4.0": "04fbdb5934a4b4fed56357a5fb024f902a2f2a61da9f85fac0c0aac1817f9485",
-    "4.1": "a6aa19bf1b54e87362da3f4927eb1e4ee2f1ec4e4e478be7282999cded91048b"
+    "2.4": "a8774c98ab310ba8bd3d89146ab2fce6fd52cd801d80a1628de5ef4ae6b7fe67",
+    "3.0": "cc4b6a935c0858d016f71840ce8d0577d9f0cc28677f7d090d9c8f84e9d50218",
+    "3.1": "7f3fb37d00aa1c86026a59e2face1b7f8bb40173efcd94e8053a7a79d419bc60",
+    "3.2": "95d52dae96c44cece52fc5c9b6b0eb26b180dd00a3edbc4c91e42971f2c8e2cd",
+    "4.0": "6fd4f515f9f1b1fa8ec99f620b0b36e3c5852207a4fb4ea2c4b30ed097dbba27",
+    "4.1": "00fb89860f1ea0ec66d8cd0e067c29cd05cd65a9a327ef681469d8f8e952cdf7"
   },
   "revision": "78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4",
   "target": "air64-apple-macosx27.0",

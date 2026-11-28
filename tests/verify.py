@@ -61,6 +61,7 @@ ENTRIES = {
     "texture-shapes": ("textureShapes", 2),
     "bool-vectors": ("booleanLanes", 2),
     "initializer-list": ("listValues", 2),
+    "fractional-parts": ("parts", 2),
     "helper": ("helper", 1),
 }
 PROBES = {
@@ -84,6 +85,7 @@ PROBES = {
     "texture-shapes": "TextureShapes.metal",
     "bool-vectors": "BoolVectors.metal",
     "initializer-list": "Initializers.metal",
+    "fractional-parts": "FractionalParts.metal",
     "helper": "Helper.metal",
     "specialization": "Specialization.metal",
 }
@@ -117,6 +119,8 @@ EXPECTED = {
     "texture-shapes": [4,33,55,2,58,106,23,2,29,37,2,112,140,777],
     "bool-vectors": [2,4,4,4,0,1,11,50,777,1,0,1,0,1,1,0,1,1,85],
     "initializer-list": [0,13,85,777],
+    "fractional-parts": [0xbf400000,0x80000000,0,0x80000000,0xbf800000,0x80000000,
+                         0x7f800000,0xc0400000,0xba00,0x8000,0x80000000,0x80000000,777],
     "helper": [128, 128],
 }
 KHRONOS_RUNTIME = {
@@ -148,6 +152,8 @@ KHRONOS_RUNTIME = {
     "comp/shared-matrix-nested-struct-array.comp": "khronos-shared-matrix-struct-array",
     "comp/threadgroup-boolean-workaround.comp": "khronos-boolean-neighbors",
     "frag/buffer-read-write.texture-buffer-native.msl21.frag": "khronos-texture-buffer",
+    "comp/modf.comp": "khronos-modf",
+    "frag/modf-access-tracking-function.frag": "khronos-modf-attachments",
 }
 EXPECTED.update(
     {
@@ -175,6 +181,8 @@ EXPECTED.update(
         "khronos-shared-matrix-struct-array": [18,777],
         "khronos-boolean-neighbors": [30,30,30,40,30,30,40,30,30,40,30,30,40,30,30,30,777],
         "khronos-texture-buffer": [4,11,53,129,255,90],
+        "khronos-modf": [0xbf400000,0x80000000,0,0x80000000,777],
+        "khronos-modf-attachments": [64,128,191,0,0,0,0,255],
         "khronos-barycentric": [
             0x0b9f, 0x20b5, 0, 0, 0x0b75, 0x208a, 0x359f, 0,
             0x0b4a, 0x2060, 0x3575, 0x4a8a, 0x0b20, 0x2035, 0x354a, 0x4a60],

@@ -86,6 +86,16 @@ class DriverTests(unittest.TestCase):
         self.assertIn("duplicate Metal function", repeated.stderr)
         self.assertEqual(lib.read_bytes(), saved)
 
+    def test_modf_requires_writable_thread_output(self):
+        source = self.work / "modf.metal"
+        for space in ("thread", "threadgroup", "device", "constant"):
+            with self.subTest(space=space):
+                source.write_text("#include <metal_stdlib>\nusing namespace metal;\n"
+                                  f"float splitValue(float x, {space} float &whole) {{ return modf(x, whole); }}\n")
+                result = self.compile(source, "-std=metal4.1", success=space == "thread")
+                if space != "thread":
+                    self.assertIn("modf", result.stderr)
+
     def air_ir(self):
         local = os.environ.get("SWEETPAD_METAL_TOOLS")
         dis = Path(local).resolve().parent / "libexec/llvm/llvm-dis" if local else None

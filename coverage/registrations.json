@@ -4485,6 +4485,16 @@
         "4.1"
       ]
     },
+    "stages/fractional-parts": {
+      "7c313dbaf756e71b0c6112f2e99bc3bea8d2608564eedf49453d77811ff24dcc": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
     "stages/fragment": {
       "562e2b83aece33910be330e78e2fec6e109fc94713f78ff3eeceddb0a0ccb205": [
         "2.4",
@@ -4733,6 +4743,7 @@
     "stages/dispatch-region": "40209aef5aba26d7cd2e85a4eb4afdae3063ba6df6cdd1eb2d6478d2a878623b",
     "stages/fast-math": "8b63074a2d64586a8c0d8f57cc99a94ff543f34f41c5df4674acc660924b5f19",
     "stages/float-classification": "957bc966905c16ca31ff898a2e730c390af644e5e73ef78a2910cc4b7ec49af7",
+    "stages/fractional-parts": "2882819b75f755294ac4378b9f50c1774767d51a4ddfe7971f9457f41cfca2ec",
     "stages/fragment": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/helper": "ba8361438f456a467bbb7487051ec566ecbe4ed66a4cc09ad72455060c21d176",
     "stages/high-multiply": "b884e991b3c345d3c55dfb882d4367330e418a95ff536fd28c63c731dbf6ece2",
@@ -9236,6 +9247,16 @@
     },
     "stages/float-classification": {
       "a1332b6408876ae126ab9b42c3d8aaea7758564b36abe2fa673ceb79a3371bb8": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/fractional-parts": {
+      "2603538b8b65c436a68cca92017047c735bef60e565009d7af90c0502fed1438": [
         "2.4",
         "3.0",
         "3.1",

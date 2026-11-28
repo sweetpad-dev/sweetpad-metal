@@ -282,6 +282,41 @@ static NSArray *khronosTextureBuffer(void) {
     return @[@4,@(rgba[0]),@(rgba[1]),@(rgba[2]),@(rgba[3]),@90];
 }
 
+static NSArray *khronosModfAttachments(void) {
+    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+        width:1 height:1 mipmapped:NO];
+    td.usage = MTLTextureUsageRenderTarget;
+    td.storageMode = MTLStorageModeShared;
+    MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
+    MTLRenderPipelineDescriptor *pipeline = [MTLRenderPipelineDescriptor new];
+    pipeline.vertexFunction = function(consumer, @"khronosVertices");
+    pipeline.fragmentFunction = function(candidate, @"main0");
+    for (NSUInteger i=0; i<2; ++i) {
+        pipeline.colorAttachments[i].pixelFormat = td.pixelFormat;
+        pass.colorAttachments[i].texture = [gpu newTextureWithDescriptor:td];
+        pass.colorAttachments[i].loadAction = MTLLoadActionClear;
+        pass.colorAttachments[i].clearColor = MTLClearColorMake(1,1,1,1);
+        pass.colorAttachments[i].storeAction = MTLStoreActionStore;
+    }
+    NSError *error = nil;
+    id<MTLRenderPipelineState> state = [gpu newRenderPipelineStateWithDescriptor:pipeline error:&error];
+    require(state != nil, error.description);
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLRenderCommandEncoder> encoder = [cmd renderCommandEncoderWithDescriptor:pass];
+    [encoder setRenderPipelineState:state];
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [encoder endEncoding];
+    finish(cmd);
+    NSMutableArray *values = [NSMutableArray new];
+    for (NSUInteger i=0; i<2; ++i) {
+        uint8_t pixel[4];
+        [pass.colorAttachments[i].texture getBytes:pixel bytesPerRow:4 fromRegion:MTLRegionMake2D(0,0,1,1)
+            mipmapLevel:0];
+        for (unsigned c=0; c<4; ++c) [values addObject:@(pixel[c])];
+    }
+    return values;
+}
+
 static NSArray *textureShapes(void) {
     MTLTextureDescriptor *d = [MTLTextureDescriptor new];
     d.textureType = MTLTextureType1D;
@@ -1413,10 +1448,16 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     else if ([kind isEqual:@"khronos-boolean-neighbors"]) values = khronosBooleanNeighbors();
     else if ([kind isEqual:@"khronos-cube-copy"]) values = khronosCubeCopy();
     else if ([kind isEqual:@"khronos-texture-buffer"]) values = khronosTextureBuffer();
+    else if ([kind isEqual:@"khronos-modf-attachments"]) values = khronosModfAttachments();
     else if ([kind isEqual:@"packed-vectors"]) values = packedVectors();
     else if ([kind isEqual:@"fast-math"]) values = fastMath();
     else if ([kind isEqual:@"high-multiply"]) values = highMultiply();
     else if ([kind isEqual:@"float-classification"]) values = floatClassification();
+    else if ([kind isEqual:@"fractional-parts"] || [kind isEqual:@"khronos-modf"]) {
+        const uint32_t bits[] = {0xbfe00000,0x80000000,0x7f800000,0xc0400000};
+        BOOL original = [kind isEqual:@"khronos-modf"];
+        values = wordProbe(original ? @"main0" : @"parts", bits, sizeof(bits), original ? 4 : 12);
+    }
     else if ([kind isEqual:@"vector-construct"]) values = vectorConstruct();
     else if ([kind isEqual:@"dispatch-region"]) values = dispatchRegion();
     else if ([kind isEqual:@"khronos-swizzle"]) values = khronosSwizzle();
