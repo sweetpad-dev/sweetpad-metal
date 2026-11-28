@@ -66,6 +66,15 @@ def aggregates(source, storage_copies=False):
     lines = []
     if re.search(r"\b(?:float|half)[234]x[234]\b|\bmatrix\s*<", source):
         members = MATRIX_MEMBERS.replace("SP_MATRIX_THREAD", "")
+        members += """
+#ifdef __OPENCL_CPP_VERSION__
+    const __constant column& operator[](int j) const __constant { return columns[j]; }
+    const __global column& operator[](int j) const __global { return columns[j]; }
+    __global column& operator[](int j) __global { return columns[j]; }
+    const __local column& operator[](int j) const __local { return columns[j]; }
+    __local column& operator[](int j) __local { return columns[j]; }
+#endif
+"""
         if storage_copies:
             members += MATRIX_MEMBERS.replace("SP_MATRIX_THREAD", "__private")
             members += "matrix& operator=(const matrix&) = default;"

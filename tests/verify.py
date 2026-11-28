@@ -64,6 +64,8 @@ ENTRIES = {
     "fractional-parts": ("parts", 2),
     "fixed-buffer": ("fixed", 2),
     "subgroup": ("votes", 2),
+    "gpu-address": ("walk", 2),
+    "descriptor-record": ("testDescriptors", 2),
     "helper": ("helper", 1),
 }
 PROBES = {
@@ -90,6 +92,8 @@ PROBES = {
     "fractional-parts": "FractionalParts.metal",
     "fixed-buffer": "FixedBuffer.metal",
     "subgroup": "Subgroup.metal",
+    "gpu-address": "GpuAddress.metal",
+    "descriptor-record": "DescriptorRecord.metal",
     "helper": "Helper.metal",
     "specialization": "Specialization.metal",
 }
@@ -128,6 +132,8 @@ EXPECTED = {
                          0x7f800000,0xc0400000,0xba00,0x8000,0x80000000,0x80000000,777],
     "helper": [128, 128],
     "subgroup": [0,777,255,777,208,777,175,777],
+    "gpu-address": [14,31,34,777],
+    "descriptor-record": [14,25,36,47,777],
 }
 KHRONOS_RUNTIME = {
     "asm/vert/copy-memory-interface.asm.vert": "khronos-vertex",
@@ -184,6 +190,17 @@ KHRONOS_RUNTIME = {
     "frag/subgroup-builtins.msl22.frag": "khronos-simd-lanes",
     "frag/subgroup-globals-extract.msl22.frag": "khronos-simd-count",
     "frag/full-quads.msl21.frag": "khronos-simd-quad",
+    "asm/comp/bda-ptr-access-chain-loaded-pointer-array.spv16.msl23.asm.comp": "khronos-address-table-array",
+    "asm/comp/bda-ptr-access-chain-loaded-pointer.spv16.msl23.asm.comp": "khronos-address-table",
+    "vert/buffer_device_address.msl2.vert": "khronos-address-vertex",
+    "comp/buffer_device_address.msl2.comp": "khronos-address-position",
+    "comp/buffer_device_address-recursive-struct-pointers.msl23.comp": "khronos-address-recursive",
+    "comp/argument-buffers-runtime-array-buffer.rich-descriptor.argument.device-argument-buffer.argument-tier-1.msl2.comp": "khronos-descriptor-rich",
+    "comp/argument-buffers-runtime-array-buffer.argument.device-argument-buffer.argument-tier-1.msl2.comp": "khronos-descriptor-buffers",
+    "comp/basic.inline-block.msl2.comp": "khronos-inline-descriptors",
+    "comp/argument-buffers-runtime-array.argument.device-argument-buffer.argument-tier-1.msl2.comp": "khronos-texture-descriptors",
+    "frag/ubo_layout.frag": "khronos-matrix-address-fragment",
+    "vert/read-from-row-major-array.vert": "khronos-matrix-address-vertex",
 }
 EXPECTED.update(
     {
@@ -230,6 +247,17 @@ EXPECTED.update(
         "khronos-simd-ballot": [999,777,0x40a00000,777],
         "khronos-simd-vote": [0xbf800000,777,0x40a00000,777],
         "khronos-simd-quad": [40,8],
+        "khronos-address-table": [0x40e00000,777],
+        "khronos-address-table-array": [0x40e00000,777],
+        "khronos-address-position": [3201092845,3201351348,777],
+        "khronos-address-vertex": [36,26,26,38,255],
+        "khronos-address-recursive": [1,0,0,1,0,0,0,0],
+        "khronos-descriptor-buffers": [31,42,53,64,777],
+        "khronos-descriptor-rich": [31,42,53,64,777],
+        "khronos-inline-descriptors": [7,30,777]*3,
+        "khronos-texture-descriptors": [7,11,13,17,777],
+        "khronos-matrix-address-fragment": [11,22,33,44],
+        "khronos-matrix-address-vertex": [255,0,0,255,0,0,0,255],
         "khronos-simd-count": [2] + [3]*15,
         "khronos-simd-lanes": [v for lane in (0,1,4,5,2,3,6,7,8,9,12,13,10,11,14,15) for v in (32,lane)],
         "khronos-padded-lights": [3,7,0,1,3,7,5,1,3,7,10,1],

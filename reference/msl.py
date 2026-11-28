@@ -345,13 +345,16 @@ def parse(source, language, *, native_vectors=False):
     while i < len(source):
         if source[i] == ";":
             decl = source[start : i + 1]
-            if re.match(r"\s*(?:using\b|typedef\b|template\s*<[^;{}]+>\s*using\b)", decl):
+            if re.match(r"\s*(?:using\b|typedef\b|(?:template\s*<[^;{}]+?>\s*)?(?:struct\s+\w+\s*;|using\b))", decl):
                 type_declarations.append(decl)
             if "(" in decl and "=" not in decl.partition("(")[0]:
                 decl = value_parameter_spaces(decl, language)
             alias = re.fullmatch(r"\s*using\s+(" + NAME + r")\s*=\s*(.*?)\s*;", decl, re.S)
             if alias:
                 aliases[alias[1]] = " ".join(alias[2].split())
+            array_alias = re.fullmatch(r"\s*typedef\s+(.+?)\s+(" + NAME + r")\s*((?:\[\s*\d+\s*\]\s*)+)\s*;", decl, re.S)
+            if array_alias:
+                aliases[array_alias[2]] = array_alias[1].strip() + array_alias[3]
             if thread_constructors:
                 typedef = re.fullmatch(r"\s*typedef\s+(.+?)\s+(" + NAME + r")\s*;", decl, re.S)
                 if alias or typedef:
@@ -427,7 +430,8 @@ def parse(source, language, *, native_vectors=False):
             aggregate = re.fullmatch(
                 r"\s*(?:template\s*<[^{};]+>\s*)?struct\s+(" + NAME + r")\s*", head, re.S
             )
-            if aggregate or re.match(r"\s*enum\b", head):
+            specialization = re.match(r"\s*template\s*<[^{};]*>\s*struct\s+\w+\s*<", head)
+            if aggregate or specialization or re.match(r"\s*enum\b", head):
                 type_declarations.append(head + body + ";")
             if aggregate and not native_vectors and re.search(
                 r"\b" + aggregate[1] + r"\s*\([^;{}]*\)\s*thread\b", body

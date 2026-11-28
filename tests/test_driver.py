@@ -158,6 +158,13 @@ class DriverTests(unittest.TestCase):
         self.assertIn("@air.mul_hi.s.i64(", ir)
         self.assertIn("@air.mul_hi.u.v2i32(", ir)
 
+    def test_recursive_address_kernel_keeps_air_legal_integer_reductions(self):
+        source = HERE / "upstream/spirv-cross/reference/shaders-msl/comp/buffer_device_address-recursive-struct-pointers.msl23.comp"
+        self.compile(source, "-std=metal4.1")
+        ir = self.air_ir()
+        self.assertIn('!"air.indirect_buffer"', ir)
+        self.assertNotIn("@llvm.vector.reduce.or.v8i32", ir)
+
     def test_interpolation_registrations(self):
         corpus = HERE / "upstream/spirv-cross/reference/shaders-msl"
         self.compile(corpus / "frag/interpolation-qualifiers.frag")

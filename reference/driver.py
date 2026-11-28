@@ -24,6 +24,9 @@ from stages import GPU_TYPES, LAYOUT, Metadata, Stage, integer, interpolants, st
 
 
 MODES = [(2, 4), (3, 0), (3, 1), (3, 2), (4, 0), (4, 1)]
+# SPIR's CPU-independent vectorizers introduce wide vectors and LLVM reduction
+# intrinsics that the Apple pipeline compiler cannot lower. Keep source vectors.
+AIR_OPT_FLAGS = ["-vectorize-slp=false", "-vectorize-loops=false"]
 
 
 def bundled_llvm():
@@ -186,7 +189,7 @@ def compile_air(args, work):
     md = Metadata()
     @cache
     def storage_record(name):
-        code = (stdlib(language, qualified_methods=True) + aggregates(pre)
+        code = (stdlib(language, qualified_methods=True) + aggregates(pre) + texture_library(pre)[0]
                 + ATTR.sub("", "\n".join(declarations))
                 + f"\nstruct __sp_layout_probe {{ {name} element; }};\n"
                   "static_assert(sizeof(__sp_layout_probe) > 0, \"incomplete Metal record\");\n")
@@ -333,7 +336,11 @@ def compile_air(args, work):
             break
         except ValueError as error:
             message = str(error)
-            if not storage_copies and "no viable overloaded '='" in message and "address space" in message:
+            if not qualified_methods and (
+                    "no viable overloaded operator[]" in message and "matrix<" in message
+                    or "'this' object is in address space" in message and "method expects object" in message):
+                qualified_methods = True
+            elif not storage_copies and "no viable overloaded '='" in message and "address space" in message:
                 storage_copies = True
             elif (not constant_copies and "no matching constructor" in message
                   and "cannot bind reference in address space '__constant'" in message):
@@ -369,7 +376,7 @@ def finalize_air(ir, md, args, work, triple, level, language, qualified_methods)
         md.add("compile_options", string("air.compile.fast_math_enable"))
     merged = work / "merged.ll"
     merged.write_text(ir + "\n" + md.emit() + "\n")
-    optimized = run([tool("opt"), "-S", "-O2", merged, "-o", "-"]).decode()
+    optimized = run([tool("opt"), "-S", *AIR_OPT_FLAGS, "-O2", merged, "-o", "-"]).decode()
     if qualified_methods and "addrspace(4)" in optimized:
         concrete = specialize_memory_copies(optimized)
         if concrete != optimized:
@@ -382,7 +389,7 @@ def finalize_air(ir, md, args, work, triple, level, language, qualified_methods)
         helper = native_dir / "metal-air-opt" if native_dir else os.environ.get("SWEETPAD_AIR_OPT")
         if helper and Path(helper).is_file():
             inferred = run([helper], input=optimized.encode())
-            optimized = run([tool("opt"), "-S", "-O2", "-o", "-", "-"], input=inferred).decode()
+            optimized = run([tool("opt"), "-S", *AIR_OPT_FLAGS, "-O2", "-o", "-", "-"], input=inferred).decode()
     if qualified_methods and ("addrspacecast" in optimized or "addrspace(4)" in optimized):
         raise ValueError(
             "escaping generic pointers in address-space-qualified methods are not implemented"
@@ -440,7 +447,7 @@ def entry_modules(modules, work):
                     "-S",
                     "-mtriple=spir64",
                     "-internalize-public-api-list=" + ",".join(preserved),
-                    "-passes=internalize,globaldce,default<O2>",
+                    *AIR_OPT_FLAGS, "-passes=internalize,globaldce,default<O2>",
                     "-o",
                     "-",
                     "-",

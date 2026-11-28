@@ -184,6 +184,242 @@ static NSArray *khronosGroupCompute(void) {
     }
     return result;
 }
+static id<MTLBuffer> addressTable(NSArray<id<MTLBuffer>> *resources) {
+    id<MTLBuffer> table = [gpu newBufferWithLength:8*resources.count options:MTLResourceStorageModeShared];
+    uint64_t *addresses = table.contents;
+    for (NSUInteger i=0; i<resources.count; ++i) addresses[i] = resources[i].gpuAddress;
+    return table;
+}
+
+static void dispatchAddresses(NSString *name, NSArray<id<MTLBuffer>> *bound,
+        NSArray<id<MTLResource>> *read, NSArray<id<MTLResource>> *write, id<MTLTexture> image, unsigned lanes) {
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    [enc setComputePipelineState:computePipeline(function(candidate,name),nil)];
+    for (NSUInteger i=0; i<bound.count; ++i) [enc setBuffer:bound[i] offset:0 atIndex:i];
+    for (id<MTLResource> r in read) [enc useResource:r usage:MTLResourceUsageRead];
+    for (id<MTLResource> r in write) [enc useResource:r usage:MTLResourceUsageRead|MTLResourceUsageWrite];
+    if (image) [enc setTexture:image atIndex:0];
+    [enc dispatchThreads:MTLSizeMake(lanes,1,1) threadsPerThreadgroup:MTLSizeMake(lanes,1,1)];
+    [enc endEncoding];
+    finish(cmd);
+}
+
+static NSArray *linkedAddresses(void) {
+    const uint32_t fill[] = {0,777,0,0};
+    id<MTLBuffer> first=words(fill,4), second=words(fill,4), root=words(fill,4), out=words(fill,4);
+    ((uint32_t *)first.contents)[0]=11;
+    ((uint32_t *)second.contents)[0]=31;
+    ((uint32_t *)root.contents)[0]=3;
+    ((uint64_t *)first.contents)[1]=second.gpuAddress;
+    ((uint64_t *)root.contents)[1]=first.gpuAddress;
+    dispatchAddresses(@"walk",@[root,out],@[first],@[second],nil,1);
+    return @[@(((uint32_t *)out.contents)[0]),@(((uint32_t *)out.contents)[1]),
+             @(((uint32_t *)second.contents)[0]),@(((uint32_t *)second.contents)[1])];
+}
+
+static NSArray *khronosAddressTable(void) {
+    const uint32_t data[] = {0x40400000,0x40e00000,777}, other[] = {0x3f800000,0x40000000,777};
+    const uint32_t guard[] = {0,777};
+    id<MTLBuffer> target=words(data,3), alternate=words(other,3), out=words(guard,2);
+    BOOL array=[kind hasSuffix:@"array"];
+    id<MTLBuffer> table=addressTable(array ? @[alternate,alternate,target,alternate] : @[target]);
+    dispatchAddresses(@"main0",@[addressTable(@[table,out])],@[table,target,alternate],@[out],nil,1);
+    return readWords(out,2);
+}
+
+static NSArray *khronosAddressPosition(void) {
+    const uint32_t init[] = {0,0,777,0};
+    id<MTLBuffer> position=words(init,4), references=addressTable(@[position]), registers=words(init,4);
+    ((uint64_t *)registers.contents)[0]=references.gpuAddress;
+    ((float *)registers.contents)[2]=0.25f;
+    dispatchAddresses(@"main0",@[registers],@[references],@[position],nil,1);
+    return readWords(position,3);
+}
+
+static NSArray *khronosAddressRecursive(void) {
+    NSMutableArray<id<MTLBuffer>> *nodes = [NSMutableArray new];
+    for (unsigned j=0; j<4; ++j) {
+        id<MTLBuffer> node=[gpu newBufferWithLength:128 options:MTLResourceStorageModeShared];
+        memset(node.contents,0,128);
+        const int base=j*3;
+        int32_t *i=node.contents;
+        i[0]=base; i[4]=base+1; i[8]=base+2;
+        float *f=node.contents;
+        f[24]=base+3; f[25]=base+4; f[28]=base+5; f[29]=base+6;
+        [nodes addObject:node];
+    }
+    uint64_t *addresses=nodes[0].contents;
+    addresses[6]=nodes[1].gpuAddress;
+    addresses[8]=nodes[2].gpuAddress;
+    addresses[10]=nodes[3].gpuAddress;
+    uint32_t indices[32]={0,1};
+    MTLTextureDescriptor *td=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA32Uint
+        width:1 height:1 mipmapped:NO];
+    td.usage=MTLTextureUsageShaderWrite;
+    td.storageMode=MTLStorageModeShared;
+    id<MTLTexture> image=[gpu newTextureWithDescriptor:td];
+    NSMutableArray *result=[NSMutableArray new];
+    for (unsigned trial=0; trial<2; ++trial) {
+        if (trial) ((int32_t *)nodes[3].contents)[8]++;
+        dispatchAddresses(@"main0",@[nodes[0],words(indices,32)],@[nodes[1],nodes[2],nodes[3]],@[],image,1);
+        uint32_t pixel[4];
+        [image getBytes:pixel bytesPerRow:16 fromRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0];
+        for (unsigned i=0; i<4; ++i) [result addObject:@(pixel[i])];
+    }
+    return result;
+}
+
+static NSArray *khronosAddressVertex(void) {
+    const uint32_t origin[]={0,0,777};
+    id<MTLBuffer> position=words(origin,3), refs=addressTable(@[position]);
+    id<MTLBuffer> registers=[gpu newBufferWithLength:80 options:MTLResourceStorageModeShared];
+    memset(registers.contents,0,80);
+    float *matrix=registers.contents;
+    for (unsigned k=0; k<4; ++k) matrix[k*5]=1;
+    matrix[12]=10.625f; matrix[13]=10.375f;
+    ((uint64_t *)registers.contents)[8]=refs.gpuAddress;
+    MTLTextureDescriptor *td=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+        width:8 height:8 mipmapped:NO];
+    td.usage=MTLTextureUsageRenderTarget; td.storageMode=MTLStorageModeShared;
+    id<MTLTexture> target=[gpu newTextureWithDescriptor:td];
+    MTLRenderPipelineDescriptor *pd=[MTLRenderPipelineDescriptor new];
+    pd.vertexFunction=function(candidate,@"main0");
+    pd.fragmentFunction=function(consumer,@"addressColor");
+    pd.inputPrimitiveTopology=MTLPrimitiveTopologyClassPoint;
+    pd.colorAttachments[0].pixelFormat=td.pixelFormat;
+    NSError *error=nil;
+    id<MTLRenderPipelineState> pipeline=[gpu newRenderPipelineStateWithDescriptor:pd error:&error];
+    require(pipeline!=nil,error.description);
+    MTLRenderPassDescriptor *pass=[MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture=target; pass.colorAttachments[0].loadAction=MTLLoadActionClear;
+    pass.colorAttachments[0].clearColor=MTLClearColorMake(0,0,0,0);
+    pass.colorAttachments[0].storeAction=MTLStoreActionStore;
+    id<MTLCommandBuffer> cmd=[queue commandBuffer];
+    id<MTLRenderCommandEncoder> enc=[cmd renderCommandEncoderWithDescriptor:pass];
+    [enc setRenderPipelineState:pipeline]; [enc setVertexBuffer:registers offset:0 atIndex:0];
+    [enc useResource:position usage:MTLResourceUsageRead stages:MTLRenderStageVertex];
+    [enc useResource:refs usage:MTLResourceUsageRead stages:MTLRenderStageVertex];
+    // The fixture declares positions[1]. Vertex zero is the entire defined range.
+    [enc drawPrimitives:MTLPrimitiveTypePoint vertexStart:0 vertexCount:1];
+    [enc endEncoding]; finish(cmd);
+    uint8_t pixels[8*8*4];
+    [target getBytes:pixels bytesPerRow:32 fromRegion:MTLRegionMake2D(0,0,8,8) mipmapLevel:0];
+    NSMutableArray *result=[NSMutableArray new];
+    for(unsigned i=0; i<64; ++i) if (pixels[4*i+3]) {
+        [result addObject:@(i)];
+        for(unsigned c=0; c<4; ++c) [result addObject:@(pixels[4*i+c])];
+    }
+    return result;
+}
+
+static NSArray *descriptorRecord(void) {
+    float a[]={1,2,3,4}, b[]={10,20,30,40}, unused[]={90,90,90,90};
+    id<MTLBuffer> left=[gpu newBufferWithBytes:a length:sizeof(a) options:MTLResourceStorageModeShared];
+    id<MTLBuffer> right=[gpu newBufferWithBytes:b length:sizeof(b) options:MTLResourceStorageModeShared];
+    id<MTLBuffer> other=[gpu newBufferWithBytes:unused length:sizeof(unused) options:MTLResourceStorageModeShared];
+    uint32_t initial[]={0,0,0,0,777};
+    id<MTLBuffer> out=words(initial,5);
+    uint64_t packed[]={left.gpuAddress,other.gpuAddress,right.gpuAddress,out.gpuAddress,3};
+    id<MTLBuffer> set=[gpu newBufferWithBytes:packed length:sizeof(packed) options:MTLResourceStorageModeShared];
+    dispatchAddresses(@"testDescriptors",@[set],@[left,right,other],@[out],nil,1);
+    const float *result=out.contents;
+    return @[@(result[0]),@(result[1]),@(result[2]),@(result[3]),@(((uint32_t*)out.contents)[4])];
+}
+
+static NSArray *khronosBufferDescriptors(void) {
+    const uint32_t guard[]={0,0,0,0,777};
+    const float last[]={31,42,53,64};
+    id<MTLBuffer> out=words(guard,5);
+    id<MTLBuffer> ubo=[gpu newBufferWithLength:16384 options:MTLResourceStorageModeShared];
+    id<MTLBuffer> input=[gpu newBufferWithLength:16384 options:MTLResourceStorageModeShared];
+    id<MTLBuffer> vs=[gpu newBufferWithLength:16 options:MTLResourceStorageModeShared];
+    id<MTLBuffer> ws=[gpu newBufferWithBytes:last length:sizeof(last) options:MTLResourceStorageModeShared];
+    for (unsigned i=0; i<4; ++i) {
+        ((float *)ubo.contents)[i]=i+1;
+        ((float *)input.contents)[i]=i+10;
+        ((float *)vs.contents)[i]=i+20;
+    }
+    uint64_t packed[]={input.gpuAddress,ws.gpuAddress,16};
+    id<MTLBuffer> set1=[gpu newBufferWithBytes:packed length:sizeof(packed) options:MTLResourceStorageModeShared];
+    dispatchAddresses(@"main0",@[addressTable(@[out,ubo,vs]),set1],@[ubo,vs,input,ws],@[out],nil,1);
+    const float *result=out.contents;
+    return @[@(result[0]),@(result[1]),@(result[2]),@(result[3]),@(((uint32_t*)out.contents)[4])];
+}
+
+static NSArray *inlineDescriptors(void) {
+    const uint32_t barData[]={4,6}, guard[]={0,0,777};
+    id<MTLBuffer> bar=words(barData,2);
+    id<MTLBuffer> set=[gpu newBufferWithLength:104 options:MTLResourceStorageModeShared];
+    memset(set.contents,0,104);
+    ((uint64_t *)set.contents)[0]=bar.gpuAddress;
+    ((uint32_t *)set.contents)[2]=3; ((uint32_t *)set.contents)[3]=5;
+    NSArray *outputs=@[words(guard,3),words(guard,3),words(guard,3)];
+    dispatchAddresses(@"main0",@[set,addressTable(outputs)],@[bar],outputs,nil,3);
+    NSMutableArray *result=[NSMutableArray new];
+    for (id<MTLBuffer> output in outputs) [result addObjectsFromArray:readWords(output,3)];
+    return result;
+}
+
+static NSArray *textureDescriptors(void) {
+    const uint32_t guard[]={0,0,0,0,777};
+    id<MTLBuffer> output=words(guard,5);
+    MTLTextureDescriptor *td=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA32Float
+        width:1 height:1 mipmapped:NO];
+    td.storageMode=MTLStorageModeShared; td.usage=MTLTextureUsageShaderRead;
+    id<MTLTexture> first=[gpu newTextureWithDescriptor:td], second=[gpu newTextureWithDescriptor:td];
+    const float a[]={1,2,3,4}, b[]={7,11,13,17};
+    [first replaceRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0 withBytes:a bytesPerRow:16];
+    [second replaceRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0 withBytes:b bytesPerRow:16];
+    MTLSamplerDescriptor *sd=[MTLSamplerDescriptor new]; sd.supportArgumentBuffers=YES;
+    id<MTLSamplerState> sampler=[gpu newSamplerStateWithDescriptor:sd];
+    id<MTLFunction> fn=function(candidate,@"main0");
+    id<MTLArgumentEncoder> images=[fn newArgumentEncoderWithBufferIndex:0], samplers=[fn newArgumentEncoderWithBufferIndex:1];
+    id<MTLBuffer> imageSet=[gpu newBufferWithLength:images.encodedLength options:MTLResourceStorageModeShared];
+    id<MTLBuffer> samplerSet=[gpu newBufferWithLength:samplers.encodedLength options:MTLResourceStorageModeShared];
+    [images setArgumentBuffer:imageSet offset:0]; [images setBuffer:output offset:0 atIndex:0];
+    [images setTexture:first atIndex:1]; [images setTexture:second atIndex:2];
+    [samplers setArgumentBuffer:samplerSet offset:0]; [samplers setSamplerState:sampler atIndex:0];
+    [samplers setSamplerState:sampler atIndex:1];
+    dispatchAddresses(@"main0",@[imageSet,samplerSet],@[first,second],@[output],nil,1);
+    float *values=output.contents;
+    return @[@(values[0]),@(values[1]),@(values[2]),@(values[3]),@(((uint32_t *)output.contents)[4])];
+}
+
+static NSArray *addressMatrixVertex(void) {
+    float block[144]={2,0,0,0,6,5,0,0,-6,5};
+    float positions[][4]={{-1,-1,0,1},{3,-1,0,1},{-1,3,0,1}};
+    MTLTextureDescriptor *td=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+        width:1 height:1 mipmapped:NO];
+    td.usage=MTLTextureUsageRenderTarget; td.storageMode=MTLStorageModeShared;
+    id<MTLTexture> target=[gpu newTextureWithDescriptor:td];
+    MTLRenderPipelineDescriptor *pd=[MTLRenderPipelineDescriptor new];
+    pd.vertexFunction=function(candidate,@"main0"); pd.fragmentFunction=function(consumer,@"addressScalarColor");
+    pd.colorAttachments[0].pixelFormat=td.pixelFormat;
+    MTLVertexDescriptor *vd=[MTLVertexDescriptor vertexDescriptor];
+    vd.attributes[0].format=MTLVertexFormatFloat4; vd.attributes[0].bufferIndex=3;
+    vd.layouts[3].stride=16; pd.vertexDescriptor=vd;
+    NSError *error=nil;
+    id<MTLRenderPipelineState> pipeline=[gpu newRenderPipelineStateWithDescriptor:pd error:&error];
+    require(pipeline!=nil,error.description);
+    NSMutableArray *values=[NSMutableArray new];
+    for(unsigned trial=0; trial<2; ++trial) {
+        MTLRenderPassDescriptor *pass=[MTLRenderPassDescriptor renderPassDescriptor];
+        pass.colorAttachments[0].texture=target; pass.colorAttachments[0].loadAction=MTLLoadActionClear;
+        pass.colorAttachments[0].clearColor=MTLClearColorMake(0,1,0,0); pass.colorAttachments[0].storeAction=MTLStoreActionStore;
+        id<MTLCommandBuffer> cmd=[queue commandBuffer];
+        id<MTLRenderCommandEncoder> enc=[cmd renderCommandEncoderWithDescriptor:pass];
+        [enc setRenderPipelineState:pipeline]; [enc setVertexBytes:block length:sizeof(block) atIndex:0];
+        [enc setVertexBytes:positions length:sizeof(positions) atIndex:3];
+        [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3]; [enc endEncoding]; finish(cmd);
+        uint8_t rgba[4];
+        [target getBytes:rgba bytesPerRow:4 fromRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0];
+        for(unsigned k=0; k<4; ++k) [values addObject:@(rgba[k])];
+        block[4]+=4;
+    }
+    return values;
+}
+
 static NSArray *khronosCompute(void) {
     uint32_t input[] = {3, 8, 15, 24, 0, 1, 2, 3};
     uint32_t initial[] = {99,99,99,99,99,99,99,99};
@@ -1892,6 +2128,23 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     else if ([kind isEqual:@"khronos-padded-structs"]) values = paddedStructCopies();
     else if ([kind isEqual:@"fixed-buffer"]) values = fixedBuffer();
     else if ([kind isEqual:@"subgroup"]) values = subgroupVotes();
+    else if ([kind isEqual:@"gpu-address"]) values = linkedAddresses();
+    else if ([kind isEqual:@"descriptor-record"]) values = descriptorRecord();
+    else if ([kind hasPrefix:@"khronos-address-table"]) values = khronosAddressTable();
+    else if ([kind isEqual:@"khronos-address-position"]) values = khronosAddressPosition();
+    else if ([kind isEqual:@"khronos-address-vertex"]) values = khronosAddressVertex();
+    else if ([kind isEqual:@"khronos-address-recursive"]) values = khronosAddressRecursive();
+    else if ([kind hasPrefix:@"khronos-descriptor-"]) values = khronosBufferDescriptors();
+    else if ([kind isEqual:@"khronos-inline-descriptors"]) values = inlineDescriptors();
+    else if ([kind isEqual:@"khronos-texture-descriptors"]) values = textureDescriptors();
+    else if ([kind isEqual:@"khronos-matrix-address-vertex"]) values = addressMatrixVertex();
+    else if ([kind isEqual:@"khronos-matrix-address-fragment"]) {
+        values = arrayFragmentPixel(@"khronosVertices", ^(id<MTLRenderCommandEncoder> enc) {
+            float a[16]={10,0,0,0,20,0,0,0,30,0,0,0,40}, b[16]={1,2,3,4};
+            [enc setFragmentBytes:a length:sizeof(a) atIndex:0];
+            [enc setFragmentBytes:b length:sizeof(b) atIndex:1];
+        });
+    }
     else if ([kind isEqual:@"khronos-simd-shuffle"] || [kind isEqual:@"khronos-simd-vote"] ||
              [kind isEqual:@"khronos-simd-ballot"]) values = khronosGroupCompute();
     else if ([kind hasPrefix:@"khronos-simd-"]) values = khronosGroupFragment();
