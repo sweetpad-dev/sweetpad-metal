@@ -193,6 +193,15 @@ def float_bits(t, base, n, words):
         else ("ushort", "0x8000u", "0x7c00u", "0x03ffu"))
     bits = unsigned + (str(n) if n > 1 else "")
     lines = []
+    for name, op, combine in (("isordered", "<=", "&"), ("isunordered", ">", "|")):
+        if name in words:
+            # Comparing magnitudes as unsigned bits preserves NaNs under fast math.
+            result = f"bool{n}" if n > 1 else "bool"
+            magnitude = "0x7fffffffu" if base == "float" else "0x7fffu"
+            lines.append(f"SP_INLINE {result} {name}({t} x, {t} y) {{ "
+                         f"{bits} a=__builtin_bit_cast({bits},x), b=__builtin_bit_cast({bits},y); "
+                         f"{bits} mask=({bits}){magnitude}, infinity=({bits}){exponent}; "
+                         f"return {result}(((a & mask) {op} infinity) {combine} ((b & mask) {op} infinity)); }}")
     if "copysign" in words:
         lines.append(f"SP_INLINE {t} copysign({t} x, {t} y) {{ {bits} mask=({bits}){sign}; "
                      f"{bits} v=(__builtin_bit_cast({bits}, x) & ~mask) | (__builtin_bit_cast({bits}, y) & mask); "

@@ -106,24 +106,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "1ca3077018d97fc8190e29e0b18d8930f94888734f9d1f2bcff585485cb1acd3": [
-    {
-      "diagnostic": "use of undeclared identifier 'isordered'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "asm/frag/undef-variable-store.asm.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "2cd60fec603222b6c3c57eaa66330cff9ddfd21603e991c80bf8386e91ba4c74": [
     {
       "diagnostic": "unsupported argument-buffer pointer 'coherent device SSBO*'",
@@ -301,24 +283,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "8ec52fa63dae9889cb7850e5243dfa6be692299c911edbb75e7e27178f537701": [
-    {
-      "diagnostic": "no viable conversion from 'int __attribute__((ext_vector_type(2)))' (vector of 2 'int' values) to 'bool2' (aka '__sp_bool_vector<2>')",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "asm/frag/unord-relational-op.relax-nan.asm.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "957b6746dcab1f00885f608eefe6a4a1e0246c91b2ee1ce9f3d3953daa4e3e25": [
     {
       "diagnostic": "unsupported Metal address-space parameter 'raytracing::acceleration_structure<raytracing::instancing>'",
@@ -393,24 +357,6 @@
       ],
       "paths": [
         "vert/sign-int-types.vert"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "a8b9c1c5f3dffe09a001891fb4f57bb38410e0831f3d048accddac663d6a72ee": [
-    {
-      "diagnostic": "use of undeclared identifier 'isordered'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "asm/frag/ord-not-equal.asm.frag"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"
@@ -555,24 +501,6 @@
       ],
       "paths": [
         "intel/shader-integer-functions2.asm.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "dacb758e88dee42443466cdc8a83bf0e4c00d5f845ff1ecd824250e7c5438399": [
-    {
-      "diagnostic": "use of undeclared identifier 'isunordered'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "asm/frag/unord-relational-op.asm.frag"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"

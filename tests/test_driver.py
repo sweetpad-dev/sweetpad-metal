@@ -165,6 +165,19 @@ class DriverTests(unittest.TestCase):
         self.assertIn('!"air.indirect_buffer"', ir)
         self.assertNotIn("@llvm.vector.reduce.or.v8i32", ir)
 
+    def test_boolean_comparison_conversions(self):
+        source = self.work / "comparison.metal"
+        start = ("#include <metal_stdlib>\nusing namespace metal;\n"
+                 "kernel void compare(constant float4 &a [[buffer(0)]], device uint *o [[buffer(1)]]) { ")
+        for statement in ("bool4 v = int4(1);", "bool4 v = float4(1);",
+                          "bool4 v = isordered(int4(1),int4(2));",
+                          "bool4 v = isunordered(float2(1),float4(2));"):
+            with self.subTest(statement=statement):
+                source.write_text(start + statement + " o[0] = v.x; }\n")
+                self.compile(source, "-std=metal4.1", success=False)
+        source.write_text(start + "float4 v=float4(a<a.yzwx); o[0]=uint(v.x); }\n")
+        self.compile(source, "-std=metal4.1")
+
     def test_interpolation_registrations(self):
         corpus = HERE / "upstream/spirv-cross/reference/shaders-msl"
         self.compile(corpus / "frag/interpolation-qualifiers.frag")

@@ -2,6 +2,7 @@
 
 import itertools
 import re
+import relations
 import threadgroup
 from dataclasses import dataclass
 from numerics import load_constant_fields, storage_operators
@@ -57,6 +58,7 @@ def boolean_vectors(scalars):
     # Metal stores each lane as a byte. LLVM 14 disallows bool as an
     # ext_vector_type element and represents comparison masks as signed lanes.
     lines = ["template<unsigned N> struct __sp_bool_vector;"]
+    lines.append("template<class T> SP_INLINE T __sp_mask_value(T v) { return v; }")
     for n in (2, 3, 4):
         name, fields = "bool" + str(n), "xyzw"[:n]
         parameters = ", ".join("bool " + c + "_" for c in fields)
@@ -77,6 +79,8 @@ def boolean_vectors(scalars):
             lines.append(f"explicit {cls}({base}{n} v) : {values} {{}}")
             lines.append(f"explicit operator {base}{n}() const {{ return {{{lanes}}}; }}")
         lines.append("};")
+        for base in ("char", "short", "int", "long"):
+            lines.append(f"SP_INLINE {name} __sp_mask_value({base}{n} v) {{ return {name}(v); }}")
         for op in ("==", "!=", "&", "|", "^", "&&", "||"):
             values = ", ".join(f"bool(a.{c} {op} b.{c})" for c in fields)
             lines.append(f"SP_INLINE {name} operator{op}({name} a, {name} b) {{ return {{{values}}}; }}")
@@ -327,7 +331,7 @@ def value_parameter_spaces(head, language):
     return re.sub(param, lower, head)
 
 
-def parse(source, language, *, native_vectors=False):
+def parse(source, language, *, native_vectors=False, comparison_scopes=None):
     # Inspect only declaration boundaries. Leave expressions and function bodies to Clang.
     structs, aliases, entries, chunks = {}, {}, [], []
     type_declarations = []
@@ -425,6 +429,8 @@ def parse(source, language, *, native_vectors=False):
                 declarations, body = threadgroup.storage(stage, m[3], body)
                 chunks.append(declarations)
                 head = "SP_INLINE " + m[2] + " __sp_body_" + m[3] + "(" + m[4] + ")"
+            if comparison_scopes is not None:
+                relations.add_scope(comparison_scopes, head, body)
             # Offer storage-qualified assignment for trivial aggregates. Template
             # overloads leave the implicit C++ special members and triviality intact.
             aggregate = re.fullmatch(

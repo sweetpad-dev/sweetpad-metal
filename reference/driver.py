@@ -15,6 +15,7 @@ from air import constant_tables, specialize_memory_copies, argument_activity
 import atomic
 import constants
 import layouts
+import relations
 import threadgroup
 from library import Module, TARGET, library, unresolved_symbols, wrapped
 from msl import ATTR, attributes, parse, split, stdlib
@@ -185,7 +186,9 @@ def compile_air(args, work):
                 "only placement construction in thread storage with a discarded result is implemented"
             )
     specialized, function_constants = constants.lower(pre)
-    structs, aliases, entries, source_text, declarations = parse(specialized, language, native_vectors=native)
+    comparison_scopes = set() if relations.needed(specialized) else None
+    structs, aliases, entries, source_text, declarations = parse(
+        specialized, language, native_vectors=native, comparison_scopes=comparison_scopes)
     md = Metadata()
     @cache
     def storage_record(name):
@@ -199,7 +202,7 @@ def compile_air(args, work):
     stages = [Stage(e, structs, aliases, md, storage_record) for e in entries]
     math = ["-ffast-math"] if args.math_mode == "fast" else ["-ffp-contract=off"]
     diag = ["--serialize-diagnostics", args.diagnostics] if args.diagnostics else []
-    if native and not function_constants:
+    if native and not function_constants and not comparison_scopes:
         direct = native_kernel_ir(entries, base, bundled_llvm() / "resources/include", source,
                                    [f"-D__METAL_VERSION__={version}", *defines, *math, *diag])
         if direct is not None:
@@ -263,6 +266,8 @@ def compile_air(args, work):
         return "[[clang::optnone]]" if retained else ""
 
     body_source = ATTR.sub(emit_clang_attributes, source_text)
+    if comparison_scopes:
+        body_source = "\n".join((relations.BEGIN, body_source, relations.END))
     qualified_methods = bool(
         re.search(r"\)\s*(?:const\s+)?(?:threadgroup|thread|device|constant)\s*[{;]", pre)
     )
@@ -295,7 +300,7 @@ def compile_air(args, work):
     def frontend(qualified, storage_copies, constant_copies):
         src.write_text(
             stdlib(language, qualified, storage_copies, constant_copies=constant_copies, math_available=not texture_header_only,
-                   bool_vectors=bool(re.search(r"\bbool[234]\b|\bvec\s*<\s*bool\s*,", pre)))
+                   bool_vectors=comparison_scopes is not None or bool(re.search(r"\bbool[234]\b|\bvec\s*<\s*bool\s*,", pre)))
             + aggregates(pre, storage_copies)
             + implementation
         )
@@ -305,6 +310,9 @@ def compile_air(args, work):
             if qualified
             else base
         )
+        if comparison_scopes:
+            relations.lower(src, [*compiler, f"-D__METAL_VERSION__={version}",
+                                  "-Xclang", "-cl-single-precision-constant"], comparison_scopes, run)
         return run(
             [
                 *compiler,

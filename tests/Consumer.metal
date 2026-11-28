@@ -17,6 +17,25 @@ vertex KhronosVertex khronosVertices(uint i [[vertex_id]]) {
     return {float4(p[i], 0, 1), float4(0.25, 0.5, 0.75, 1)};
 }
 struct CopiedVertex { float4 color [[user(locn1)]]; };
+struct ComparisonVertex {
+    float4 position [[position]];
+    float a [[user(locn0)]], b [[user(locn1)]];
+    float4 va [[user(locn2)]], vb [[user(locn3)]];
+};
+vertex ComparisonVertex comparisonVertices(uint i [[vertex_id]]) {
+    const float2 p[] = {float2(-1,-1), float2(3,-1), float2(-1,3)};
+    return {float4(p[i],0,1), 2, 1, float4(0,-2,3,4), float4(0,5,3,1)};
+}
+struct WideComparisonVertex {
+    float4 position [[position]];
+    float2 a [[user(locn2)]], b [[user(locn3)]];
+    float3 c [[user(locn4)]], d [[user(locn5)]];
+    float4 e [[user(locn6)]], f [[user(locn7)]];
+};
+vertex WideComparisonVertex wideComparisonVertices(uint i [[vertex_id]]) {
+    const float2 p[] = {float2(-1,-1), float2(3,-1), float2(-1,3)};
+    return {float4(p[i],0,1), float2(1), float2(2), float3(3), float3(4), float4(5), float4(6)};
+}
 fragment float4 addressColor(KhronosVertex in [[stage_in]]) { return in.accum; }
 struct ScalarVertex { float value [[user(locn0)]]; };
 fragment float4 addressScalarColor(ScalarVertex in [[stage_in]]) { return float4(in.value, 0, 0, 1); }

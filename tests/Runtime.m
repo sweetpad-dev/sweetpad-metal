@@ -629,7 +629,8 @@ static NSArray *khronosModfAttachments(void) {
     return values;
 }
 
-static NSArray *arrayFragmentPixel(NSString *vertex, void (^configure)(id<MTLRenderCommandEncoder>)) {
+static NSArray *fragmentPixel(NSString *vertex, id<MTLFunction> fragment,
+                              void (^configure)(id<MTLRenderCommandEncoder>)) {
     MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA32Float
         width:1 height:1 mipmapped:NO];
     td.usage = MTLTextureUsageRenderTarget;
@@ -638,7 +639,7 @@ static NSArray *arrayFragmentPixel(NSString *vertex, void (^configure)(id<MTLRen
     MTLRenderPipelineDescriptor *pipeline = [MTLRenderPipelineDescriptor new];
     pipeline.colorAttachments[0].pixelFormat = td.pixelFormat;
     pipeline.vertexFunction = function(consumer, vertex);
-    pipeline.fragmentFunction = function(candidate, @"main0");
+    pipeline.fragmentFunction = fragment;
     NSError *error = nil;
     id<MTLRenderPipelineState> state = [gpu newRenderPipelineStateWithDescriptor:pipeline error:&error];
     require(state != nil, error.description);
@@ -657,6 +658,29 @@ static NSArray *arrayFragmentPixel(NSString *vertex, void (^configure)(id<MTLRen
     float pixel[4];
     [target getBytes:pixel bytesPerRow:sizeof(pixel) fromRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0];
     return @[@(pixel[0]),@(pixel[1]),@(pixel[2]),@(pixel[3])];
+}
+
+static NSArray *arrayFragmentPixel(NSString *vertex, void (^configure)(id<MTLRenderCommandEncoder>)) {
+    return fragmentPixel(vertex, function(candidate, @"main0"), configure);
+}
+
+static NSArray *comparisonPixels(void) {
+    if (![kind hasPrefix:@"khronos-rel-unordered"])
+        return arrayFragmentPixel(@"comparisonVertices", nil);
+    NSMutableArray *values = [NSMutableArray new];
+    for (unsigned run=0; run<2; ++run) {
+        MTLFunctionConstantValues *constants = [MTLFunctionConstantValues new];
+        if (run) {
+            float a = 7, b = -2;
+            [constants setConstantValue:&a type:MTLDataTypeFloat atIndex:1];
+            [constants setConstantValue:&b type:MTLDataTypeFloat atIndex:2];
+        }
+        NSError *error = nil;
+        id<MTLFunction> f = [candidate newFunctionWithName:@"main0" constantValues:constants error:&error];
+        require(f != nil, error.description);
+        [values addObjectsFromArray:fragmentPixel(@"wideComparisonVertices", f, nil)];
+    }
+    return values;
 }
 
 static NSArray *khronosGatherOffsets(void) {
@@ -2113,6 +2137,12 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     else if ([kind isEqual:@"packed-vectors"]) values = packedVectors();
     else if ([kind isEqual:@"fast-math"]) values = fastMath();
     else if ([kind isEqual:@"high-multiply"]) values = highMultiply();
+    else if ([kind isEqual:@"relations"]) {
+        const uint32_t input[] = {0x3f800000,0x7fc12345,0x7f800000,0x80000000,0x40000000,0x3f800000,0x7fc00001,0,
+                                  0x7e01,0x3c00,0x7c00,0x8000,0,0x4000,0x7e02,0x7c00,1,1};
+        values = wordProbe(@"relations", input, sizeof(input), 10);
+    }
+    else if ([kind hasPrefix:@"khronos-rel-"]) values = comparisonPixels();
     else if ([kind isEqual:@"float-classification"]) values = floatClassification();
     else if ([kind isEqual:@"fractional-parts"] || [kind isEqual:@"khronos-modf"]) {
         const uint32_t bits[] = {0xbfe00000,0x80000000,0x7f800000,0xc0400000};
