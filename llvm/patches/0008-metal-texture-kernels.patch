@@ -1,0 +1,215 @@
+diff --git a/clang/include/clang/Basic/Attr.td b/clang/include/clang/Basic/Attr.td
+index be56373..1d5adef 100644
+--- a/clang/include/clang/Basic/Attr.td
++++ b/clang/include/clang/Basic/Attr.td
+@@ -328,6 +328,7 @@ def HIP : LangOpt<"HIP">;
+ def SYCL : LangOpt<"SYCLIsDevice">;
+ def COnly : LangOpt<"", "!LangOpts.CPlusPlus">;
+ def CPlusPlus : LangOpt<"CPlusPlus">;
++def Metal : LangOpt<"Metal">;
+ def OpenCL : LangOpt<"OpenCL">;
+ def RenderScript : LangOpt<"RenderScript">;
+ def ObjC : LangOpt<"ObjC">;
+@@ -1221,6 +1222,14 @@ def OpenCLKernel : InheritableAttr {
+   let SimpleHandler = 1;
+ }
+ 
++def MetalResourceBinding : InheritableParamAttr {
++  let Spellings = [CXX11<"", "buffer">, CXX11<"", "texture">, CXX11<"", "sampler">];
++  let Subjects = SubjectList<[ParmVar], ErrorDiag>;
++  let LangOpts = [Metal];
++  let Args = [UnsignedArgument<"Index">];
++  let Documentation = [Undocumented];
++}
++
+ def OpenCLUnrollHint : StmtAttr {
+   let Spellings = [GNU<"opencl_unroll_hint">];
+   let Subjects = SubjectList<[ForStmt, CXXForRangeStmt, WhileStmt, DoStmt],
+diff --git a/clang/include/clang/Basic/Builtins.def b/clang/include/clang/Basic/Builtins.def
+index bda59b7..c075452 100644
+--- a/clang/include/clang/Basic/Builtins.def
++++ b/clang/include/clang/Basic/Builtins.def
+@@ -1678,6 +1678,14 @@ LANGBUILTIN(__builtin_metal_wg_barrier, "vUiUiUi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_simd_barrier, "vUiUiUi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_atomic_fence, "vUiUiUi", "n", METAL_LANG)
+ 
++LANGBUILTIN(__builtin_metal_read_2d_f32, "E4fv*1v*2E2UiE2iUiUi", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_read_2d_i16_f32, "E4fv*1v*2E2UsE2sUsUi", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_read_ms_f32, "E4fv*1v*2E2UiUiUi", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_read_ms_i16_f32, "E4fv*1v*2E2UsUsUi", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_read_ms_array_f32, "E4fv*1v*2E2UiUiUiUi", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_read_ms_array_i16_f32, "E4fv*1v*2E2UsUsUsUi", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_sample_2d_f32, "E4fv*1v*2E2fbE2ibffUi", "n", METAL_LANG)
++
+ // Builtins for os_log/os_trace
+ BUILTIN(__builtin_os_log_format_buffer_size, "zcC*.", "p:0:nut")
+ BUILTIN(__builtin_os_log_format, "v*v*cC*.", "p:0:nt")
+diff --git a/clang/include/clang/Basic/TokenKinds.def b/clang/include/clang/Basic/TokenKinds.def
+index e55244e..908b26b 100644
+--- a/clang/include/clang/Basic/TokenKinds.def
++++ b/clang/include/clang/Basic/TokenKinds.def
+@@ -580,7 +580,7 @@ ALIAS("private", __private          , KEYOPENCLC)
+ ALIAS("generic", __generic          , KEYOPENCLC | KEYOPENCLCXX)
+ // OpenCL function qualifiers
+ KEYWORD(__kernel                    , KEYOPENCLC | KEYOPENCLCXX)
+-ALIAS("kernel", __kernel            , KEYOPENCLC | KEYOPENCLCXX)
++ALIAS("kernel", __kernel            , KEYOPENCLC | KEYOPENCLCXX | KEYMETAL)
+ // OpenCL access qualifiers
+ KEYWORD(__read_only                 , KEYOPENCLC | KEYOPENCLCXX)
+ KEYWORD(__write_only                , KEYOPENCLC | KEYOPENCLCXX)
+diff --git a/clang/lib/AST/Mangle.cpp b/clang/lib/AST/Mangle.cpp
+index 984da99..2308a3e 100644
+--- a/clang/lib/AST/Mangle.cpp
++++ b/clang/lib/AST/Mangle.cpp
+@@ -106,6 +106,8 @@ static CCMangling getCallingConvMangling(const ASTContext &Context,
+ 
+ bool MangleContext::shouldMangleDeclName(const NamedDecl *D) {
+   const ASTContext &ASTContext = getASTContext();
++  if (ASTContext.getLangOpts().Metal && D->hasAttr<OpenCLKernelAttr>())
++    return false;
+ 
+   CCMangling CC = getCallingConvMangling(ASTContext, D);
+   if (CC != CCM_Other)
+diff --git a/clang/lib/Basic/IdentifierTable.cpp b/clang/lib/Basic/IdentifierTable.cpp
+index b86cb7a..3b114e1 100644
+--- a/clang/lib/Basic/IdentifierTable.cpp
++++ b/clang/lib/Basic/IdentifierTable.cpp
+@@ -108,6 +108,7 @@ namespace {
+     KEYOPENCLCXX  = 0x400000,
+     KEYMSCOMPAT   = 0x800000,
+     KEYSYCL       = 0x1000000,
++    KEYMETAL      = 0x2000000,
+     KEYALLCXX = KEYCXX | KEYCXX11 | KEYCXX20,
+     KEYALL = (0x1ffffff & ~KEYNOMS18 &
+               ~KEYNOOPENCL) // KEYNOMS18 and KEYNOOPENCL are used to exclude.
+@@ -142,6 +143,7 @@ static KeywordStatus getKeywordStatus(const LangOptions &LangOpts,
+   if (LangOpts.Char8 && (Flags & CHAR8SUPPORT)) return KS_Enabled;
+   if (LangOpts.AltiVec && (Flags & KEYALTIVEC)) return KS_Enabled;
+   if (LangOpts.ZVector && (Flags & KEYZVECTOR)) return KS_Enabled;
++  if (LangOpts.Metal && (Flags & KEYMETAL)) return KS_Enabled;
+   if (LangOpts.OpenCL && !LangOpts.OpenCLCPlusPlus && (Flags & KEYOPENCLC))
+     return KS_Enabled;
+   if (LangOpts.OpenCLCPlusPlus && (Flags & KEYOPENCLCXX)) return KS_Enabled;
+diff --git a/clang/lib/CodeGen/CGBuiltin.cpp b/clang/lib/CodeGen/CGBuiltin.cpp
+index 6f7e3c6..c5dfeea 100644
+--- a/clang/lib/CodeGen/CGBuiltin.cpp
++++ b/clang/lib/CodeGen/CGBuiltin.cpp
+@@ -3015,6 +3015,75 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
+     Function *F = CGM.getIntrinsic(Intrinsic::prefetch, Address->getType());
+     return RValue::get(Builder.CreateCall(F, {Address, RW, Locality, Data}));
+   }
++  case Builtin::BI__builtin_metal_read_2d_f32:
++  case Builtin::BI__builtin_metal_read_2d_i16_f32:
++  case Builtin::BI__builtin_metal_read_ms_f32:
++  case Builtin::BI__builtin_metal_read_ms_i16_f32:
++  case Builtin::BI__builtin_metal_read_ms_array_f32:
++  case Builtin::BI__builtin_metal_read_ms_array_i16_f32:
++  case Builtin::BI__builtin_metal_sample_2d_f32: {
++    StringRef Handle, Operation;
++    switch (BuiltinID) {
++    case Builtin::BI__builtin_metal_read_2d_f32:
++      Handle = "struct._texture_2d_t";
++      Operation = "air.read_texture_2d.v4f32";
++      break;
++    case Builtin::BI__builtin_metal_read_2d_i16_f32:
++      Handle = "struct._texture_2d_t";
++      Operation = "air.read_texture_2d.i16.v4f32";
++      break;
++    case Builtin::BI__builtin_metal_read_ms_f32:
++      Handle = "struct._texture_2d_ms_t";
++      Operation = "air.read_texture_2d_ms.v4f32";
++      break;
++    case Builtin::BI__builtin_metal_read_ms_i16_f32:
++      Handle = "struct._texture_2d_ms_t";
++      Operation = "air.read_texture_2d_ms.i16.v4f32";
++      break;
++    case Builtin::BI__builtin_metal_read_ms_array_f32:
++      Handle = "struct._texture_2d_ms_array_t";
++      Operation = "air.read_texture_2d_ms_array.v4f32";
++      break;
++    case Builtin::BI__builtin_metal_read_ms_array_i16_f32:
++      Handle = "struct._texture_2d_ms_array_t";
++      Operation = "air.read_texture_2d_ms_array.i16.v4f32";
++      break;
++    case Builtin::BI__builtin_metal_sample_2d_f32:
++      Handle = "struct._texture_2d_t";
++      Operation = "air.sample_texture_2d.v4f32";
++      break;
++    default: llvm_unreachable("not a Metal texel operation");
++    }
++    llvm::LLVMContext &Ctx = CGM.getLLVMContext();
++    auto HandleType = [&](StringRef Name, unsigned Space) {
++      auto *T = llvm::StructType::getTypeByName(Ctx, Name);
++      if (!T)
++        T = llvm::StructType::create(Ctx, Name);
++      return llvm::PointerType::get(T, Space);
++    };
++    SmallVector<Value *, 12> Args;
++    for (const Expr *Arg : E->arguments())
++      Args.push_back(EmitScalarExpr(Arg));
++    Args[0] = Builder.CreateBitCast(Args[0], HandleType(Handle, 1));
++    Args[1] = Builder.CreateBitCast(Args[1], HandleType("struct._sampler_t", 2));
++    SmallVector<llvm::Type *, 12> Types;
++    for (Value *V : Args)
++      Types.push_back(V->getType());
++    // AIR returns the texel and a residency byte directly, independent of
++    // the C++ ABI for structures. The color read exposes only the texel.
++    auto *Result = llvm::StructType::get(Ctx, {ConvertType(E->getType()), Int8Ty});
++    auto Callee = CGM.getModule().getOrInsertFunction(
++        Operation, llvm::FunctionType::get(Result, Types, false));
++    auto *F = cast<llvm::Function>(Callee.getCallee());
++    F->setDoesNotThrow();
++    F->setOnlyReadsMemory();
++    F->setOnlyAccessesArgMemory();
++    F->setConvergent();
++    F->addFnAttr(llvm::Attribute::WillReturn);
++    auto *Call = Builder.CreateCall(Callee, Args);
++    Call->setAttributes(F->getAttributes());
++    return RValue::get(Builder.CreateExtractValue(Call, 0));
++  }
+   case Builtin::BI__builtin_metal_wg_barrier:
+   case Builtin::BI__builtin_metal_simd_barrier:
+   case Builtin::BI__builtin_metal_atomic_fence: {
+diff --git a/clang/lib/CodeGen/CodeGenModule.cpp b/clang/lib/CodeGen/CodeGenModule.cpp
+index 2777fc2..c82b4f1 100644
+--- a/clang/lib/CodeGen/CodeGenModule.cpp
++++ b/clang/lib/CodeGen/CodeGenModule.cpp
+@@ -5052,6 +5052,21 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
+ 
+   setNonAliasAttributes(GD, Fn);
+   SetLLVMFunctionAttributesForDefinition(D, Fn);
++  if (getLangOpts().Metal && D->hasAttr<OpenCLKernelAttr>()) {
++    // Record source indices before the SPIR ABI coerces aggregate handles.
++    llvm::SmallVector<llvm::Metadata *, 8> Bindings;
++    llvm::LLVMContext &Ctx = getLLVMContext();
++    auto Index = [&](unsigned N) {
++      return llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(Int32Ty, N));
++    };
++    for (const ParmVarDecl *P : D->parameters()) {
++      if (const auto *A = P->getAttr<MetalResourceBindingAttr>())
++        Bindings.push_back(llvm::MDNode::get(Ctx, {
++            Index(P->getFunctionScopeIndex()), llvm::MDString::get(Ctx, A->getSpelling()),
++            Index(A->getIndex()), llvm::MDString::get(Ctx, P->getName())}));
++    }
++    Fn->setMetadata("sweetpad.metal.kernel", llvm::MDNode::get(Ctx, Bindings));
++  }
+ 
+   if (const ConstructorAttr *CA = D->getAttr<ConstructorAttr>())
+     AddGlobalCtor(Fn, CA->getPriority());
+diff --git a/clang/lib/Sema/SemaDeclAttr.cpp b/clang/lib/Sema/SemaDeclAttr.cpp
+index e76e7c6..214ed3b 100644
+--- a/clang/lib/Sema/SemaDeclAttr.cpp
++++ b/clang/lib/Sema/SemaDeclAttr.cpp
+@@ -8444,6 +8444,12 @@ static void ProcessDeclAttribute(Sema &S, Scope *scope, Decl *D,
+   case ParsedAttr::AT_ReqdWorkGroupSize:
+     handleWorkGroupSize<ReqdWorkGroupSizeAttr>(S, D, AL);
+     break;
++  case ParsedAttr::AT_MetalResourceBinding: {
++    uint32_t Index;
++    if (checkUInt32Argument(S, AL, AL.getArgAsExpr(0), Index, 1, true))
++      D->addAttr(::new (S.Context) MetalResourceBindingAttr(S.Context, AL, Index));
++    break;
++  }
+   case ParsedAttr::AT_OpenCLIntelReqdSubGroupSize:
+     handleSubGroupSize(S, D, AL);
+     break;

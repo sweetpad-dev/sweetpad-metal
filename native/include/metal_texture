@@ -1,0 +1,129 @@
+#ifndef SWEETPAD_METAL_TEXTURE
+#define SWEETPAD_METAL_TEXTURE
+#ifndef __SWEETPAD_METAL__
+#error "metal_texture requires the Metal language"
+#endif
+
+#define device __attribute__((address_space(1)))
+#define constant const __attribute__((address_space(2)))
+
+struct _texture_2d_t;
+struct _texture_2d_ms_t;
+struct _texture_2d_ms_array_t;
+struct _sampler_t;
+
+namespace metal {
+using uint = unsigned int;
+using ushort = unsigned short;
+using int2 = int __attribute__((ext_vector_type(2)));
+using short2 = short __attribute__((ext_vector_type(2)));
+using uint2 = uint __attribute__((ext_vector_type(2)));
+using ushort2 = ushort __attribute__((ext_vector_type(2)));
+using float2 = float __attribute__((ext_vector_type(2)));
+using float4 = float __attribute__((ext_vector_type(4)));
+enum class access { sample, read, write, read_write };
+
+namespace __texture {
+using sampler_handle = _sampler_t __attribute__((address_space(2))) *;
+using plane = _texture_2d_t device *;
+using multisample = _texture_2d_ms_t device *;
+using multisample_array = _texture_2d_ms_array_t device *;
+sampler_handle read_sampler() asm("air.get_read_sampler") __attribute__((const));
+void write(plane, uint2, float4, uint, uint) asm("air.write_texture_2d.v4f32");
+void write(plane, ushort2, float4, ushort, uint) asm("air.write_texture_2d.i16.v4f32");
+uint width(plane, uint) asm("air.get_width_texture_2d") __attribute__((pure));
+uint height(plane, uint) asm("air.get_height_texture_2d") __attribute__((pure));
+uint width(multisample) asm("air.get_width_texture_2d_ms") __attribute__((pure));
+uint height(multisample) asm("air.get_height_texture_2d_ms") __attribute__((pure));
+uint samples(multisample) asm("air.get_num_samples_texture_2d_ms") __attribute__((pure));
+uint width(multisample_array) asm("air.get_width_texture_2d_ms_array") __attribute__((pure));
+uint height(multisample_array) asm("air.get_height_texture_2d_ms_array") __attribute__((pure));
+uint samples(multisample_array) asm("air.get_num_samples_texture_2d_ms_array") __attribute__((pure));
+uint layers(multisample_array) asm("air.get_array_size_texture_2d_ms_array") __attribute__((pure));
+}
+
+struct sampler { __texture::sampler_handle __handle; };
+struct level { float value; explicit level(float v) : value(v) {} };
+struct bias { float value; explicit bias(float v) : value(v) {} };
+
+template<class T, access A = access::sample> struct texture2d {
+    static_assert(__is_same(T, float), "native texture2d element type is not implemented");
+    __texture::plane __handle;
+
+    uint get_width(uint lod = 0) const { return __texture::width(__handle, lod); }
+    uint get_height(uint lod = 0) const { return __texture::height(__handle, lod); }
+
+    float4 read(uint2 p, uint lod = 0) const __attribute__((enable_if(A != access::write, "read access required"))) {
+        return __builtin_metal_read_2d_f32(__handle, __texture::read_sampler(), p, int2{}, lod, uint(A));
+    }
+    float4 read(ushort2 p, ushort lod = 0) const __attribute__((enable_if(A != access::write, "read access required"))) {
+        return __builtin_metal_read_2d_i16_f32(__handle, __texture::read_sampler(), p, short2{}, lod, uint(A));
+    }
+#if __METAL_VERSION__ >= 410
+    float4 read(sampler s, int2 p, int2 offset = {}, uint lod = 0) const
+        __attribute__((enable_if(A != access::write, "read access required"))) {
+        return __builtin_metal_read_2d_f32(__handle, s.__handle, (uint2)p, offset, lod, uint(A));
+    }
+#endif
+    void write(float4 v, uint2 p, uint lod = 0) const
+        __attribute__((enable_if(A == access::write || A == access::read_write, "write access required"))) {
+        __texture::write(__handle, p, v, lod, uint(A));
+    }
+    void write(float4 v, ushort2 p, ushort lod = 0) const
+        __attribute__((enable_if(A == access::write || A == access::read_write, "write access required"))) {
+        __texture::write(__handle, p, v, lod, uint(A));
+    }
+    float4 sample(sampler s, float2 uv, int2 offset = {}) const
+        __attribute__((enable_if(A == access::sample, "sample access required"))) {
+        return __builtin_metal_sample_2d_f32(__handle, s.__handle, uv, true, offset, false, 0.f, 0.f, uint(A));
+    }
+    float4 sample(sampler s, float2 uv, level l, int2 offset = {}) const
+        __attribute__((enable_if(A == access::sample, "sample access required"))) {
+        return __builtin_metal_sample_2d_f32(__handle, s.__handle, uv, true, offset, true, l.value, 0.f, uint(A));
+    }
+    float4 sample(sampler s, float2 uv, bias b, int2 offset = {}) const
+        __attribute__((enable_if(A == access::sample, "sample access required"))) {
+        return __builtin_metal_sample_2d_f32(__handle, s.__handle, uv, true, offset, false, b.value, 0.f, uint(A));
+    }
+};
+
+template<class T, access A = access::read> struct texture2d_ms {
+    static_assert(__is_same(T, float) && A == access::read, "native multisample texture requires read-only float");
+    __texture::multisample __handle;
+    uint get_width() const { return __texture::width(__handle); }
+    uint get_height() const { return __texture::height(__handle); }
+    uint get_num_samples() const { return __texture::samples(__handle); }
+    float4 read(uint2 p, uint sample) const {
+        return __builtin_metal_read_ms_f32(__handle, __texture::read_sampler(), p, sample, uint(A));
+    }
+    float4 read(ushort2 p, ushort sample) const {
+        return __builtin_metal_read_ms_i16_f32(__handle, __texture::read_sampler(), p, sample, uint(A));
+    }
+#if __METAL_VERSION__ >= 410
+    float4 read(sampler s, int2 p, uint sample) const {
+        return __builtin_metal_read_ms_f32(__handle, s.__handle, (uint2)p, sample, uint(A));
+    }
+#endif
+};
+
+template<class T, access A = access::read> struct texture2d_ms_array {
+    static_assert(__is_same(T, float) && A == access::read, "native multisample texture requires read-only float");
+    __texture::multisample_array __handle;
+    uint get_width() const { return __texture::width(__handle); }
+    uint get_height() const { return __texture::height(__handle); }
+    uint get_num_samples() const { return __texture::samples(__handle); }
+    uint get_array_size() const { return __texture::layers(__handle); }
+    float4 read(uint2 p, uint slice, uint sample) const {
+        return __builtin_metal_read_ms_array_f32(__handle, __texture::read_sampler(), p, slice, sample, uint(A));
+    }
+    float4 read(ushort2 p, ushort slice, ushort sample) const {
+        return __builtin_metal_read_ms_array_i16_f32(__handle, __texture::read_sampler(), p, slice, sample, uint(A));
+    }
+#if __METAL_VERSION__ >= 410
+    float4 read(sampler s, int2 p, uint slice, uint sample) const {
+        return __builtin_metal_read_ms_array_f32(__handle, s.__handle, (uint2)p, slice, sample, uint(A));
+    }
+#endif
+};
+}
+#endif
