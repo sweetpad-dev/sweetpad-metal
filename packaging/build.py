@@ -17,11 +17,30 @@ HOSTS = {("Darwin", "arm64"): "macos-arm64", ("Linux", "aarch64"): "linux-arm64"
          ("Linux", "x86_64"): "linux-x86_64"}
 
 
+def header_hashes(directory):
+    return {path.relative_to(directory).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for path in directory.rglob("*") if path.is_file()}
+
+
+def toolchain_inputs(toolchain):
+    expected = header_hashes(ROOT / "native/include")
+    actual = header_hashes(toolchain / "resources/include")
+    changed = sorted(name for name in expected.keys() | actual.keys() if expected.get(name) != actual.get(name))
+    if changed:
+        raise ValueError("staged Metal headers differ from the release source: " + ", ".join(changed))
+    patch_dir = ROOT / "llvm/patches"
+    patches = [(name, hashlib.sha256((patch_dir / name).read_bytes()).hexdigest())
+               for name in (ROOT / "llvm/series").read_text().splitlines()]
+    return {name: hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            for name, value in (("metalHeadersSha256", expected), ("llvmPatchSeriesSha256", patches))}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("toolchain", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
+    inputs = toolchain_inputs(args.toolchain)
     host = HOSTS[(platform.system(), platform.machine())]
     version = (ROOT / "VERSION").read_text().strip()
     name = f"sweetpad-metal-{version}-{host}"
@@ -38,7 +57,9 @@ def main():
         (bundle / "bin" / alias).symlink_to("sweetpad-metal")
     shutil.copytree(args.toolchain, bundle / "libexec/llvm", symlinks=True)
     (bundle / "llvm").mkdir()
-    for filename in ("llvm/REVISION", "VERSION", "LICENSE"):
+    (bundle / "coverage").mkdir()
+    for filename in ("llvm/REVISION", "VERSION", "LICENSE", "coverage/current.json",
+                     "coverage/gaps.json", "coverage/registrations.json"):
         shutil.copy(ROOT / filename, bundle / filename)
     licenses = bundle / "licenses"
     licenses.mkdir()
@@ -63,6 +84,7 @@ def main():
     (bundle / "manifest.json").write_text(json.dumps({
         "version": version, "host": host, "commit": revision,
         "llvm": (bundle / "llvm/REVISION").read_text().strip(),
+        **inputs,
         "python": platform.python_version(), "pyinstaller": package.version}, indent=2) + "\n")
     archive = directory / (name + ".tar.gz")
     with tarfile.open(archive, "w:gz", compresslevel=6) as out:
