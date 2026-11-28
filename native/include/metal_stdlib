@@ -1,0 +1,4 @@
+#ifndef SWEETPAD_NATIVE_METAL_STDLIB
+#define SWEETPAD_NATIVE_METAL_STDLIB
+#include <metal_texture>
+#endif

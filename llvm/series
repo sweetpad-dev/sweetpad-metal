@@ -5,3 +5,4 @@
 0005-metal-discard-return.patch
 0006-metal-vector-constructors.patch
 0007-metal-vector-components.patch
+0008-metal-texture-kernels.patch
