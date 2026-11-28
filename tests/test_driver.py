@@ -134,6 +134,25 @@ class DriverTests(unittest.TestCase):
                 self.assertIn(diagnostic, self.compile(shader, out=out, success=False).stderr)
                 self.assertEqual(out.read_bytes(), b"previous successful build")
 
+    def test_texture_header_integer_widths_and_version(self):
+        self.compile(HERE / "TextureShapes.metal")
+        ir = self.air_ir()
+        for name in ("read_texture_1d.i16.v4f32", "read_texture_3d.v4f32", "sample_texture_cube_grad.v4f32"):
+            self.assertIn("@air." + name + "(", ir)
+        self.compile(HERE / "MultisampleSampler.metal", "-std=metal4.1")
+        ir = self.air_ir()
+        self.assertIn("@air.read_texture_2d_ms_array.v4f32(", ir)
+        self.assertNotIn("@air.get_read_sampler", ir)
+        self.assertIn("read", self.compile(HERE / "MultisampleSampler.metal", "-std=metal4.0", success=False).stderr)
+        reduced = self.work / "texture.metal"
+        for expression, diagnostic in (("image.read(1)", "ambiguous"), ("image.read(1u, i)", "constant zero"),
+                                      ("image.get_width(1u)", "constant zero"), ("dot(float2(1),float2(1))", "dot")):
+            with self.subTest(expression=expression):
+                reduced.write_text("#include <metal_texture>\nusing namespace metal; "
+                                   "fragment float4 f(texture1d<float> image [[texture(0)]], "
+                                   "constant uint &i [[buffer(0)]]) { return float4(" + expression + "); }")
+                self.assertIn(diagnostic, self.compile(reduced, success=False).stderr)
+
     def test_grid_region_declarations(self):
         shader = self.work / "region.metal"
         for parameters, error in (

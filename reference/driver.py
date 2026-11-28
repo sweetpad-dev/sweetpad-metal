@@ -110,10 +110,12 @@ def compile_air(args, work):
     if std[1] and (std[1] == "macos") != ("macosx" in triple):
         raise ValueError("Metal standard and deployment platform disagree")
     source = args.inputs[0]
-    for name in ("metal_stdlib", "metal_atomic", "metal_raytracing", "simd/simd.h"):
+    for name in ("metal_stdlib", "metal_texture", "metal_atomic", "metal_raytracing", "simd/simd.h"):
         header = work / name
         header.parent.mkdir(exist_ok=True)
         header.touch()
+        if name in ("metal_stdlib", "metal_texture"):
+            header.write_text(f"#pragma sweetpad_header {name}\n")
         if name == "simd/simd.h":
             header.write_text("\n".join(
                 f"#define vector_{base}{lanes} {base}{lanes}"
@@ -143,6 +145,7 @@ def compile_air(args, work):
             source,
         ]
     ).decode()
+    texture_header_only = "#pragma sweetpad_header metal_texture" in pre and "#pragma sweetpad_header metal_stdlib" not in pre
     pre = resolve_binding_indices(pre, base)
     if re.search(r"\bdouble\b", pre):
         raise ValueError("double is not a supported Metal value type")
@@ -222,7 +225,7 @@ def compile_air(args, work):
     qualified_methods |= bool(re.search(r"\barray\s*<\s*(?:metal::)?(?:texture\w*|depth\w*|sampler)\b", pre))
     textures, depth_wrappers = texture_library(pre)
     implementation = (
-        functions(pre, args.fmetal_math_fp32_functions == "fast")
+        functions("" if texture_header_only else pre, args.fmetal_math_fp32_functions == "fast")
         + GPU_TYPES
         + interpolants(pre)
         + textures
@@ -242,7 +245,7 @@ def compile_air(args, work):
 
     def frontend(qualified, storage_copies=False):
         src.write_text(
-            stdlib(language, qualified, storage_copies)
+            stdlib(language, qualified, storage_copies, math_available=not texture_header_only)
             + aggregates(pre, storage_copies)
             + implementation
         )

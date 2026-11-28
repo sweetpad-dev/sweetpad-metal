@@ -192,6 +192,101 @@ static NSArray *textureAtomics(void) {
     return values;
 }
 
+static id<MTLTexture> cubeTexture(NSUInteger width, NSUInteger cubes, NSUInteger levels, MTLTextureUsage usage) {
+    MTLTextureDescriptor *d = [MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:MTLPixelFormatR8Unorm
+        size:width mipmapped:levels > 1];
+    if (cubes > 1) d.textureType = MTLTextureTypeCubeArray;
+    d.arrayLength = cubes;
+    d.mipmapLevelCount = levels;
+    d.storageMode = MTLStorageModeShared;
+    d.usage = usage;
+    return [gpu newTextureWithDescriptor:d];
+}
+
+static NSArray *khronosCubeCopy(void) {
+    id<MTLTexture> src = cubeTexture(16, 2, 1, MTLTextureUsageShaderRead);
+    id<MTLTexture> dst = cubeTexture(16, 2, 1, MTLTextureUsageShaderWrite);
+    uint8_t bytes[256];
+    MTLRegion region = MTLRegionMake2D(0,0,16,16);
+    for (unsigned slice=0; slice<12; ++slice) {
+        for (unsigned i=0; i<256; ++i) bytes[i] = (uint8_t)(13*slice + i);
+        [src replaceRegion:region mipmapLevel:0 slice:slice withBytes:bytes bytesPerRow:16 bytesPerImage:256];
+        memset(bytes, 71, sizeof(bytes));
+        [dst replaceRegion:region mipmapLevel:0 slice:slice withBytes:bytes bytesPerRow:16 bytesPerImage:256];
+    }
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    [enc setComputePipelineState:computePipeline(function(candidate, @"main0"), nil)];
+    [enc setTexture:src atIndex:0];
+    [enc setTexture:dst atIndex:1];
+    [enc dispatchThreads:MTLSizeMake(1,1,1) threadsPerThreadgroup:MTLSizeMake(1,1,1)];
+    [enc endEncoding];
+    finish(cmd);
+    unsigned changed = 0;
+    uint8_t copied = 0;
+    for (unsigned slice=0; slice<12; ++slice) {
+        [dst getBytes:bytes bytesPerRow:16 bytesPerImage:256 fromRegion:region mipmapLevel:0 slice:slice];
+        for (unsigned i=0; i<256; ++i) {
+            if (slice == 11 && i == 7*16+9) copied = bytes[i];
+            else require(bytes[i] == 71, @"cube write changed a different texel or face");
+            changed += bytes[i] != 71;
+        }
+    }
+    return @[@(changed), @(copied), @(12*256-1)];
+}
+
+static NSArray *textureShapes(void) {
+    MTLTextureDescriptor *d = [MTLTextureDescriptor new];
+    d.textureType = MTLTextureType1D;
+    d.pixelFormat = MTLPixelFormatR8Unorm;
+    d.width = 4;
+    d.storageMode = MTLStorageModeShared;
+    d.usage = MTLTextureUsageShaderRead;
+    id<MTLTexture> line = [gpu newTextureWithDescriptor:d];
+    const uint8_t samples[] = {11,33,55,77};
+    [line replaceRegion:MTLRegionMake1D(0,4) mipmapLevel:0 withBytes:samples bytesPerRow:4];
+    d.textureType = MTLTextureType3D;
+    d.height = d.depth = 4;
+    d.mipmapLevelCount = 2;
+    id<MTLTexture> volume = [gpu newTextureWithDescriptor:d];
+    id<MTLTexture> cube = cubeTexture(4, 1, 2, MTLTextureUsageShaderRead);
+    id<MTLTexture> cubes = cubeTexture(4, 2, 2, MTLTextureUsageShaderRead);
+    uint8_t bytes[64];
+    for (unsigned level=0; level<2; ++level) {
+        unsigned n = 4 >> level;
+        for (unsigned i=0; i<n*n*n; ++i) bytes[i] = (level ? 101 : 1) + i;
+        [volume replaceRegion:MTLRegionMake3D(0,0,0,n,n,n) mipmapLevel:level slice:0
+            withBytes:bytes bytesPerRow:n bytesPerImage:n*n];
+        for (unsigned slice=0; slice<12; ++slice) {
+            MTLRegion face = MTLRegionMake2D(0,0,n,n);
+            if (slice < 6) {
+                memset(bytes, 15+11*slice+3*level, n*n);
+                [cube replaceRegion:face mipmapLevel:level slice:slice withBytes:bytes bytesPerRow:n bytesPerImage:n*n];
+            }
+            memset(bytes, 30+10*slice+2*level, n*n);
+            [cubes replaceRegion:face mipmapLevel:level slice:slice withBytes:bytes bytesPerRow:n bytesPerImage:n*n];
+        }
+    }
+    MTLSamplerDescriptor *sd = [MTLSamplerDescriptor new];
+    sd.mipFilter = MTLSamplerMipFilterNearest;
+    uint32_t initial[14] = {0};
+    initial[13] = 777;
+    id<MTLBuffer> out = words(initial, 14);
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    [enc setComputePipelineState:computePipeline(function(candidate, @"textureShapes"), nil)];
+    [enc setBuffer:out offset:0 atIndex:0];
+    [enc setTexture:line atIndex:0];
+    [enc setTexture:volume atIndex:1];
+    [enc setTexture:cube atIndex:2];
+    [enc setTexture:cubes atIndex:3];
+    [enc setSamplerState:[gpu newSamplerStateWithDescriptor:sd] atIndex:0];
+    [enc dispatchThreads:MTLSizeMake(1,1,1) threadsPerThreadgroup:MTLSizeMake(1,1,1)];
+    [enc endEncoding];
+    finish(cmd);
+    return readWords(out, 14);
+}
+
 static NSArray *packedVectors(void) {
     float first[] = {2, 3, 5, 71, 7, 11, 13, 73};
     float second[] = {17, 19, 23, 79, 29, 31, 37, 83};
@@ -348,6 +443,7 @@ static NSArray *khronosInterpolation(void) {
 }
 
 static NSArray *multisample(void) {
+    BOOL addressed = [kind isEqual:@"multisample-sampler"];
     MTLRenderPipelineDescriptor *rd = [MTLRenderPipelineDescriptor new];
     rd.vertexFunction = function(consumer, @"khronosVertices");
     rd.fragmentFunction = function(consumer, @"sampleColor");
@@ -381,18 +477,26 @@ static NSArray *multisample(void) {
         [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
         [enc endEncoding];
     }
-    uint32_t guards[12];
+    uint32_t guards[13];
     memset(guards, 0xff, sizeof(guards));
-    id<MTLBuffer> dst = words(guards, 12);
+    id<MTLBuffer> dst = words(guards, addressed ? 13 : 12);
     id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
-    [enc setComputePipelineState:computePipeline(function(candidate, @"samples"), nil)];
+    [enc setComputePipelineState:computePipeline(function(candidate, addressed ? @"readAddressedSamples" : @"samples"), nil)];
+    if (addressed) {
+        MTLSamplerDescriptor *sd = [MTLSamplerDescriptor new];
+        sd.normalizedCoordinates = NO;
+        sd.sAddressMode = sd.tAddressMode = MTLSamplerAddressModeClampToEdge;
+        [enc setSamplerState:[gpu newSamplerStateWithDescriptor:sd] atIndex:0];
+        sd.sAddressMode = sd.tAddressMode = MTLSamplerAddressModeClampToZero;
+        [enc setSamplerState:[gpu newSamplerStateWithDescriptor:sd] atIndex:1];
+    }
     [enc setTexture:single atIndex:1];
     [enc setTexture:layers atIndex:3];
     [enc setBuffer:dst offset:0 atIndex:2];
     [enc dispatchThreads:MTLSizeMake(4, 1, 1) threadsPerThreadgroup:MTLSizeMake(4, 1, 1)];
     [enc endEncoding];
     finish(cmd);
-    return readWords(dst, 12);
+    return readWords(dst, addressed ? 13 : 12);
 }
 static NSArray *traceRays(void) {
     const float triangle[] = {0,0,0, 1,0,0, 0,1,0};
@@ -955,6 +1059,38 @@ static void clearDepth(id<MTLCommandBuffer> cmd, id<MTLTexture> texture, NSUInte
     [[cmd renderCommandEncoderWithDescriptor:pass] endEncoding];
 }
 
+static NSArray *depthFaces(void) {
+    MTLTextureDescriptor *td = [MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
+        size:4 mipmapped:NO];
+    td.storageMode = MTLStorageModePrivate;
+    td.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
+    id<MTLTexture> cube = [gpu newTextureWithDescriptor:td];
+    td.textureType = MTLTextureTypeCubeArray;
+    td.arrayLength = 2;
+    id<MTLTexture> cubes = [gpu newTextureWithDescriptor:td];
+    require(cube && cubes, @"depth cube allocation failed");
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    for (unsigned s=0; s<12; ++s) {
+        if (s<6) clearDepth(cmd, cube, s, (s+1)/16.0);
+        clearDepth(cmd, cubes, s, (s+1)/16.0);
+    }
+    uint32_t initial[] = {0xff,0xff,0xff,0xff,0xff,777};
+    id<MTLBuffer> out = words(initial, 6);
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    [enc setComputePipelineState:computePipeline(function(candidate, @"depthFaces"), nil)];
+    [enc setBuffer:out offset:0 atIndex:0];
+    [enc setTexture:cube atIndex:0];
+    [enc setTexture:cubes atIndex:1];
+    MTLSamplerDescriptor *sd = [MTLSamplerDescriptor new];
+    [enc setSamplerState:[gpu newSamplerStateWithDescriptor:sd] atIndex:0];
+    sd.compareFunction = MTLCompareFunctionLess;
+    [enc setSamplerState:[gpu newSamplerStateWithDescriptor:sd] atIndex:1];
+    [enc dispatchThreads:MTLSizeMake(1,1,1) threadsPerThreadgroup:MTLSizeMake(1,1,1)];
+    [enc endEncoding];
+    finish(cmd);
+    return readWords(out, 6);
+}
+
 static NSArray *depthSampling(BOOL khronos) {
     MTLTextureDescriptor *desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
         width:2 height:2 mipmapped:NO];
@@ -1164,8 +1300,11 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     else if ([kind isEqual:@"texture-io"]) values = textureIO();
     else if ([kind isEqual:@"untyped"]) values = untyped();
     else if ([kind isEqual:@"inactive"]) values = inactive();
-    else if ([kind isEqual:@"multisample"]) values = multisample();
+    else if ([kind isEqual:@"multisample"] || [kind isEqual:@"multisample-sampler"]) values = multisample();
+    else if ([kind isEqual:@"depth-cube"]) values = depthFaces();
     else if ([kind isEqual:@"texture-atomics"]) values = textureAtomics();
+    else if ([kind isEqual:@"texture-shapes"]) values = textureShapes();
+    else if ([kind isEqual:@"khronos-cube-copy"]) values = khronosCubeCopy();
     else if ([kind isEqual:@"packed-vectors"]) values = packedVectors();
     else if ([kind isEqual:@"fast-math"]) values = fastMath();
     else if ([kind isEqual:@"high-multiply"]) values = highMultiply();

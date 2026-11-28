@@ -47,6 +47,8 @@ ENTRIES = {
     "untyped": ("copy_word", 2),
     "inactive": ("inactive", 2),
     "multisample": ("samples", 2),
+    "multisample-sampler": ("readAddressedSamples", 2),
+    "depth-cube": ("depthFaces", 2),
     "resource-arrays": ("readArrays", 2),
     "threadgroup": ("neighbors", 2),
     "texture-atomics": ("updateTexels", 2),
@@ -56,6 +58,7 @@ ENTRIES = {
     "float-classification": ("classify", 2),
     "vector-construct": ("convertVectors", 2),
     "dispatch-region": ("dispatchRegion", 2),
+    "texture-shapes": ("textureShapes", 2),
     "helper": ("helper", 1),
 }
 PROBES = {
@@ -65,6 +68,8 @@ PROBES = {
     "untyped": "Untyped.metal",
     "inactive": "Inactive.metal",
     "multisample": "Multisample.metal",
+    "multisample-sampler": "MultisampleSampler.metal",
+    "depth-cube": "DepthCube.metal",
     "resource-arrays": "ResourceArrays.metal",
     "threadgroup": "Threadgroup.metal",
     "texture-atomics": "TextureAtomics.metal",
@@ -74,10 +79,13 @@ PROBES = {
     "float-classification": "FloatClassification.metal",
     "vector-construct": "VectorConstruct.metal",
     "dispatch-region": "DispatchRegion.metal",
+    "texture-shapes": "TextureShapes.metal",
     "helper": "Helper.metal",
     "specialization": "Specialization.metal",
 }
 EXPECTED = {
+    "multisample-sampler": [1,2,3,4,0,0,0,0,21,22,23,24,0xffffffff],
+    "depth-cube": [2,11,0,1,15,777],
     "vertex": [128, 0, 0, 255, 256],
     "fragment": [128, 0, 0, 255, 256],
     "compute": [3, 4, 10, 22],
@@ -102,6 +110,7 @@ EXPECTED = {
     "float-classification": [1067450368, 3214934016, 13, 32768, 13, 80, 80, 0, 4294967292, 777],
     "vector-construct": [0x3c01, 0xc080, 0x7bff, 0x3f802000, 0xc0100000, 3, 4, 65, 3, 4, 65, 4, 3, 4, 65, 65, 777],
     "dispatch-region": [2, 3, 4, 5, 6, 7, 777],
+    "texture-shapes": [4,33,55,2,58,106,23,2,29,37,2,112,140,777],
     "helper": [128, 128],
 }
 KHRONOS_RUNTIME = {
@@ -125,6 +134,7 @@ KHRONOS_RUNTIME = {
     "frag/barycentric-nv.msl22.frag": "khronos-barycentric",
     "frag/barycentric-nv-nopersp.msl22.frag": "khronos-barycentric-linear",
     "asm/frag/interpolate-at-chained-access-chain.msl23.asm.frag": "khronos-pull",
+    "comp/image-cube-array-load-store.comp": "khronos-cube-copy",
 }
 EXPECTED.update(
     {
@@ -144,6 +154,7 @@ EXPECTED.update(
         "khronos-packed-store": [28, 4, 16, 17, 22],
         "khronos-matrix-product": [192, 6, 21, 5, 1, 4],
         "khronos-swizzle": [13, 47, 89, 175, 175, 89, 47, 13, 13, 0, 255, 175],
+        "khronos-cube-copy": [1, 8, 3071],
         "khronos-barycentric": [
             0x0b9f, 0x20b5, 0, 0, 0x0b75, 0x208a, 0x359f, 0,
             0x0b4a, 0x2060, 0x3575, 0x4a8a, 0x0b20, 0x2035, 0x354a, 0x4a60],
@@ -343,6 +354,11 @@ def check_baseline(report, root):
                 )
 
 
+def gated_probe(kind, version):
+    return (version == "2.4" and kind in {"mesh", "object"}
+            or version != "4.1" and kind == "multisample-sampler")
+
+
 def check_stages(report):
     for version in report["versions"]:
         major, minor = map(int, version.split("."))
@@ -352,7 +368,7 @@ def check_stages(report):
         for kind, (name, tag) in ENTRIES.items():
             key = version + "-" + kind
             row = report["cases"][key]
-            if version == "2.4" and kind in {"mesh", "object"}:
+            if gated_probe(kind, version):
                 ok = row["status"] == "compile-rejected"
             else:
                 major, minor = map(int, version.split("."))
@@ -560,8 +576,10 @@ def compare(args):
         left, right = candidate["status"], source["status"]
         equal = left == right == "built" and candidate["exports"] == source["exports"]
         if shader in ENTRIES or shader == "specialization":
-            if v == "2.4" and shader in {"mesh", "object"}:
-                ok = left == right == "compile-rejected" and "3.0" in candidate["diagnostic"]
+            if gated_probe(shader, v):
+                diagnosed = (all("read" in row.get("diagnostic", "") for row in (candidate, source))
+                             if shader == "multisample-sampler" else "3.0" in candidate.get("diagnostic", ""))
+                ok = left == right == "compile-rejected" and diagnosed
                 runtime[key] = {"version-gated": ok}
             else:
                 row = runtime[key] = observe(shader, key)

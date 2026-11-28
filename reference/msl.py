@@ -53,7 +53,7 @@ def primitive(name):
     )
 
 
-def stdlib(language, qualified_methods=False, storage_copies=False):
+def stdlib(language, qualified_methods=False, storage_copies=False, *, math_available=True):
     lines = [
         """
 typedef unsigned char uchar;
@@ -66,6 +66,9 @@ typedef __SIZE_TYPE__ size_t;
 namespace metal {
     namespace raytracing {}
     template<class T, int N> using vec = T __attribute__((ext_vector_type(N)));
+    template<class T> T&& __sp_declval(int);
+    template<class T> T __sp_declval(long);
+    template<class T> auto declval() noexcept -> decltype(__sp_declval<T>(0));
 }
 """
     ]
@@ -119,7 +122,7 @@ typedef _Float16 half;
                         f"SP_INLINE {const}{vec} {fun}({', '.join(args)}) {{ return {{{', '.join(values)}}}; }}"
                     )
             lines.append(f"#define {vec}(...) {fun}(__VA_ARGS__)")
-    for n in range(1, 5):
+    for n in range(1, 5) if math_available else ():
         typ = "float" + (str(n) if n > 1 else "")
         suffix = ("v" + str(n) if n > 1 else "") + "f32"
         lines.append(f'namespace metal {{ {typ} mix({typ}, {typ}, {typ}) asm("air.mix.{suffix}"); }}')

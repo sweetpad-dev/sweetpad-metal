@@ -4425,6 +4425,16 @@
         "4.1"
       ]
     },
+    "stages/depth-cube": {
+      "b5f26abd1c08991d5fddc4405e5fe230646dc379269a33f20844bca1a2880b6e": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
     "stages/depth-sampling": {
       "443f35f67dd8ef24710b2fa468af43c1c25980e02f1a5ebd2c6ff73737b3e8aa": [
         "2.4",
@@ -4544,6 +4554,11 @@
         "4.1"
       ]
     },
+    "stages/multisample-sampler": {
+      "ab26655f5b4418642ebab583fe30da054baaa953a995a6133dc04cb9daedfef0": [
+        "4.1"
+      ]
+    },
     "stages/object": {
       "006c975cbc3e88d791af8c2a949993560165ab8e183dd3b45693f68ecd30008b": [
         "3.0",
@@ -4605,6 +4620,16 @@
     },
     "stages/texture-io": {
       "6de1783f3873d21a18f0676382409cad996d0618443cc1a615d975d3b954fedb": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/texture-shapes": {
+      "606b7884554bcc80104d8fe0635a212d03cbf8660fe8e735e69b16794304f465": [
         "2.4",
         "3.0",
         "3.1",
@@ -4682,6 +4707,7 @@
   },
   "probeInputs": {
     "stages/compute": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
+    "stages/depth-cube": "22b96cd9ec615ea53e03223aee0549e0951ad017995f7910c4856288c8ef995e",
     "stages/depth-sampling": "5cd226cee5ee384961a6a305eb166ac884b531c8df38a116e2e9d57b8adba5e0",
     "stages/dispatch-region": "40209aef5aba26d7cd2e85a4eb4afdae3063ba6df6cdd1eb2d6478d2a878623b",
     "stages/fast-math": "8b63074a2d64586a8c0d8f57cc99a94ff543f34f41c5df4674acc660924b5f19",
@@ -4694,6 +4720,7 @@
     "stages/language": "47b21a3d9e346ff99fa349f09caf8a3c1b914ef432bdf0cfc4da9be9cc8687c4",
     "stages/mesh": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/multisample": "8e444bc88ea8543626d289bf9ced9be36f1b92b05ebd073c79b2991d7dc74123",
+    "stages/multisample-sampler": "7c9e22e7feb7f932762c77683ffb9ca71a5c60ac311d8e38d4d83cd19667b92d",
     "stages/object": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/packed-vectors": "ce747445e679e08909fb48c0b8f82b7d521edb7cb7c7a0bbfb945f79a705a0d8",
     "stages/resource-arrays": "1634d8d31e1f5b72764d70da04739e770b86a3fa94ce4e27844d6874a540c050",
@@ -4701,6 +4728,7 @@
     "stages/stitchable": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/texture-atomics": "848a981af97d756059f497d2e518636f15ce58081b9d941a845e290650d3f9a1",
     "stages/texture-io": "ae370589e477e194afe740ae54844339e22c75e5f12bbd58bdb155c8d08d92b1",
+    "stages/texture-shapes": "69f963800341698bee9e3b50d4f4555cdcffc8861c1b5e478a1968c64c376013",
     "stages/threadgroup": "0268ff58e0385eb84b26bbd7083960ca160b06ded36b23e5611c064c5d6c3137",
     "stages/tile": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/untyped": "e25b16916ee0dc1de1c59f45e5b6eb58f3ce61b210600e237acdf58df15147b6",
@@ -9134,6 +9162,16 @@
         "4.1"
       ]
     },
+    "stages/depth-cube": {
+      "ad759fae97c4481ecb1f784ae61a36b724fdc3c69614ab176b23ed3fc2361705": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
     "stages/depth-sampling": {
       "b8ddeaa799e647379b330532d20faf5f9951fa518b569d6e1741400b287cffba": [
         "2.4",
@@ -9253,6 +9291,11 @@
         "4.1"
       ]
     },
+    "stages/multisample-sampler": {
+      "3b12b62e121ca84b3e16f9ddea28a8753c41888a35d4b1c225d91d93d8b83e97": [
+        "4.1"
+      ]
+    },
     "stages/object": {
       "af082a36e8fff153c7ccb2355f9bed2e4ec27a68712f5d4c082e624d7c9e5e65": [
         "3.0",
@@ -9314,6 +9357,16 @@
     },
     "stages/texture-io": {
       "a4cc451aca1635ba4a8b8ff35466d3d1fcd5108a4fecea7f37e93ff59572e324": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/texture-shapes": {
+      "7f84e452e6c0e88a3333a2471afbac9dc5a59d0524322c6a05bb3cc115b5b456": [
         "2.4",
         "3.0",
         "3.1",
