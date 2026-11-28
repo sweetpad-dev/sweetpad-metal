@@ -225,7 +225,8 @@ class Stage:
     def fields(self, name):
         if name not in self.structs:
             raise ValueError(f"unknown Metal structure '{name}'")
-        fields = [Field.parse(s) for s in split(self.structs[name], ";")]
+        fields = [Field.parse(s, lambda field: self.storage_record(name, field))
+                  for s in split(self.structs[name], ";")]
         for f in fields:
             alias = self.aliases.get(f.type, "")
             if "[" in alias:

@@ -339,6 +339,18 @@ class DriverTests(unittest.TestCase):
         shader.write_text("constant int step [[function_constant(65536)]];\n" + body)
         self.assertIn("exceeds 65535", self.compile(shader, success=False).stderr)
 
+    def test_record_array_bounds_are_integral_compile_time_values(self):
+        source = self.work / "bounds.metal"
+        for prefix, expected in (("constant int n = 2;", True), ("constant int n = -1;", False),
+                                 ("constant int n = 0;", False), ("constant float n = 2.5;", False),
+                                 ("constant int n [[function_constant(1)]];", False)):
+            source.write_text("#include <metal_stdlib>\nusing namespace metal;\n" + prefix +
+                              "\nstruct R { uint p[n]; uint tail; };\n"
+                              "kernel void k(constant R& r [[buffer(0)]], device uint *out [[buffer(1)]]) { *out=r.tail; }")
+            for mode in ("macos-metal2.4", "metal4.1"):
+                with self.subTest(prefix=prefix, mode=mode):
+                    self.compile(source, "-std="+mode, success=expected)
+
     def test_storage_copy_preserves_const_members(self):
         shader = self.work / "immutable.metal"
         shader.write_text(

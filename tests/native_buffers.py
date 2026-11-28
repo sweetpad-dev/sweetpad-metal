@@ -12,7 +12,8 @@ here = Path(__file__).resolve().parent
 clang = Path(sys.argv[1]).resolve()
 tools = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
 oracle = json.loads((here.parent / "coverage/registrations.json").read_text())
-cases = [(here / "GpuAddress.metal", "walk", "stages/gpu-address")]
+cases = [(here / "GpuAddress.metal", "walk", "stages/gpu-address"),
+         (here / "ConstantDimensions.metal", "gridAt", "stages/constant-dimensions")]
 folder = here / "upstream/spirv-cross/reference/shaders-msl/asm/comp"
 for name in ("bda-ptr-access-chain-loaded-pointer", "bda-ptr-access-chain-loaded-pointer-array"):
     path = folder / (name + ".spv16.msl23.asm.comp")
@@ -42,4 +43,4 @@ with tempfile.TemporaryDirectory() as tmp:
                 exports = bindings.export_signature(lib, mode)
                 if mode not in expected.get(linked, []) or mode not in oracle["exports"][key].get(exports, []):
                     raise ValueError(f"linked record kernel differs from Xcode for {source.name} in {mode}")
-print("Native record layouts match Xcode for the recursive and both Khronos pointer kernels in all six modes.")
+print("Native record layouts match Xcode for recursive pointers, named array bounds and both Khronos kernels in all six modes.")

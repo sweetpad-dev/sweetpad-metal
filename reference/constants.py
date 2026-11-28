@@ -1,9 +1,9 @@
-"""MSL scalar function constants and Metal's per-function specialization table."""
+"""MSL function constants and Metal's per-function specialization table."""
 
 import re
 import struct
 
-from msl import SCALARS
+from msl import primitive
 
 DATA_TYPES = {
     "float": 3,
@@ -15,8 +15,12 @@ DATA_TYPES = {
     "char": 45,
     "uchar": 49,
     "bool": 53,
+    "long": 81,
+    "ulong": 85,
 }
-DECL = re.compile(r"\bconstant\s+(\w+)\s+(\w+)\s*\[\[\s*function_constant\(\s*(\d+)\s*\)\s*\]\]\s*;")
+DATA_TYPES.update({name + str(n): tag + n - 1 for name, tag in DATA_TYPES.items()
+                   if name != "bool" for n in (2, 3, 4)})
+DECL = re.compile(r"\bconstant\s+((?:(?:unsigned|signed)\s+)?\w+)\s+(\w+)\s*\[\[\s*function_constant\(\s*(\d+)\s*\)\s*\]\]\s*;")
 
 
 def lower(source):
@@ -25,6 +29,7 @@ def lower(source):
 
     def replace(m):
         typ, name, slot = m[1], m[2], int(m[3])
+        typ = re.sub(r"^unsigned\s+", "u", re.sub(r"^signed\s+", "", typ))
         if typ not in DATA_TYPES:
             raise ValueError(f"unsupported function constant type {typ}")
         if slot > 65535:
@@ -32,7 +37,7 @@ def lower(source):
         if slot in ids or name in constants:
             raise ValueError(f"duplicate function constant {name} at index {slot}")
         ids.add(slot)
-        symbol = f"_Z{len(name)}{name}.MTL_FC_INIT_{slot}_{SCALARS[typ][2]}"
+        symbol = f"_Z{len(name)}{name}.MTL_FC_INIT_{slot}_{primitive(typ)[2]}"
         constants[name] = (typ, slot, symbol)
         return f'extern constant {typ} {name} asm("{symbol}");'
 
@@ -57,7 +62,7 @@ def initializers(ir, constants, md):
     if "@llvm.invariant.end." not in ir:
         ir = re.sub(marker, r"\1bitcast i8* null to {}*", ir, flags=re.M)
     for name, (typ, slot, symbol) in constants.items():
-        scalar, size, _ = SCALARS[typ]
+        scalar, size, _ = primitive(typ)
         scalar = "i8" if typ == "bool" else scalar
         pattern = "^@" + re.escape(symbol) + r" = external [^\n]+$"
         if not re.search(pattern, ir, re.M):

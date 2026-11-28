@@ -48,9 +48,15 @@ fragment uint4 inverseVaryings(InverseOutput in [[stage_in]]) {
 }
 fragment float4 addressScalarColor(ScalarVertex in [[stage_in]]) { return float4(in.value, 0, 0, 1); }
 struct ArrayIndexVertex { float4 position [[position]]; int index [[user(locn0), flat]]; };
-vertex ArrayIndexVertex arrayIndexVertex(uint i [[vertex_id]]) {
+static ArrayIndexVertex selectedArrayIndex(uint i, int index) {
     const float2 p[] = {float2(-1,-1), float2(3,-1), float2(-1,3)};
-    return {float4(p[i], 0, 1), 0};
+    return {float4(p[i], 0, 1), index};
+}
+vertex ArrayIndexVertex arrayIndexVertex(uint i [[vertex_id]]) {
+    return selectedArrayIndex(i, 0);
+}
+vertex ArrayIndexVertex bufferIndexVertex(uint i [[vertex_id]], constant int &index [[buffer(0)]]) {
+    return selectedArrayIndex(i, index);
 }
 struct GatherVertex { float4 position [[position]]; float2 uv [[user(locn0)]]; float2 reference [[user(locn1)]]; };
 vertex GatherVertex gatherVertex(uint i [[vertex_id]], constant float &reference [[buffer(0)]]) {

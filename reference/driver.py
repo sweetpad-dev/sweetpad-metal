@@ -191,14 +191,18 @@ def compile_air(args, work):
         specialized, language, native_vectors=native, comparison_scopes=comparison_scopes)
     md = Metadata()
     @cache
-    def storage_record(name):
+    def storage_dump(name):
         code = (stdlib(language, qualified_methods=True) + aggregates(pre) + texture_library(pre)[0]
-                + ATTR.sub("", "\n".join(declarations))
+                + ATTR.sub("", layouts.layout_declarations(declarations))
                 + f"\nstruct __sp_layout_probe {{ {name} element; }};\n"
                   "static_assert(sizeof(__sp_layout_probe) > 0, \"incomplete Metal record\");\n")
         dump = run([clang, "-x", "cl", "-target", "spir64", "-cl-std=clc++", "-cl-no-stdinc", "-nostdinc",
-                    "-Xclang", "-fdump-record-layouts", "-fsyntax-only", "-"], input=code.encode())
-        return layouts.instantiated(dump.decode(), declarations)
+                    "-Xclang", "-fdump-record-layouts", "-Werror=zero-length-array", "-fsyntax-only", "-"], input=code.encode())
+        return dump.decode()
+    @cache
+    def storage_record(name, field=None):
+        dump = storage_dump(name)
+        return layouts.array_dimensions(dump, name, field) if field else layouts.instantiated(dump, declarations)
     stages = [Stage(e, structs, aliases, md, storage_record) for e in entries]
     math = ["-ffast-math"] if args.math_mode == "fast" else ["-ffp-contract=off"]
     diag = ["--serialize-diagnostics", args.diagnostics] if args.diagnostics else []
@@ -350,6 +354,9 @@ def compile_air(args, work):
             break
         except ValueError as error:
             message = str(error)
+            element = re.search(r"no viable conversion from '([A-Za-z_]\w*)' to", message)
+            constant_array = element and re.search(
+                r"\bconstant\s+" + re.escape(element[1]) + r"\s+\w+\s*\[", pre)
             if not qualified_methods and (
                     "no viable overloaded operator[]" in message and "matrix<" in message
                     or "'this' object is in address space" in message and "method expects object" in message):
@@ -357,8 +364,9 @@ def compile_air(args, work):
             elif not storage_copies and "no viable overloaded '='" in message and "address space" in message:
                 storage_copies = True
             elif (not constant_copies and (
-                    "no matching constructor" in message and "cannot bind reference in address space '__constant'" in message
-                    or qualified_methods and "candidate disabled: argument must be known at compile time" in message)):
+                    "no matching constructor" in message and any(
+                        "cannot bind reference in address space '" + space + "'" in message for space in ("__constant", "2"))
+                    or constant_array or qualified_methods and "candidate disabled: argument must be known at compile time" in message)):
                 # enable_if first converts every argument. An unrelated record
                 # passed by value from constant storage can hide a viable overload.
                 constant_copies = True

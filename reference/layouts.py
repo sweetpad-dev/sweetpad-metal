@@ -3,6 +3,36 @@ import math
 import re
 
 
+LAYOUT_CONSTANT = re.compile(
+    r"\s*(?:(?:static|extern)\s+)?(?:constant|constexpr|const)\s+(?:const\s+)?"
+    r"(?:unsigned\s+|signed\s+)?(?:bool|u?char|u?short|u?int|u?long|size_t|float|half)\s+(\w+)\s*(?:=|asm\b)")
+
+
+def layout_declarations(declarations):
+    # Compile only the global initializers the type declarations reference.
+    # Other globals may depend on function specialization or a shader helper.
+    needed = set()
+    retained = []
+    for decl in reversed(declarations):
+        match = LAYOUT_CONSTANT.match(decl)
+        if match and match[1] not in needed:
+            continue
+        retained.append(decl)
+        needed.update(re.findall(r"\b[A-Za-z_]\w*\b", decl))
+    return "\n".join(reversed(retained))
+
+
+def array_dimensions(dump, record_name, field):
+    for block in dump.split("*** Dumping AST Record Layout"):
+        if not re.match(r"\s*0 \| (?:struct|class) " + re.escape(record_name) + r"\n", block):
+            continue
+        match = re.search(r"^ *\d+ \|   \S[^\n]*?((?:\[\d+\])+)"
+                          r" " + re.escape(field) + r"$", block, re.M)
+        if match:
+            return tuple(map(int, re.findall(r"\d+", match[1])))
+    raise ValueError(f"Clang omitted the array dimensions of {record_name}.{field}")
+
+
 def instantiated(dump, declarations):
     records = {}
     for block in dump.split("*** Dumping AST Record Layout"):

@@ -1725,9 +1725,9 @@ static id<MTLRenderPipelineState> rasterPipeline(BOOL mesh) {
             vd.attributes[0].bufferIndex = 0;
             vd.layouts[0].stride = 16;
             d.vertexDescriptor = vd;
-        } else if ([kind isEqual:@"khronos-vertex"] || [kind isEqual:@"khronos-return-array"]) {
+        } else if ([kind isEqual:@"khronos-vertex"] || [kind hasSuffix:@"return-array"]) {
             d.vertexFunction = function(candidate, @"main0");
-            d.fragmentFunction = function(consumer, [kind isEqual:@"khronos-return-array"] ? @"clipColor" : @"copiedColor");
+            d.fragmentFunction = function(consumer, [kind hasSuffix:@"return-array"] ? @"clipColor" : @"copiedColor");
             MTLVertexDescriptor *vd = [MTLVertexDescriptor vertexDescriptor];
             for (unsigned i = 0; i < 2; i++) {
                 vd.attributes[i].format = MTLVertexFormatFloat4;
@@ -1827,7 +1827,7 @@ static NSArray *draw(void) {
         const float data[][8] = {{-1,-1,0,1, 0,1,1,1}, {3,-1,0,1, 0,1,1,1}, {-1,3,0,1, 0,1,1,1}};
         [enc setVertexBytes:data length:sizeof(data) atIndex:0];
         [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
-    } else if ([kind isEqual:@"khronos-return-array"]) {
+    } else if ([kind hasSuffix:@"return-array"]) {
         const float data[][8] = {{97,97,97,97,-11,-11,-10,-9}, {97,97,97,97,-7,-11,-10,-9},
                                  {97,97,97,97,-11,-7,-10,-9}};
         [enc setVertexBytes:data length:sizeof(data) atIndex:0];
@@ -1875,6 +1875,126 @@ static NSDictionary *functionConstants(id<MTLFunction> fn) {
         info[c.name] = @[@(c.index), @(c.type), @(c.required)];
     }
     return info;
+}
+
+static id<MTLComputePipelineState> specializeWith(NSString *name, NSDictionary *expected,
+                                                   MTLFunctionConstantValues *constants) {
+    NSDictionary *actual = functionConstants(function(candidate, name));
+    require([expected isEqual:actual], [NSString stringWithFormat:@"function constants for %@: %@",name,actual]);
+    NSError *error = nil;
+    id<MTLFunction> fn = [candidate newFunctionWithName:name constantValues:constants error:&error];
+    require(fn != nil, error.description);
+    return computePipeline(fn, nil);
+}
+
+static NSArray *constantDimensions(void) {
+    const uint32_t grid[] = {2,3,7,11,13,15,11}, initial[] = {0,0,777};
+    id<MTLBuffer> out = words(initial, 3);
+    dispatchLanes(computePipeline(function(candidate, @"gridAt"), nil), @[words(grid,7),out], 2);
+    return readWords(out, 3);
+}
+
+static NSArray *constantBlockPixels(void) {
+    NSMutableArray *values = [NSMutableArray new];
+    const float colors[] = {2,3,5,7,11,13,17,19};
+    id<MTLBuffer> data = [gpu newBufferWithBytes:colors length:sizeof(colors) options:MTLResourceStorageModeShared];
+    for (int index = 0; index < 2; ++index) {
+        [values addObjectsFromArray:arrayFragmentPixel(@"bufferIndexVertex", ^(id<MTLRenderCommandEncoder> enc) {
+            [enc setVertexBytes:&index length:sizeof(index) atIndex:0];
+            [enc setFragmentBuffer:data offset:0 atIndex:0];
+        })];
+    }
+    return values;
+}
+
+static NSArray *specializedStorage(void) {
+    NSDictionary *reflection = @{@"offset":@[@9,@(MTLDataTypeLong),@NO], @"mask":@[@23,@(MTLDataTypeULong),@NO],
+                                 @"lanes":@[@31,@(MTLDataTypeUInt2),@NO]};
+    NSMutableArray *values = [NSMutableArray new];
+    for (unsigned option = 0; option < 2; ++option) {
+        MTLFunctionConstantValues *constants = [MTLFunctionConstantValues new];
+        if (option) {
+            int64_t offset = 0x100000006ll;
+            uint64_t mask = 0x200000009ull;
+            const uint32_t lanes[] = {19,37};
+            [constants setConstantValue:&offset type:MTLDataTypeLong atIndex:9];
+            [constants setConstantValue:&mask type:MTLDataTypeULong withName:@"mask"];
+            [constants setConstantValue:lanes type:MTLDataTypeUInt2 atIndex:31];
+        }
+        uint64_t initial[] = {0,0,0,0,777};
+        id<MTLBuffer> out = [gpu newBufferWithBytes:initial length:sizeof(initial) options:MTLResourceStorageModeShared];
+        dispatchLanes(specializeWith(@"readSettings",reflection,constants), @[out],1);
+        const uint64_t *p = out.contents;
+        [values addObjectsFromArray:@[@(p[0]),@(p[1]),@(p[2]),@(p[3]),@(p[4])]];
+    }
+    return values;
+}
+
+static NSArray *specializedMemberArray(void) {
+    NSMutableArray *values = [NSMutableArray new];
+    for (unsigned option = 0; option < 2; ++option) {
+        MTLFunctionConstantValues *constants = [MTLFunctionConstantValues new];
+        int32_t e = 17;
+        if (option) [constants setConstantValue:&e type:MTLDataTypeInt atIndex:3];
+        uint32_t data[1051];
+        for (unsigned i = 0; i < 1051; ++i) data[i] = 777;
+        const uint32_t v[] = {3,5,7}, w[] = {11,13,17};
+        memcpy(data+600, v, sizeof(v));
+        memcpy(data+700, w, sizeof(w));
+        id<MTLBuffer> storage = words(data,1051);
+        dispatchLanes(specializeWith(@"main0",@{@"e_tmp":@[@3,@(MTLDataTypeInt),@NO]},constants),@[storage],3);
+        uint32_t *p = storage.contents;
+        [values addObjectsFromArray:@[@(p[700]),@(p[701]),@(p[702]),@(p[699]),@(p[703])]];
+        require(!memcmp(p,data,700*sizeof(*p)) && !memcmp(p+703,data+703,348*sizeof(*p)), @"write escaped member w");
+    }
+    return values;
+}
+
+static NSArray *specializedComposite(void) {
+    NSMutableArray *values = [NSMutableArray new];
+    for (unsigned option = 0; option < 2; ++option) {
+        MTLFunctionConstantValues *constants = [MTLFunctionConstantValues new];
+        int32_t number = 17;
+        if (option) [constants setConstantValue:&number type:MTLDataTypeInt atIndex:0];
+        const uint32_t input[10] = {3,(uint32_t)-5,11}, initial[10] = {0,0,0,777};
+        id<MTLBuffer> out = words(initial,10);
+        dispatchLanes(specializeWith(@"main0",@{@"_9_tmp":@[@0,@(MTLDataTypeInt),@NO]},constants),@[out,words(input,10)],3);
+        [values addObjectsFromArray:readWords(out,4)];
+    }
+    return values;
+}
+
+static NSArray *longCasts(void) {
+    NSMutableArray *values = [NSMutableArray new];
+    NSDictionary *reflection = @{@"base_val_tmp":@[@0,@(MTLDataTypeInt),@NO], @"shift_val_tmp":@[@1,@(MTLDataTypeLong),@NO]};
+    for (unsigned option = 0; option < 3; ++option) {
+        MTLFunctionConstantValues *constants = [MTLFunctionConstantValues new];
+        int32_t base = 84;
+        int64_t shift = 0x100000002ll;
+        if (option) [constants setConstantValue:&base type:MTLDataTypeInt atIndex:0];
+        if (option == 2) [constants setConstantValue:&shift type:MTLDataTypeLong atIndex:1];
+        const uint32_t initial[] = {0,777}, input[] = {11};
+        id<MTLBuffer> out = words(initial,2);
+        dispatchLanes(specializeWith(@"main0",reflection,constants),@[out,words(input,1)],1);
+        [values addObjectsFromArray:readWords(out,2)];
+    }
+    return values;
+}
+
+static NSArray *compositeArray(void) {
+    NSMutableArray *values = [NSMutableArray new];
+    for (unsigned option = 0; option < 2; ++option) {
+        MTLFunctionConstantValues *constants = [MTLFunctionConstantValues new];
+        float x = 8.5f;
+        if (option) [constants setConstantValue:&x type:MTLDataTypeFloat atIndex:0];
+        const uint32_t initial[] = {0,0,777};
+        id<MTLBuffer> out = words(initial,3);
+        // Both local lanes write the same output. Dispatch lane zero alone.
+        dispatchLanes(specializeWith(@"main0",@{@"X_tmp":@[@0,@(MTLDataTypeFloat),@NO]},constants),@[out],1);
+        const float *p = out.contents;
+        [values addObjectsFromArray:@[@(p[0]),@(p[1]),@(((uint32_t *)out.contents)[2])]];
+    }
+    return values;
 }
 
 static NSArray *specialization(BOOL khronos) {
@@ -2506,6 +2626,13 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     else if ([kind isEqual:@"khronos-texture-buffer"]) values = khronosTextureBuffer();
     else if ([kind isEqual:@"khronos-modf-attachments"]) values = khronosModfAttachments();
     else if ([kind isEqual:@"khronos-constant-array"]) values = arrayFragmentPixel(@"arrayIndexVertex", nil);
+    else if ([kind isEqual:@"constant-dimensions"]) values = constantDimensions();
+    else if ([kind isEqual:@"specialized-storage"]) values = specializedStorage();
+    else if ([kind isEqual:@"khronos-block-size"]) values = constantBlockPixels();
+    else if ([kind isEqual:@"khronos-member-array"]) values = specializedMemberArray();
+    else if ([kind isEqual:@"khronos-spec-composite"]) values = specializedComposite();
+    else if ([kind isEqual:@"khronos-long-casts"]) values = longCasts();
+    else if ([kind isEqual:@"khronos-composite-array"]) values = compositeArray();
     else if ([kind isEqual:@"khronos-gather-offsets"]) values = khronosGatherOffsets();
     else if ([kind isEqual:@"khronos-copy-array"]) {
         const uint32_t initial[] = {99,0x40500000,0x40f00000,777};

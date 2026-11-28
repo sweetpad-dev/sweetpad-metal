@@ -2,6 +2,7 @@
 
 import itertools
 import re
+import layouts
 import relations
 import threadgroup
 from dataclasses import dataclass
@@ -137,6 +138,7 @@ namespace metal {
         lines.append("""
 #pragma OPENCL EXTENSION cl_khr_fp16 : enable
 #define read_write sp_access_read_write
+#define local __sp_msl_local
 #define device __global
 #define constant __constant
 #define threadgroup __local
@@ -238,16 +240,21 @@ class Field:
     dimensions: tuple = ()
 
     @classmethod
-    def parse(cls, text):
+    def parse(cls, text, dimensions_for=None):
         attrs = attributes(text)
         decl = ATTR.sub("", text).strip()
-        shape = re.search(r"(?:\s*\[\s*\d+\s*\])+\s*$", decl)
+        shape = re.search(r"\b(" + NAME + r")\s*(\[.*\])$", decl, re.S)
         dimensions = ()
         if shape:
-            dimensions = tuple(map(int, re.findall(r"\d+", shape[0])))
+            if re.fullmatch(r"(?:\[\s*\d+\s*\]\s*)+", shape[2]):
+                dimensions = tuple(map(int, re.findall(r"\d+", shape[2])))
+            elif dimensions_for:
+                dimensions = dimensions_for(shape[1])
+            else:
+                raise ValueError(f"unsupported Metal array bound in '{decl}'")
             if not all(dimensions):
                 raise ValueError("zero-length Metal arrays are not implemented")
-            decl = decl[: shape.start()].rstrip()
+            decl = decl[:shape.end(1)]
         m = re.fullmatch(r"(.+?)([A-Za-z_]\w*)", decl, re.S)
         if not m or not m[1].strip() or decl[-1] == "]":
             raise ValueError(f"unsupported Metal declaration '{decl}'")
@@ -368,6 +375,10 @@ def parse(source, language, *, native_vectors=False, comparison_scopes=None):
     # LLVM 14 rejects bool as an ext_vector_type element even in an
     # uninstantiated template. Preserve N for overload deduction.
     source = re.sub(r"\b(?:metal::)?vec\s*<\s*bool\s*,", "__sp_bool_vector<", source)
+    # A parenthesized pointer or reference declarator can follow a vector
+    # type. Keep it out of the function-like vector constructor macros.
+    declarator = r"\b(?:metal::)?(float|half|u?int|u?short|u?char|u?long)([234])(?=\s*\(\s*[*&]+\s*\w*\s*\)\s*[\[(])"
+    source = re.sub(declarator, r"metal::vec<\1,\2>", source)
     thread_constructors = set(re.findall(r"\bbool[234]\b", source)) if not native_vectors else set()
     record_functions = set()
     template_aliases = set(re.findall(r"\btemplate\s*<[^;{}]+?>\s*using\s+(" + NAME + r")\s*=", source))
@@ -379,7 +390,8 @@ def parse(source, language, *, native_vectors=False, comparison_scopes=None):
     while i < len(source):
         if source[i] == ";":
             decl = source[start : i + 1]
-            if re.match(r"\s*(?:using\b|typedef\b|(?:template\s*<[^;{}]+?>\s*)?(?:struct\s+\w+\s*;|using\b))", decl):
+            if (re.match(r"\s*(?:using\b|typedef\b|(?:template\s*<[^;{}]+?>\s*)?(?:struct\s+\w+\s*;|using\b))", decl)
+                    or layouts.LAYOUT_CONSTANT.match(decl)):
                 type_declarations.append(decl)
             if "(" in decl and "=" not in decl.partition("(")[0]:
                 decl = value_parameter_spaces(decl, language)

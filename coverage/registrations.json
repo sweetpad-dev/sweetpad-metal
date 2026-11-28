@@ -4435,6 +4435,16 @@
         "4.1"
       ]
     },
+    "stages/constant-dimensions": {
+      "d9ff6c675d0e61fbcbab058586dce5feddb23aff86272f53c54132a0de8a1e17": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
     "stages/depth-cube": {
       "b5f26abd1c08991d5fddc4405e5fe230646dc379269a33f20844bca1a2880b6e": [
         "2.4",
@@ -4698,6 +4708,16 @@
         "4.1"
       ]
     },
+    "stages/specialized-storage": {
+      "788919d0cb87928698c53573cc444dd5687e9055e7473cd7adefc4da3a1b305f": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
     "stages/stitchable": {
       "954927da66399fcdd8465362afaa37f07d6e8297b42ffad8de7267b0c1281f4e": [
         "2.4",
@@ -4838,6 +4858,7 @@
   "probeInputs": {
     "stages/bool-vectors": "33d6a742ac7b06b3ccf82b0e03ad2fba8c86a554fc0e9be6642beed26640cb92",
     "stages/compute": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
+    "stages/constant-dimensions": "54f4d845be2b60fcd02056967100bba11d1a9163df9343e3e28f3750fa3de237",
     "stages/depth-cube": "22b96cd9ec615ea53e03223aee0549e0951ad017995f7910c4856288c8ef995e",
     "stages/depth-sampling": "5cd226cee5ee384961a6a305eb166ac884b531c8df38a116e2e9d57b8adba5e0",
     "stages/descriptor-record": "60a015189d66a3478a7ffad50da4c75db41559bf3c8754e1f731cfe900cf416e",
@@ -4865,6 +4886,7 @@
     "stages/relations": "80c788fa2e4eae27b184da45d9d325db034403fa53bc1e4d25b055939ea28323",
     "stages/resource-arrays": "1634d8d31e1f5b72764d70da04739e770b86a3fa94ce4e27844d6874a540c050",
     "stages/specialization": "dd8803cc5f130f85e4cb3b6007590f058abaf8dfc20982ce4a4606237a2bb628",
+    "stages/specialized-storage": "fc584697d839cb090230170a7b20147841ef00fbd6b8c5b823acb230ad8555cc",
     "stages/stitchable": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/subgroup": "1751cb2d559e365566767d325db94026ff9ff8af49e8c7fc3ecccc1c40d03afe",
     "stages/texture-atomics": "848a981af97d756059f497d2e518636f15ce58081b9d941a845e290650d3f9a1",
@@ -9315,6 +9337,16 @@
         "4.1"
       ]
     },
+    "stages/constant-dimensions": {
+      "7a341e98c1837716eccc61040f337039281e157e2193fb2c22a78fcca0fcc738": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
     "stages/depth-cube": {
       "ad759fae97c4481ecb1f784ae61a36b724fdc3c69614ab176b23ed3fc2361705": [
         "2.4",
@@ -9570,6 +9602,16 @@
     },
     "stages/specialization": {
       "c7b6bd9f2677671c7637b53e7d2c2c98022a7a0c9659ba5c4d48c263d6a72867": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/specialized-storage": {
+      "5be3543d2431568c37091a03902c370af9735cff6d6a507964161285909b523d": [
         "2.4",
         "3.0",
         "3.1",
