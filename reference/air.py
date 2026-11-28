@@ -1,0 +1,123 @@
+"""Finish target-specific address spaces and public vertex reflection after optimization."""
+
+import re
+
+
+def specialize_memory_copies(ir):
+    """Recover the concrete address spaces of Clang's inlined aggregate copies."""
+    calls = re.compile(
+        r"@(llvm\.(?:memcpy|memmove)\.p(\d+)i8\.p(\d+)i8\.i(?:32|64))\(([^,\n]+), ([^,\n]+),"
+    )
+    declarations = {}
+
+    def function(match):
+        body = match[0]
+        casts = {
+            result: (space or "0", source)
+            for result, space, source in re.findall(
+                r"^  (%[\w.$-]+) = addrspacecast i8(?: addrspace\((\d+)\))?\* (%[\w.$-]+) to i8 addrspace\(4\)\*$",
+                body,
+                re.M,
+            )
+        }
+
+        def narrow(call):
+            symbol, dest, src, first, second = call.groups()
+            if "4" not in (dest, src):
+                return call[0]
+            spaces, args = [dest, src], [first, second]
+            for i, arg in enumerate(args):
+                if spaces[i] != "4":
+                    continue
+                value = re.search(r"%[\w.$-]+$", arg)
+                if not value or value[0] not in casts:
+                    return call[0]
+                space, pointer = casts[value[0]]
+                typ = f"i8 addrspace({space})*" if space != "0" else "i8*"
+                args[i] = arg[: value.start()].replace("i8 addrspace(4)*", typ, 1) + pointer
+                spaces[i] = space
+            new = symbol.replace(f".p{dest}i8.p{src}i8.", f".p{spaces[0]}i8.p{spaces[1]}i8.")
+            if (
+                not re.search(r"^declare void @" + re.escape(new) + r"\(", ir, re.M)
+                and new not in declarations
+            ):
+                decl = re.search(
+                    r"^declare void @" + re.escape(symbol) + r"\(([^,]+), ([^,]+), (.*)$", ir, re.M
+                )
+                if not decl:
+                    raise ValueError(f"missing declaration for {symbol}")
+                formals = []
+                for param, space in zip(decl.groups()[:2], spaces):
+                    typ = f"i8 addrspace({space})*" if space != "0" else "i8*"
+                    formals.append(re.sub(r"^i8(?: addrspace\(\d+\))?\*", lambda _: typ, param))
+                declarations[new] = f"declare void @{new}({formals[0]}, {formals[1]}, {decl[3]}"
+            return f"@{new}({args[0]}, {args[1]},"
+
+        return calls.sub(narrow, body) if casts else body
+
+    ir = re.sub(r"^define [^\n]*\{\n.*?^\}", function, ir, flags=re.M | re.S)
+    return ir + ("\n" + "\n".join(declarations.values()) + "\n" if declarations else "")
+
+
+def constant_tables(ir):
+    """Move Clang's synthesized constant pools from the default to the AIR constant address space."""
+    # Clang may synthesize a lookup table from an automatic array initializer or a switch.
+    # Match the outer LLVM type, which may itself be an array of vectors or aggregates.
+    pattern = r"^@([\w.$]+) = ((?:private|internal) (?:unnamed_addr )?)constant (.+)$"
+    for m in list(re.finditer(pattern, ir, re.M)):
+        symbol, attrs, tail = m.groups()
+        end = 0
+        if tail[0] in "[<{":
+            depth = 0
+            for end, c in enumerate(tail, 1):
+                depth += int(c in "[<{") - int(c in "]>}")
+                if not depth:
+                    break
+        else:
+            end = tail.find(" ")
+        typ = tail[:end]
+        ir = ir.replace(m[0], f"@{symbol} = {attrs}addrspace(2) constant {tail}")
+        pointer = f"{typ}* @{symbol}"
+        cast = f"{typ}* addrspacecast ({typ} addrspace(2)* @{symbol} to {typ}*)"
+        ir = re.sub(re.escape(pointer) + r"(?![\w.$])", lambda _: cast, ir)
+    return ir
+
+
+def vertex_activity(ir):
+    nodes = dict(re.findall(r"^!(\d+) = !\{(.*)\}$", ir, re.M))
+    group = re.search(r"^!air\.vertex = !\{(.*)\}$", ir, re.M)
+    if not group:
+        return ir
+    appended = []
+
+    def node(value):
+        index = max(map(int, nodes)) + 1 + len(appended)
+        appended.append(f"!{index} = !{{{value}}}")
+        return f"!{index}"
+
+    entries = []
+    for n in re.findall(r"!(\d+)", group[1]):
+        entry = nodes[n]
+        m = re.search(r"@([\w.$]+), !\d+, !(\d+)", entry)
+        body = re.search(
+            r"^define [^@\n]*@" + re.escape(m[1]) + r"\([^\n]*\)[^\n{]*\{\n(.*?)^\}", ir, re.M | re.S
+        )
+        if not body:
+            raise ValueError(f"missing body of vertex function {m[1]}")
+        used = set(re.findall(r"%a(\d+)\b", body[1]))
+        inputs, changed = [], False
+        for param in re.findall(r"!(\d+)", nodes[m[2]]):
+            value = nodes[param]
+            slot = re.match(r'i32 (\d+), !"air.vertex_input"', value)
+            if slot and slot[1] not in used:
+                inputs.append(node(value + ', !"air.arg_unused"'))
+                changed = True
+            else:
+                inputs.append("!" + param)
+        if changed:
+            args = node(", ".join(inputs))
+            entry = entry[: m.start(2) - 1] + args + entry[m.end(2) :]
+            entries.append(node(entry))
+        else:
+            entries.append("!" + n)
+    return ir[: group.start(1)] + ", ".join(entries) + ir[group.end(1) :] + "\n" + "\n".join(appended)

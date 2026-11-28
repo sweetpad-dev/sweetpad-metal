@@ -1,0 +1,549 @@
+#!/usr/bin/env python3
+"""Two independent builds and a GPU comparison. See README.md for invocations."""
+
+import argparse
+import concurrent.futures
+import hashlib
+import json
+from pathlib import Path
+import platform
+import re
+import struct
+import subprocess
+import sys
+import comaps
+
+HERE = Path(__file__).resolve().parent
+DRIVER = HERE.parent / "reference/driver.py"
+REVISION = "78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4"
+VERSIONS = ("2.4", "3.0", "3.1", "3.2", "4.0", "4.1")
+STAGES = (
+    "vertex",
+    "fragment",
+    "compute",
+    "visible",
+    "stitchable",
+    "intersection",
+    "object",
+    "mesh",
+    "tile",
+)
+ENTRIES = {
+    "vertex": ("origin", 0),
+    "fragment": ("shade", 1),
+    "compute": ("increment", 2),
+    "visible": ("twice", 4),
+    "stitchable": ("addFive", 4),
+    "intersection": ("acceptTriangle", 6),
+    "object": ("makePayload", 8),
+    "mesh": ("emitTriangle", 7),
+    "tile": ("fillTile", 2),
+    "language": ("language", 2),
+    "texture-io": ("transfer", 2),
+    "depth-sampling": ("shadow", 1),
+}
+EXPECTED = {
+    "vertex": [128, 0, 0, 255, 256],
+    "fragment": [128, 0, 0, 255, 256],
+    "compute": [3, 4, 10, 22],
+    "visible": [0, 2, 14, 38],
+    "stitchable": [10, 11, 17, 29],
+    "intersection": [1, 0],
+    "object": [191, 0, 0, 255, 256],
+    "mesh": [191, 0, 0, 255, 256],
+    "tile": [0.25, 256],
+    "texture-io": [12, 22, 33, 41, 52, 62, 73, 81, 17, 61, 44, 50],
+    "specialization": [6, 17, 10, 6, 17],
+    "depth-sampling": [1, 0, 0, 4, 3, 4, 0, 4],
+}
+KHRONOS_RUNTIME = {
+    "asm/vert/copy-memory-interface.asm.vert": "khronos-vertex",
+    "frag/false-loop-init.frag": "khronos-fragment",
+    "asm/comp/bitcast_sar.asm.comp": "khronos-compute",
+    "comp/storage-buffer-std140-vector-array.comp": "khronos-array",
+    "asm/comp/atomic-increment.asm.comp": "khronos-atomic",
+    "asm/vert/clip-distance-plain-variable.no-user-varying.asm.vert": "khronos-clip",
+    "comp/argument-buffers-image-load-store.msl2.argument.comp": "khronos-arguments-textures",
+    "comp/argument-buffers-discrete.msl2.argument.discrete.comp": "khronos-arguments-pointers",
+    "asm/comp/duplicate-spec-id.asm.comp": "khronos-specialization",
+    "frag/sample-depth-separate-image-sampler.frag": "khronos-depth",
+    "asm/comp/copy-object-ssbo-to-ssbo.asm.comp": "khronos-copy-device",
+    "asm/comp/copy-object-ubo-to-ssbo.asm.comp": "khronos-copy-constant",
+    "comp/mat3.comp": "khronos-matrix-store",
+    "asm/comp/relaxed-block-layout.asm.comp": "khronos-packed-store",
+    "comp/rmw-matrix.comp": "khronos-matrix-product",
+}
+EXPECTED.update(
+    {
+        "khronos-vertex": [0, 255, 255, 255, 256],
+        "khronos-fragment": [64, 128, 191, 255, 256],
+        "khronos-compute": [0, 0, 0, 0, 3, 4, 3, 3],
+        "khronos-array": [6, 4, 10, 11, 17, 18, 19, 20, 21, 20, 28, 29, 30, 31, 28, 63],
+        "khronos-atomic": [6, 99, 99, 0, 1, 2, 3, 99, 99],
+        "khronos-clip": [64, 192],
+        "khronos-arguments-pointers": [12, 24, 36, 48],
+        "khronos-arguments-textures": [3, 11, 19, 47, 71, 89, 101, 127],
+        "khronos-specialization": [3, 5],
+        "khronos-depth": [1, 5],
+        "khronos-copy-device": [20, 16],
+        "khronos-copy-constant": [56, 52],
+        "khronos-matrix-store": [48, 10, 20, 40],
+        "khronos-packed-store": [28, 4, 16, 17, 22],
+        "khronos-matrix-product": [192, 6, 21, 5, 1, 4],
+    }
+)
+
+
+def check(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+def record_tags(data, pos, limit):
+    (length,) = struct.unpack_from("<I", data, pos)
+    end = pos + length
+    if length < 8 or end > limit or data[end - 4 : end] != b"ENDT":
+        raise ValueError("invalid Metal library record bounds")
+    tags = {}
+    pos += 4
+    while pos < end - 4:
+        name, size = struct.unpack_from("<4sH", data, pos)
+        tags[name] = data[pos + 6 : pos + 6 + size]
+        pos += 6 + size
+    if pos != end - 4:
+        raise ValueError("invalid Metal library tag length")
+    return tags, end
+
+
+def public_fields(tags):
+    attributes, constants = {}, {}
+    if b"VATT" in tags:
+        slots, types = tags[b"VATT"], tags[b"VATY"]
+        (count,) = struct.unpack_from("<H", slots)
+        if types[:2] != slots[:2] or len(types) != 2 + count:
+            raise ValueError("invalid Metal vertex attribute types")
+        pos = 2
+        for dtype in types[2:]:
+            end = slots.index(0, pos)
+            (flags,) = struct.unpack_from("<H", slots, end + 1)
+            attributes[slots[pos:end].decode()] = [flags & 0x7FFF, dtype, bool(flags & 0x8000)]
+            pos = end + 3
+    if b"CNST" in tags:
+        table = tags[b"CNST"]
+        (count,) = struct.unpack_from("<H", table)
+        pos = 2
+        for _ in range(count):
+            end = table.index(0, pos)
+            dtype, index, required = struct.unpack_from("<BHB", table, end + 1)
+            constants[table[pos:end].decode()] = [index, dtype, bool(required)]
+            pos = end + 5
+    return {"attributes": attributes, "constants": constants}
+
+
+def exports(path, public=False):
+    data = path.read_bytes()
+    if data[:4] != b"MTLB":
+        raise ValueError("missing Metal library header")
+    start, size, public_start, public_size = struct.unpack_from("<4Q", data, 24)
+    (count,) = struct.unpack_from("<I", data, start)
+    pos, end = start + 4, start + 4 + size
+    entries = {}
+    for _ in range(count):
+        tags, pos = record_tags(data, pos, end)
+        name = tags[b"NAME"][:-1].decode()
+        if name in entries:
+            raise ValueError("duplicate named entry")
+        entry = {"type": tags[b"TYPE"][0], "version": list(struct.unpack("<4H", tags[b"VERS"]))}
+        if public:
+            (offset,) = struct.unpack_from("<Q", tags[b"OFFT"])
+            fields, _ = record_tags(data, public_start + offset, public_start + public_size)
+            entry.update(public_fields(fields))
+        entries[name] = entry
+    if pos != end:
+        raise ValueError("unexpected function record count")
+    return entries
+
+
+def supported_sources(baseline, version):
+    return set(baseline["matchingSources"]) | set(
+        baseline.get("additionalMatchingSources", {}).get(version, ())
+    )
+
+
+def checksum(value):
+    data = json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(data).hexdigest()
+
+
+def public_digests(root, report, baseline):
+    digests = {}
+    for version in report["versions"]:
+        supported = supported_sources(baseline, version)
+        signatures = {}
+        for digest, paths in report["corpus"].items():
+            name = min(paths)
+            if name in supported:
+                signatures[name] = exports(
+                    root / "khronos" / f"{version}-{digest}.metallib", public=True
+                )
+        digests[version] = checksum(signatures)
+    return digests
+
+
+def corpus(folder, dest):
+    rows = {}
+    for source in sorted(folder.rglob("*")):
+        if source.suffix not in {".vert", ".frag", ".comp"} or not source.is_file():
+            continue
+        data = source.read_bytes()
+        key = hashlib.sha256(data).hexdigest()
+        if key not in rows:
+            (dest / (key + ".metal")).write_bytes(data)
+        rows.setdefault(key, []).append(source.relative_to(folder).as_posix())
+    if len(rows) != 443 or sum(map(len, rows.values())) != 451:
+        raise ValueError("unexpected pinned Khronos corpus inventory")
+    return rows
+
+
+def result_of(cmd):
+    return subprocess.run(cmd, text=True, capture_output=True)
+
+
+def rejection(row):
+    diagnostic = row.get("diagnostic", "")
+    error = re.search(r"\berror: ([^\n]+)", diagnostic)
+    if error:
+        return error[1]
+    return diagnostic.removeprefix("sweetpad metal: ").splitlines()[0] if diagnostic else ""
+
+
+def check_baseline(report, root):
+    baseline = json.loads((HERE / "coverage.json").read_text())
+    if any(report[key] != baseline[key] for key in ("revision", "target")):
+        raise ValueError("no Khronos baseline for this revision and deployment target")
+    groups = report["corpus"]
+    if checksum(groups) != baseline["inventorySha256"]:
+        raise ValueError("the pinned Khronos source inventory changed")
+    missing = []
+    for v in report["versions"]:
+        supported = supported_sources(baseline, v)
+        reference_failures = set(baseline["xcodeRejected"][v])
+        for digest, paths in groups.items():
+            key = v + "-" + digest
+            built = report["cases"][key]["status"] == "built"
+            name = min(paths)
+            if report["compiler"] == "xcode":
+                if built == (name in reference_failures):
+                    missing.append(f"Xcode {v} {name}")
+            elif name in supported and not built:
+                missing.append(f"Linux {v} {name}")
+    if missing:
+        raise ValueError("Khronos coverage changed: " + ", ".join(missing))
+
+    for v, digest in public_digests(root, report, baseline).items():
+        if digest != baseline["publicInterfaceSha256"][v]:
+            raise ValueError(f"{report['compiler']} MSL {v} public interface differs from Xcode")
+    if "comapsRevision" in report:
+        if report["comapsRevision"] != baseline["comaps"]["revision"]:
+            raise ValueError("no CoMaps baseline for this revision")
+        for v in report["versions"]:
+            interface = exports(root / "comaps" / f"{v}-default.metallib", public=True)
+            if checksum(interface) != baseline["comaps"]["publicInterfaceSha256"][v]:
+                raise ValueError(
+                    f"{report['compiler']} MSL {v} CoMaps public interface differs from Xcode"
+                )
+
+
+def check_stages(report):
+    for version in report["versions"]:
+        major, minor = map(int, version.split("."))
+        expected = {fn: {"type": 2, "version": [2, 9, major, minor]} for fn in ("required", "optional")}
+        if report["cases"][version + "-specialization"].get("exports") != expected:
+            raise ValueError(f"{report['compiler']} {version}: incomplete specialization library")
+        for kind, (name, tag) in ENTRIES.items():
+            key = version + "-" + kind
+            row = report["cases"][key]
+            if version == "2.4" and kind in {"mesh", "object"}:
+                ok = row["status"] == "compile-rejected"
+            else:
+                major, minor = map(int, version.split("."))
+                ok = row.get("exports") == {name: {"type": tag, "version": [2, 9, major, minor]}}
+            if not ok:
+                raise ValueError(f"{report['compiler']} {key}: {row}")
+
+
+def build(args):
+    root = args.output.resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    src = root / "sources"
+    src.mkdir(exist_ok=True)
+    groups = corpus(args.corpus, src) if args.corpus else {}
+    modes = args.versions.split(",")
+    if not modes or any(v not in VERSIONS for v in modes):
+        raise ValueError("unknown MSL version")
+    if args.compiler == "xcode":
+        if platform.system() != "Darwin":
+            raise ValueError("build the Xcode control on macOS")
+        sdk = check("xcrun", "--sdk", "macosx", "--show-sdk-path")
+        metal = check("xcrun", "--sdk", "iphoneos", "--find", "metal")
+        prefix = [metal, "-isysroot", sdk, "-fmodules-cache-path=" + str((root / "modules").resolve())]
+        linker = [metal, "-isysroot", sdk, "-target", args.target]
+        compiler_version = check("xcodebuild", "-version")
+        actual = {
+            "xcode": compiler_version,
+            "sdkVersion": check("xcrun", "--sdk", "macosx", "--show-sdk-version"),
+            "sdkBuild": check("xcrun", "--sdk", "macosx", "--show-sdk-build-version"),
+            "target": args.target,
+        }
+        if actual != json.loads((HERE / "oracle.json").read_text()):
+            raise ValueError(f"Xcode reference differs from tests/oracle.json: {actual}")
+    else:
+        if platform.system() != "Linux":
+            raise ValueError("build the candidate on Linux")
+        compiler_version = check("clang++-14", "--version").splitlines()[0]
+        prefix = (
+            [sys.executable, str(DRIVER), "metal"]
+            if not args.tools
+            else [str(args.tools.resolve() / "metal")]
+        )
+        linker = (
+            [sys.executable, str(DRIVER), "metallib"]
+            if not args.tools
+            else [str(args.tools.resolve() / "metallib")]
+        )
+
+    def job(item):
+        v, key, source = item
+        work = root / ("khronos" if key in groups else "stages")
+        work.mkdir(exist_ok=True)
+        stem = v + "-" + key
+        air, lib = work / (stem + ".air"), work / (stem + ".metallib")
+        language = ("macos-" if v == "2.4" else "") + "metal" + v
+        opts = ["-D" + key.upper()] if key in STAGES else []
+        compile_run = result_of(
+            [*prefix, "-target", args.target, "-std=" + language, *opts, "-c", source, "-o", air]
+        )
+        if compile_run.returncode:
+            return stem, {"status": "compile-rejected", "diagnostic": compile_run.stderr.strip()[:1800]}
+        link_run = result_of([*linker, air, "-o", lib])
+        if link_run.returncode:
+            return stem, {"status": "link-rejected", "diagnostic": link_run.stderr.strip()[:1800]}
+        return stem, {"status": "built", "exports": exports(lib)}
+
+    items = [(v, k, HERE / "Kinds.metal") for v in modes for k in STAGES]
+    items += [(v, "language", HERE / "Language.metal") for v in modes]
+    items += [(v, "texture-io", HERE / "Textures.metal") for v in modes]
+    items += [(v, "depth-sampling", HERE / "Depth.metal") for v in modes]
+    items += [(v, "specialization", HERE / "Specialization.metal") for v in modes]
+    items += [(v, k, src / (k + ".metal")) for v in modes for k in sorted(groups)]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        rows = dict(pool.map(job, items))
+    report = {
+        "compiler": args.compiler,
+        "toolchain": compiler_version,
+        "oracle": json.loads((HERE / "oracle.json").read_text()),
+        "target": args.target,
+        "versions": modes,
+        "revision": REVISION,
+        "corpus": groups,
+        "cases": rows,
+    }
+    if args.comaps:
+        report["comapsRevision"] = comaps.build(args, root, modes, prefix, linker, exports)["revision"]
+    (root / "results.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
+    check_stages(report)
+    if args.corpus:
+        check_baseline(report, root)
+    print(f"{args.compiler}: {sum(r['status'] == 'built' for r in rows.values())}/{len(rows)} built")
+
+
+def compare(args):
+    linux, xcode = args.linux.resolve(), args.xcode.resolve()
+    a, b = [json.loads((p / "results.json").read_text()) for p in (linux, xcode)]
+    for k in ("target", "versions", "revision", "corpus"):
+        if a[k] != b[k]:
+            raise ValueError(f"build reports disagree on {k}")
+    if a["compiler"] != "linux" or b["compiler"] != "xcode" or a["cases"].keys() != b["cases"].keys():
+        raise ValueError("mismatched compiler inventories")
+    if args.require_full_corpus and not a["corpus"]:
+        raise ValueError("--require-full-corpus requires both builds to include the Khronos archive")
+    for root, build_report in ((linux, a), (xcode, b)):
+        check_stages(build_report)
+        if build_report["corpus"]:
+            check_baseline(build_report, root)
+    dest = args.output.resolve()
+    dest.mkdir(parents=True, exist_ok=True)
+    runner, helpers = dest / "Runtime", dest / "Consumer.metallib"
+    sdk = check("xcrun", "--sdk", "macosx", "--show-sdk-path")
+    metal = check("xcrun", "--sdk", "iphoneos", "--find", "metal")
+    subprocess.run(
+        [
+            "xcrun",
+            "--sdk",
+            "macosx",
+            "clang",
+            "-fobjc-arc",
+            "-framework",
+            "Foundation",
+            "-framework",
+            "Metal",
+            HERE / "Runtime.m",
+            "-o",
+            runner,
+        ],
+        check=True,
+    )
+    subprocess.run(
+        [
+            metal,
+            "-isysroot",
+            sdk,
+            "-target",
+            a["target"],
+            "-std=metal4.1",
+            "-fmodules-cache-path=" + str((xcode / "modules").resolve()),
+            HERE / "Consumer.metal",
+            "-o",
+            helpers,
+        ],
+        check=True,
+    )
+    runtime, counts, discrepancies, failures = {}, {}, {}, []
+    if a.get("comapsRevision") != b.get("comapsRevision"):
+        raise ValueError("build reports disagree on CoMaps revision")
+    applications = (
+        comaps.compare((linux, xcode), a["versions"], dest, runner) if a.get("comapsRevision") else {}
+    )
+    failures.extend("CoMaps " + v for v, row in applications.items() if not row["match"])
+    common = [
+        k
+        for k, row in a["cases"].items()
+        if k.split("-", 1)[1] in a["corpus"] and row["status"] == b["cases"][k]["status"] == "built"
+    ]
+    reflection = {}
+    for name, root in (("linux", linux), ("xcode", xcode)):
+        reflection[name] = {}
+        for start in range(0, len(common), 64):
+            files = [root / "khronos" / (k + ".metallib") for k in common[start : start + 64]]
+            reflection[name].update(json.loads(check(runner, "reflect", *files)))
+
+    def observe(shader, key, v, folder, left, right):
+        row = {}
+        for name, root, status in (("xcode", xcode, right), ("linux", linux, left)):
+            if status != "built":
+                row[name] = {"error": status}
+                continue
+            p = result_of(
+                [runner, shader, root / folder / (key + ".metallib"), xcode / "stages", v, helpers]
+            )
+            row[name] = json.loads(p.stdout) if p.returncode == 0 else {"error": p.stderr.strip()}
+        return row
+
+    for key, source in b["cases"].items():
+        v, shader = key.split("-", 1)
+        candidate = a["cases"][key]
+        left, right = candidate["status"], source["status"]
+        equal = left == right == "built" and candidate["exports"] == source["exports"]
+        if shader in ENTRIES or shader == "specialization":
+            if v == "2.4" and shader in {"mesh", "object"}:
+                ok = left == right == "compile-rejected" and "3.0" in candidate["diagnostic"]
+                runtime[key] = {"version-gated": ok}
+            else:
+                row = runtime[key] = observe(shader, key, v, "stages", left, right)
+                if shader == "language":
+                    if v == "4.1":
+                        expected = [65, 64, 70, 82]
+                    else:
+                        add = 40 if v == "4.0" else int(v.replace(".", "")) * 10
+                        expected = [x + add for x in (0, 1, 7, 19)]
+                else:
+                    expected = EXPECTED[shader]
+                ok = equal and all(row[n].get("values") == expected for n in ("xcode", "linux"))
+                row["match"] = ok
+            if not ok:
+                failures.append(key)
+        else:
+            if equal:
+                x = reflection["xcode"][key]
+                y = reflection["linux"][key]
+                equal = "error" not in x and x == y
+            for path in b["corpus"][shader]:
+                if path in KHRONOS_RUNTIME:
+                    probe = KHRONOS_RUNTIME[path]
+                    row = runtime[v + "-" + probe] = observe(probe, key, v, "khronos", left, right)
+                    row["path"] = path
+                    row["match"] = equal and all(
+                        row[n].get("values") == EXPECTED[probe] for n in ("xcode", "linux")
+                    )
+                    if not row["match"]:
+                        failures.append(v + "-" + probe)
+            status = (
+                "matching-interface"
+                if equal
+                else "different-interface"
+                if left == right == "built"
+                else "candidate-rejected"
+                if right == "built"
+                else "candidate-only"
+                if left == "built"
+                else "both-rejected"
+            )
+            version_counts = counts.setdefault(v, {})
+            version_counts[status] = version_counts.get(status, 0) + 1
+            if status not in {"matching-interface", "both-rejected"}:
+                discrepancies[key] = {"status": status, "paths": b["corpus"][shader]}
+                if status in {"candidate-rejected", "candidate-only"}:
+                    row = candidate if status == "candidate-rejected" else source
+                    discrepancies[key].update(phase=row["status"], diagnostic=rejection(row))
+                if status != "candidate-rejected" or args.require_full_corpus:
+                    failures.append(key)
+    report = {
+        "target": a["target"],
+        "xcode": b["toolchain"],
+        "linux": a["toolchain"],
+        "khronosRevision": REVISION,
+        "runtime": runtime,
+        "comaps": applications,
+        "corpusCounts": counts,
+        "corpusGaps": discrepancies,
+        "failures": failures,
+        "gpuReflection": reflection,
+    }
+    (dest / "comparison.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+    print(json.dumps(counts, indent=2))
+    print(
+        f"{len(runtime)} stage cases, {len(failures)} failures; full evidence in {dest / 'comparison.json'}"
+    )
+    return bool(failures)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    b = commands.add_parser("build")
+    b.add_argument("--compiler", choices=["linux", "xcode"], required=True)
+    b.add_argument("--output", type=Path, required=True)
+    b.add_argument("--versions", default=",".join(VERSIONS))
+    b.add_argument(
+        "--corpus",
+        type=Path,
+        default=HERE / "upstream/spirv-cross/reference/shaders-msl",
+        help="pinned reference/shaders-msl directory",
+    )
+    b.add_argument(
+        "--comaps", type=Path, default=HERE / "upstream/comaps", help="pinned CoMaps source directory"
+    )
+    b.add_argument("--jobs", type=int, default=4)
+    b.add_argument("--target", default="air64-apple-macosx27.0", choices=["air64-apple-macosx27.0"])
+    b.add_argument(
+        "--tools", type=Path, help="directory containing SweetPad metal and metallib executables"
+    )
+    c = commands.add_parser("compare")
+    for name in ("linux", "xcode", "output"):
+        c.add_argument("--" + name, type=Path, required=True)
+    c.add_argument("--require-full-corpus", action="store_true")
+    args = parser.parse_args()
+    return build(args) if args.command == "build" else compare(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
