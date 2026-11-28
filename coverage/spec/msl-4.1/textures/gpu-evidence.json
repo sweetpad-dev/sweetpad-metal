@@ -1,7 +1,7 @@
 {
   "builds": {
-    "candidate": "f864e3418b6bfcd63c3baf6285adc9a323a69b0b0183ffd664c38e404ee0e229",
-    "xcode": "8cb628b2fe3d3475ed23db8442d936ace1447800a8fd253faff8a31f6ab11e58"
+    "candidate": "67e97dcc9fbc0e8d51bde01c1e9678245f126300963b70ad1e7644774dd71b18",
+    "xcode": "a53e89ce4ac5ae2ff4dc742e75a8eefea2a2b2f22b266f151ed535528ca26b29"
   },
   "engine": {
     "commit": "05982b0823da08a7dec332d5bb722add1e545559",
@@ -16,8 +16,8 @@
   "gpuHarness": {
     "consumerLibrary": "ee0ea64950388d5bbf0ba8cb98a5232ae18df499804e3169201ab8d2c83e1ca7",
     "consumerSource": "47f74ca937c039d28533cbe253ce863736a36b5978090101c6c51b068b0f1808",
-    "runtimeBinary": "f80d2c52ccc6065b7ebe79be382e86b84f3dcb1f0ac5981b65fb81f9a711ac8e",
-    "runtimeSource": "476a23365e591db50ca28c7321fd7d98f241a79a4b9811b875555ed8f63b4e74"
+    "runtimeBinary": "8e871826c369413ba3b7958e4a56b94ef25bbb090a76c300197efd5ab513d48b",
+    "runtimeSource": "10b2b110986aac8c6fd5537f3229086d4be911218ed79e35cb0fbac4a420b35f"
   },
   "khronosRevision": "78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4",
   "mode": "4.1",
@@ -28,8 +28,8 @@
     "xcode": "Xcode 27.2\nBuild version 27B5019j"
   },
   "reportSha256": {
-    "bindings.json": "dfce26618ab111589a823b0ada165005c948eea34a7fba4831a69caf61b17cf9",
-    "gpu/comparison.json": "b393e559a3043c50d8b703b3430475b716441c58c9f21d47616b4c949fd4c29a",
+    "bindings.json": "0a301a53b2de02e4250cec38dc5cdf9e874e42c6a908fab9408d495a809d6115",
+    "gpu/comparison.json": "57d057684ca130d3fbea68254f7e2c49175c8cf878b94b7b21cf3173c9558601",
     "project/adoption.json": "0a1dc32fd1828ad58aa5ff6e2142fab439dbf8d86e252b23503299481ff2c724"
   },
   "tests": {
@@ -129,6 +129,33 @@
       "xcode": [
         1,
         5
+      ]
+    },
+    "khronos-texture-buffer": {
+      "exportSha256": "2a59ed0a90f10857e37e1e98bb4384d5ccaca11e2e2a74813cf8fae1f3b6267c",
+      "file": "tests/upstream/spirv-cross/reference/shaders-msl/frag/buffer-read-write.texture-buffer-native.msl21.frag",
+      "functions": [
+        "main0"
+      ],
+      "gpu": "Apple M3 Pro",
+      "libraryKey": "khronos/f2bfa9f2a886cfe4c966deb369adedd2d465eb327abe4538912b58a03b24a761",
+      "python": [
+        4,
+        11,
+        53,
+        129,
+        255,
+        90
+      ],
+      "registrationSha256": "c25cd8e0c7e90b5bc7968b4dc6ae79c581499210c48ae8b975635db4bd675c3d",
+      "sourceSha256": "f2bfa9f2a886cfe4c966deb369adedd2d465eb327abe4538912b58a03b24a761",
+      "xcode": [
+        4,
+        11,
+        53,
+        129,
+        255,
+        90
       ]
     },
     "multisample": {

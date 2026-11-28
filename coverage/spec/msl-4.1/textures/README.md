@@ -19,8 +19,8 @@ The oracle is Xcode 27.2 build `27B5019j`, macOS SDK 27.2 build `26B5086k`, targ
 | Evidence | Criterion |
 |---|---|
 | GPU match | The linked call runs with concrete inputs. The candidate and Xcode libraries have matching exported functions and resource registrations. Both return the expected pixels or buffer values on the same GPU. |
-| Acceptance match | The candidate matches Xcode on every case for the linked rule. The access tests cover all four access modes on a 2D float texture. Accepted inputs must also link successfully. |
-| Compile only | The candidate accepts and links an overload that Xcode accepts. Its GPU behavior still needs a witness. |
+| Acceptance match | The candidate follows Xcode on every accepted and rejected input for the rule. The reference must link accepted inputs. Direct Clang must emit the expected AIR intrinsic and kernel parameter slots. |
+| Compile only | Xcode accepts the overload. The reference produced a Metal library or direct Clang emitted the operation and its kernel parameter slots in LLVM IR. The overload still needs a GPU observation for that engine. |
 | Difference | At least one observed candidate result differs from Xcode. Source-level rejections record the diagnostic. |
 | Untested | No observation for this engine is linked to this row. |
 

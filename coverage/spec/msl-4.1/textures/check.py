@@ -84,44 +84,52 @@ def validate(gpu, comp):
     require(set(comp["cases"]) == {c[0] for c in cases}, "compile evidence is incomplete")
     for key, _, _, _, expected, _ in cases:
         case = comp["cases"][key]
-        expected_lanes = {"xcode", "python", "native"} if key == "texture-header" else {"xcode", "python"}
-        require(set(case) == expected_lanes, f"invalid attribution: {key}")
+        require(set(case) == {"xcode", *ENGINES}, f"invalid attribution: {key}")
         require(case["xcode"]["outcome"] == expected, f"spec and Xcode differ: {key}")
         for lane, item in case.items():
             state = item["outcome"]
             require(state in {"accepted", "rejected"} and (state == "rejected") == bool(item.get("diagnostic")),
                     f"invalid compile observation: {key}, {lane}")
+        item = case["native"]
+        if item["outcome"] == "accepted":
+            params = [("texture", "tex"), ("buffer", "out")]
+            if key != "texture-header":
+                params.insert(1, ("sampler", "edge" if key.startswith("multisample-") else "filter"))
+            expected_params = [f'i32 {i}, !"{kind}", i32 0, !"{name}"' for i, (kind, name) in enumerate(params)]
+            require(item.get("kernelParameters") == expected_params and item.get("airIntrinsic", "").startswith("air."),
+                    f"missing direct code generation or different resource slots: {key}")
 
 
 def outcomes(claims, gpu, comp):
     results = {}
     for claim in claims:
-        rule, key, line = claim["id"], claim["test"], int(claim["line"])
-        status = {"python": "Untested", "native": "Untested"}
-        if key in gpu["tests"]:
-            file = ROOT / gpu["tests"][key]["file"]
-            status["python"] = "GPU match"
-        else:
-            file_name, case_keys = COMPILE_TESTS[key]
-            file = HERE / file_name
-            for lane in ENGINES:
-                cases = [comp["cases"][k] for k in case_keys]
-                if any(lane not in c for c in cases):
-                    continue
-                if any(c[lane]["outcome"] != c["xcode"]["outcome"] for c in cases):
-                    status[lane] = "Difference"
-                elif "(" in rule:
-                    status[lane] = "Compile only"
-                else:
-                    status[lane] = "Acceptance match"
-        lines = file.read_text().splitlines()
-        require(0 < line <= len(lines), f"missing evidence line: {rule}")
-        if "(" in rule:
-            method = rule.split("(", 1)[0].split(".")[-1]
-            require(re.search(r"\b" + method + r"\b", lines[line - 1]), f"wrong overload at {file}:{line}: {rule}")
-        target = file.name if file.parent == HERE else "../../../../" + str(file.relative_to(ROOT))
+        rule = claim["id"]
         for lane in ENGINES:
-            results[rule, lane] = (status[lane], target + "#L" + str(line))
+            override = claim.get("native_test") if lane == "native" else None
+            key = override or claim["test"]
+            line = int(claim["native_line"] if override else claim["line"])
+            if key in gpu["tests"]:
+                if lane == "native":
+                    continue
+                file = ROOT / gpu["tests"][key]["file"]
+                state = "GPU match"
+            else:
+                file_name, case_keys = COMPILE_TESTS[key]
+                file = HERE / file_name
+                cases = [comp["cases"][k] for k in case_keys]
+                if any(c[lane]["outcome"] != c["xcode"]["outcome"] for c in cases):
+                    state = "Difference"
+                elif "(" in rule:
+                    state = "Compile only"
+                else:
+                    state = "Acceptance match"
+            lines = file.read_text().splitlines()
+            require(0 < line <= len(lines), f"missing evidence line: {rule}")
+            if "(" in rule:
+                method = rule.split("(", 1)[0].split(".")[-1]
+                require(re.search(r"\b" + method + r"\b", lines[line - 1]), f"wrong overload at {file}:{line}: {rule}")
+            target = file.name if file.parent == HERE else "../../../../" + str(file.relative_to(ROOT))
+            results[rule, lane] = (state, target + "#L" + str(line))
     return results
 
 

@@ -18,6 +18,7 @@ GPU_TESTS = {
     "texture-shapes": "tests/TextureShapes.metal",
     "depth-cube": "tests/DepthCube.metal",
     "khronos-cube-copy": "tests/upstream/spirv-cross/reference/shaders-msl/comp/image-cube-array-load-store.comp",
+    "khronos-texture-buffer": "tests/upstream/spirv-cross/reference/shaders-msl/frag/buffer-read-write.texture-buffer-native.msl21.frag",
     "texture-atomics": "tests/TextureAtomics.metal",
     "resource-arrays": "tests/ResourceArrays.metal",
     "khronos-depth": "tests/upstream/spirv-cross/reference/shaders-msl/frag/sample-depth-separate-image-sampler.frag",

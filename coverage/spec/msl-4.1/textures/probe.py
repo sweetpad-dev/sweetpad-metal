@@ -66,6 +66,29 @@ def reference_files(root):
     return {p.name: digest(p) for p in sorted((root / "reference").glob("*.py"))}
 
 
+def native_case(compiler, key, mode, defines, source, token, work):
+    output = work / "direct.ll"
+    version = int(mode.replace(".", "")) * 10
+    result = probe([*compiler, "-x", "metal", "-target", "spir64", "-std=c++17",
+                    f"-D__METAL_VERSION__={version}", "-Werror=unknown-attributes", "-S", "-emit-llvm", "-O1",
+                    *defines, source, "-o", output], token)
+    if result["outcome"] == "accepted":
+        ir = output.read_text()
+        operation = key.split("/")[0]
+        operation = {"texture-header": "read", "multisample-sampler": "read"}.get(operation, operation)
+        shape = "2d_ms" if key.startswith("multisample-") else "2d"
+        symbol = f"air.{operation}_texture_{shape}.v4f32"
+        if not re.search(r"\bcall [^\n]*@" + re.escape(symbol) + r"\(", ir):
+            raise ValueError(f"{key}: direct Clang omitted {symbol}")
+        signature = re.search(r"^define [^\n]*@inspect\([^\n]*!sweetpad\.metal\.kernel !(\d+)", ir, re.M)
+        if not signature:
+            raise ValueError(f"{key}: no resource metadata on the direct kernel")
+        nodes = dict(re.findall(r"^!(\d+) = !\{(.*)\}$", ir, re.M))
+        params = [nodes[index] for index in re.findall(r"!(\d+)", nodes[signature[1]])]
+        result.update(airIntrinsic=symbol, kernelParameters=params)
+    return result
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--reference", type=Path, required=True, help="Python reference bundle with bin/metal and bin/metallib")
@@ -106,11 +129,8 @@ def main():
             if control["outcome"] != expected:
                 raise ValueError(f"review specification and Xcode for {key}: {control}")
             candidate = compile_and_link([*metal, "-target", target], metallib, mode, defines, source, token, work)
-            row = {"xcode": control, "python": candidate}
-            if key == "texture-header":
-                row["native"] = probe([*native, "-x", "metal", "-target", "spir64", "-D__METAL_VERSION__=410",
-                                       "-std=c++17", "-fsyntax-only", source], token)
-            records[key] = row
+            records[key] = {"xcode": control, "python": candidate,
+                            "native": native_case(native, key, mode, defines, source, token, work)}
     if ref_files != reference_files(ROOT):
         raise ValueError("reference sources changed during the run")
     payload = dict(oracle=oracle, sources={n: digest(HERE / n) for n in ("probe.metal", "header.metal")},
