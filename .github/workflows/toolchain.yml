@@ -1,0 +1,54 @@
+name: Build toolchain
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  binaries:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, host: linux-x86_64}
+          - {runner: ubuntu-24.04-arm, host: linux-arm64}
+          - {runner: macos-15, host: macos-arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - id: pin
+        run: echo "rev=$(cat llvm/REVISION)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: llvm/llvm-project
+          ref: ${{ steps.pin.outputs.rev }}
+          path: build/upstream
+          sparse-checkout: |
+            llvm
+            clang
+            cmake
+            third-party
+      - run: python3 llvm/prepare.py build/upstream
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: build/toolchain
+          key: native-v1-${{ matrix.host }}-${{ hashFiles('llvm/**') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: bash llvm/build.sh build/upstream build/obj build/toolchain
+        env:
+          CC: clang
+          CXX: clang++
+          CMAKE_POLICY_VERSION_MINIMUM: '3.5'
+      - name: Test Metal code generation
+        run: |
+          build/toolchain/clang -target spir64 -x metal -dM -E - </dev/null | grep -F '#define __SWEETPAD_METAL__ 1'
+          build/toolchain/clang -target spir64 -x metal -emit-llvm -S build/upstream/clang/test/CodeGen/sweetpad-metal-fragment.metal -o build/helper.ll
+          grep -F 'call void @air.discard_fragment()' build/helper.ll
+          grep -F 'call i1 @air.simd_is_helper_thread()' build/helper.ll
+          build/toolchain/clang -x c++ -DEXPECT_DISABLED -fsyntax-only build/upstream/clang/test/CodeGen/sweetpad-metal-fragment.metal
+      - name: Preserve native tool permissions
+        run: tar -czf build/llvm-${{ matrix.host }}.tar.gz -C build/toolchain .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: llvm-${{ matrix.host }}
+          path: build/llvm-${{ matrix.host }}.tar.gz

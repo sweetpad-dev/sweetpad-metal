@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Yevhenii Hyzyla <hyzyla@gmail.com>
+Date: Sat, 28 Nov 2026 18:00:34 +0100
+Subject: [PATCH 2/2] clang: lower helper-thread queries and fragment discard
+ to AIR
+
+---
+ clang/include/clang/Basic/Builtins.def           |  5 +++++
+ clang/include/clang/Basic/Builtins.h             |  1 +
+ clang/lib/Basic/Builtins.cpp                     |  2 ++
+ clang/lib/CodeGen/CGBuiltin.cpp                  | 15 +++++++++++++++
+ clang/test/CodeGen/sweetpad-metal-fragment.metal | 12 ++++++++++++
+ 5 files changed, 35 insertions(+)
+ create mode 100644 clang/test/CodeGen/sweetpad-metal-fragment.metal
+
+diff --git a/clang/include/clang/Basic/Builtins.def b/clang/include/clang/Basic/Builtins.def
+index a17d2e5..5e81987 100644
+--- a/clang/include/clang/Basic/Builtins.def
++++ b/clang/include/clang/Basic/Builtins.def
+@@ -1670,6 +1670,11 @@ LANGBUILTIN(__builtin_store_halff, "vfh*", "n", ALL_OCL_LANGUAGES)
+ LANGBUILTIN(__builtin_load_half, "dhC*", "nc", ALL_OCL_LANGUAGES)
+ LANGBUILTIN(__builtin_load_halff, "fhC*", "nc", ALL_OCL_LANGUAGES)
+ 
++// A discard can change subsequent helper-thread queries in the same lane.
++// Neither builtin is pure, even when its arguments are constant.
++LANGBUILTIN(__builtin_metal_simd_is_helper_thread, "b", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_discard_fragment, "v", "n", METAL_LANG)
++
+ // Builtins for os_log/os_trace
+ BUILTIN(__builtin_os_log_format_buffer_size, "zcC*.", "p:0:nut")
+ BUILTIN(__builtin_os_log_format, "v*v*cC*.", "p:0:nt")
+diff --git a/clang/include/clang/Basic/Builtins.h b/clang/include/clang/Basic/Builtins.h
+index 1dabafc..9da625d 100644
+--- a/clang/include/clang/Basic/Builtins.h
++++ b/clang/include/clang/Basic/Builtins.h
+@@ -39,6 +39,7 @@ enum LanguageID {
+   OCL_GAS = 0x100,           // builtin requires OpenCL generic address space.
+   OCL_PIPE = 0x200,          // builtin requires OpenCL pipe.
+   OCL_DSE = 0x400,           // builtin requires OpenCL device side enqueue.
++  METAL_LANG = 0x1000,       // Metal shading language.
+   ALL_OCL_LANGUAGES = 0x800, // builtin for OCL languages.
+   ALL_LANGUAGES = C_LANG | CXX_LANG | OBJC_LANG, // builtin for all languages.
+   ALL_GNU_LANGUAGES = ALL_LANGUAGES | GNU_LANG,  // builtin requires GNU mode.
+diff --git a/clang/lib/Basic/Builtins.cpp b/clang/lib/Basic/Builtins.cpp
+index 6d278e9..027d6b1 100644
+--- a/clang/lib/Basic/Builtins.cpp
++++ b/clang/lib/Basic/Builtins.cpp
+@@ -57,6 +57,8 @@ bool Builtin::Context::isBuiltinFunc(llvm::StringRef FuncName) {
+ 
+ bool Builtin::Context::builtinIsSupported(const Builtin::Info &BuiltinInfo,
+                                           const LangOptions &LangOpts) {
++  if (BuiltinInfo.Langs == METAL_LANG && !LangOpts.Metal)
++    return false;
+   bool BuiltinsUnsupported =
+       (LangOpts.NoBuiltin || LangOpts.isNoBuiltinFunc(BuiltinInfo.Name)) &&
+       strchr(BuiltinInfo.Attributes, 'f');
+diff --git a/clang/lib/CodeGen/CGBuiltin.cpp b/clang/lib/CodeGen/CGBuiltin.cpp
+index d071c7a..7e97b55 100644
+--- a/clang/lib/CodeGen/CGBuiltin.cpp
++++ b/clang/lib/CodeGen/CGBuiltin.cpp
+@@ -3015,6 +3015,21 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
+     Function *F = CGM.getIntrinsic(Intrinsic::prefetch, Address->getType());
+     return RValue::get(Builder.CreateCall(F, {Address, RW, Locality, Data}));
+   }
++  case Builtin::BI__builtin_metal_simd_is_helper_thread:
++  case Builtin::BI__builtin_metal_discard_fragment: {
++    bool Query = BuiltinID == Builtin::BI__builtin_metal_simd_is_helper_thread;
++    auto *Ty = llvm::FunctionType::get(Query ? Int1Ty : VoidTy, false);
++    auto Callee = CGM.getModule().getOrInsertFunction(
++        Query ? "air.simd_is_helper_thread" : "air.discard_fragment", Ty);
++    auto *Fn = cast<llvm::Function>(Callee.getCallee());
++    Fn->setDoesNotThrow();
++    Fn->addFnAttr(llvm::Attribute::WillReturn);
++    if (Query)
++      Fn->setConvergent();
++    auto *Call = Builder.CreateCall(Callee);
++    Call->setAttributes(Fn->getAttributes());
++    return RValue::get(Call);
++  }
+   case Builtin::BI__builtin_readcyclecounter: {
+     Function *F = CGM.getIntrinsic(Intrinsic::readcyclecounter);
+     return RValue::get(Builder.CreateCall(F));
+diff --git a/clang/test/CodeGen/sweetpad-metal-fragment.metal b/clang/test/CodeGen/sweetpad-metal-fragment.metal
+new file mode 100644
+index 0000000..9dbe99e
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-fragment.metal
+@@ -0,0 +1,12 @@
++// RUN: %clang -target spir64 -x metal -S -emit-llvm %s -o - | FileCheck %s
++// RUN: %clang -x c++ -fsyntax-only -DEXPECT_DISABLED %s
++#ifdef EXPECT_DISABLED
++static_assert(!__has_builtin(__builtin_metal_simd_is_helper_thread), "Metal-only builtin");
++#else
++bool helper_after_discard() {
++  __builtin_metal_discard_fragment();
++  return __builtin_metal_simd_is_helper_thread();
++}
++// CHECK: call void @air.discard_fragment()
++// CHECK: call i1 @air.simd_is_helper_thread()
++#endif

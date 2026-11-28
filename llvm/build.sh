@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+src=$1
+out=$2
+stage=$3
+args=(-G Ninja -DCMAKE_BUILD_TYPE=Release '-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBUG' '-DCMAKE_C_FLAGS_RELEASE=-O1 -DNDEBUG'
+  -DLLVM_ENABLE_PROJECTS=clang -DLLVM_TARGETS_TO_BUILD=NVPTX -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF
+  -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_ENABLE_BINDINGS=OFF -DLLVM_ENABLE_TERMINFO=OFF -DLLVM_ENABLE_LIBXML2=OFF
+  -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBEDIT=OFF -DCLANG_ENABLE_STATIC_ANALYZER=OFF
+  -DCLANG_ENABLE_ARCMT=OFF -DLLVM_PARALLEL_LINK_JOBS=1 -DLLVM_ENABLE_ASSERTIONS=OFF)
+if [[ $(uname -s) == Darwin ]]; then args+=(-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0); fi
+cmake -S "$src/llvm" -B "$out" "${args[@]}"
+cmake --build "$out" --parallel "${BUILD_JOBS:-4}" --target clang opt llvm-as llvm-dis llvm-link
+mkdir -p "$stage"
+for tool in clang opt llvm-as llvm-dis llvm-link; do
+  cp -L "$out/bin/$tool" "$stage/$tool"
+  strip "$stage/$tool"
+done
+ln -sf clang "$stage/clang++"
+cp "$src/llvm/LICENSE.TXT" "$stage/LLVM-LICENSE.txt"
