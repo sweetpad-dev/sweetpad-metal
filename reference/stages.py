@@ -121,6 +121,7 @@ BUILTINS = {
     "render_target_array_index",
     "point_coord",
     "grid_size",
+    "grid_origin",
 }
 VERTEX_IDS = {"vertex_id", "instance_id", "base_vertex", "base_instance"}
 THREAD_IDS = {tag for tag in BUILTINS if tag.startswith("thread")}
@@ -133,6 +134,7 @@ class Stage:
         self.parameters, self.cpp_params, self.call, self.body_params = [], [], [], []
         self.output_types, self.values = [], []
         self.parameter_attrs, self.prologue = {}, []
+        self.grid_inputs = {}
         self.special, self.helpers, self.forwards = [], [], []
         exact(entry.attrs, {entry.kind, "max_total_threads_per_threadgroup", "early_fragment_tests"})
         if "early_fragment_tests" in entry.attrs:
@@ -465,15 +467,24 @@ class Stage:
                 "intersection": {"barycentric_coord", "primitive_id"},
                 "object": THREAD_IDS,
                 "mesh": THREAD_IDS,
-                "kernel": THREAD_IDS | {"grid_size"},
+                "kernel": THREAD_IDS | {"grid_origin", "grid_size"},
             }
             if tag not in allowed.get(self.e.kind, set()):
                 raise ValueError(f"unsupported {self.e.kind} input attribute '{tag}'")
+            if tag in {"grid_origin", "grid_size"}:
+                if not re.fullmatch(r"(?:uint|ushort)[23]?", typ):
+                    raise ValueError(f"type '{typ}' is invalid for '{tag}'")
+                if tag in self.grid_inputs:
+                    raise ValueError(f"duplicate '{tag}' input")
+                if self.grid_inputs and typ not in self.grid_inputs.values():
+                    raise ValueError("grid_origin and grid_size require matching types")
+                self.grid_inputs[tag] = typ
         elif self.e.kind in {"visible", "stitchable"} and not p.attrs:
             tag = "visible_input"
         else:
             raise ValueError(f"unsupported {self.e.kind} input '{p.name}' ({', '.join(p.attrs)})")
-        air_tag = {"grid_size": "stage_in_grid_size", "sample_mask": "sample_mask_in"}.get(tag, tag)
+        air_tag = {"grid_origin": "stage_in_grid_origin", "grid_size": "stage_in_grid_size",
+                   "sample_mask": "sample_mask_in"}.get(tag, tag)
         return self.input(primitive(typ)[0], typ, [string("air." + air_tag)] + label(typ, p.name))
 
     def mesh(self, p, typ):

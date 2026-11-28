@@ -241,7 +241,56 @@ static NSArray *floatClassification(void) {
 
 static NSArray *vectorConstruct(void) {
     float input[] = {1.0006f, -2.25f, 65504.0f};
-    return wordProbe(@"convertVectors", input, sizeof(input), 8);
+    return wordProbe(@"convertVectors", input, sizeof(input), 16);
+}
+
+static NSArray *dispatchRegion(void) {
+    uint32_t initial[] = {0, 0, 0, 0, 0, 0, 777};
+    id<MTLBuffer> out = words(initial, 7);
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    [enc setComputePipelineState:computePipeline(function(candidate, @"dispatchRegion"), nil)];
+    [enc setBuffer:out offset:0 atIndex:0];
+    [enc setStageInRegion:MTLRegionMake3D(2,3,4,5,6,7)];
+    [enc dispatchThreadgroups:MTLSizeMake(1,1,1) threadsPerThreadgroup:MTLSizeMake(1,1,1)];
+    [enc endEncoding];
+    finish(cmd);
+    return readWords(out, 7);
+}
+
+static NSArray *khronosSwizzle(void) {
+    MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+        width:1 height:1 mipmapped:NO];
+    d.storageMode = MTLStorageModeShared;
+    d.usage = MTLTextureUsageShaderRead;
+    id<MTLTexture> input = [gpu newTextureWithDescriptor:d];
+    uint8_t rgba[] = {13,47,89,175};
+    [input replaceRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0 withBytes:rgba bytesPerRow:4];
+    d.width = 2;
+    d.usage = MTLTextureUsageShaderWrite;
+    id<MTLTexture> output = [gpu newTextureWithDescriptor:d];
+    id<MTLSamplerState> sampler = [gpu newSamplerStateWithDescriptor:[MTLSamplerDescriptor new]];
+    id<MTLComputePipelineState> pipe = computePipeline(function(candidate, @"main0"), nil);
+    const uint32_t masks[] = {0, 0x03040506u, 0x00020100u};
+    NSMutableArray *result = [NSMutableArray new];
+    for (unsigned i = 0; i < 3; ++i) {
+        uint8_t pixels[8] = {0,0,0,0, 7,11,17,23};
+        [output replaceRegion:MTLRegionMake2D(0,0,2,1) mipmapLevel:0 withBytes:pixels bytesPerRow:8];
+        id<MTLCommandBuffer> cmd = [queue commandBuffer];
+        id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+        [enc setComputePipelineState:pipe];
+        [enc setBytes:&masks[i] length:4 atIndex:30];
+        [enc setTexture:input atIndex:0];
+        [enc setTexture:output atIndex:1];
+        [enc setSamplerState:sampler atIndex:0];
+        [enc dispatchThreads:MTLSizeMake(1,1,1) threadsPerThreadgroup:MTLSizeMake(1,1,1)];
+        [enc endEncoding];
+        finish(cmd);
+        [output getBytes:pixels bytesPerRow:8 fromRegion:MTLRegionMake2D(0,0,2,1) mipmapLevel:0];
+        require(memcmp(pixels+4, (uint8_t[]){7,11,17,23}, 4) == 0, @"swizzle wrote outside the destination");
+        for (unsigned c = 0; c < 4; ++c) [result addObject:@(pixels[c])];
+    }
+    return result;
 }
 
 static NSArray *multisample(void) {
@@ -1068,6 +1117,8 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     else if ([kind isEqual:@"high-multiply"]) values = highMultiply();
     else if ([kind isEqual:@"float-classification"]) values = floatClassification();
     else if ([kind isEqual:@"vector-construct"]) values = vectorConstruct();
+    else if ([kind isEqual:@"dispatch-region"]) values = dispatchRegion();
+    else if ([kind isEqual:@"khronos-swizzle"]) values = khronosSwizzle();
     else if ([kind isEqual:@"resource-arrays"]) values = resourceArrays();
     else if ([kind isEqual:@"threadgroup"]) values = groupNeighbors();
     else if ([kind isEqual:@"depth-sampling"] || [kind isEqual:@"khronos-depth"]) values = depthSampling([kind hasPrefix:@"khronos-"]);

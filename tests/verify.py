@@ -55,6 +55,7 @@ ENTRIES = {
     "high-multiply": ("highMultiply", 2),
     "float-classification": ("classify", 2),
     "vector-construct": ("convertVectors", 2),
+    "dispatch-region": ("dispatchRegion", 2),
     "helper": ("helper", 1),
 }
 PROBES = {
@@ -72,6 +73,7 @@ PROBES = {
     "high-multiply": "HighMultiply.metal",
     "float-classification": "FloatClassification.metal",
     "vector-construct": "VectorConstruct.metal",
+    "dispatch-region": "DispatchRegion.metal",
     "helper": "Helper.metal",
     "specialization": "Specialization.metal",
 }
@@ -98,7 +100,8 @@ EXPECTED = {
     "fast-math": [60, 80, 6, 8, 79, 52, 113, 46, 777],
     "high-multiply": [2, 4294967295, 2, 2, 2, 4294967295, 777],
     "float-classification": [1067450368, 3214934016, 13, 32768, 13, 80, 80, 0, 4294967292, 777],
-    "vector-construct": [0x3c01, 0xc080, 0x7bff, 0x3f802000, 0xc0100000, 3, 4, 65, 777],
+    "vector-construct": [0x3c01, 0xc080, 0x7bff, 0x3f802000, 0xc0100000, 3, 4, 65, 3, 4, 65, 4, 3, 4, 65, 65, 777],
+    "dispatch-region": [2, 3, 4, 5, 6, 7, 777],
     "helper": [128, 128],
 }
 KHRONOS_RUNTIME = {
@@ -117,6 +120,7 @@ KHRONOS_RUNTIME = {
     "comp/mat3.comp": "khronos-matrix-store",
     "asm/comp/relaxed-block-layout.asm.comp": "khronos-packed-store",
     "comp/rmw-matrix.comp": "khronos-matrix-product",
+    "comp/force-recompile-hooks.swizzle.comp": "khronos-swizzle",
 }
 EXPECTED.update(
     {
@@ -135,6 +139,7 @@ EXPECTED.update(
         "khronos-matrix-store": [48, 10, 20, 40],
         "khronos-packed-store": [28, 4, 16, 17, 22],
         "khronos-matrix-product": [192, 6, 21, 5, 1, 4],
+        "khronos-swizzle": [13, 47, 89, 175, 175, 89, 47, 13, 13, 0, 255, 175],
     }
 )
 

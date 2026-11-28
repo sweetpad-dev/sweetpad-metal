@@ -4435,6 +4435,16 @@
         "4.1"
       ]
     },
+    "stages/dispatch-region": {
+      "0ce28bbbfc35645b640a2f27fa78153fd501fe2b3d50f1fc73201b100494adc8": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
     "stages/fast-math": {
       "95d29ed695a90de61e16c9268fdd19c905da405f075e0e63222d46fb85927675": [
         "2.4",
@@ -4673,6 +4683,7 @@
   "probeInputs": {
     "stages/compute": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/depth-sampling": "5cd226cee5ee384961a6a305eb166ac884b531c8df38a116e2e9d57b8adba5e0",
+    "stages/dispatch-region": "40209aef5aba26d7cd2e85a4eb4afdae3063ba6df6cdd1eb2d6478d2a878623b",
     "stages/fast-math": "8b63074a2d64586a8c0d8f57cc99a94ff543f34f41c5df4674acc660924b5f19",
     "stages/float-classification": "957bc966905c16ca31ff898a2e730c390af644e5e73ef78a2910cc4b7ec49af7",
     "stages/fragment": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
@@ -4693,7 +4704,7 @@
     "stages/threadgroup": "0268ff58e0385eb84b26bbd7083960ca160b06ded36b23e5611c064c5d6c3137",
     "stages/tile": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/untyped": "e25b16916ee0dc1de1c59f45e5b6eb58f3ce61b210600e237acdf58df15147b6",
-    "stages/vector-construct": "410ee7922913c4b9889b83131d240aaa5575ded6ce78cef30120b3d4ce4e7ceb",
+    "stages/vector-construct": "550f8f0b67f66e9ededa57476cfcb1a86bf48c77861fd23b8810eb69e1910c4f",
     "stages/vertex": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/visible": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363"
   },
@@ -9125,6 +9136,16 @@
     },
     "stages/depth-sampling": {
       "b8ddeaa799e647379b330532d20faf5f9951fa518b569d6e1741400b287cffba": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/dispatch-region": {
+      "da4de63a8ba4355d2154fef5515577171a0d931bb0d37727a79fcf8aba5bd3d6": [
         "2.4",
         "3.0",
         "3.1",

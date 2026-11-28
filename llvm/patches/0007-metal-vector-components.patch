@@ -1,14 +1,14 @@
-From 5d9384e6d7fb371a5547f11fdfc0d907c63ec4f0 Mon Sep 17 00:00:00 2001
+From 7dacd8f8f3a2693070b52f91d6294f66db5f2f0e Mon Sep 17 00:00:00 2001
 From: Yevhenii Hyzyla <hyzyla@gmail.com>
-Date: Sat, 28 Nov 2026 19:49:39 +0100
+Date: Sat, 28 Nov 2026 19:57:06 +0100
 Subject: [PATCH] clang: assemble Metal vectors from scalar and vector
  components
 
 ---
  .../clang/Basic/DiagnosticSemaKinds.td        |  2 +
- clang/lib/Sema/SemaExprCXX.cpp                | 51 +++++++++++++++++++
- .../CodeGen/sweetpad-metal-components.metal   | 18 +++++++
- 3 files changed, 71 insertions(+)
+ clang/lib/Sema/SemaExprCXX.cpp                | 55 +++++++++++++++++++
+ .../CodeGen/sweetpad-metal-components.metal   | 18 ++++++
+ 3 files changed, 75 insertions(+)
  create mode 100644 clang/test/CodeGen/sweetpad-metal-components.metal
 
 diff --git a/clang/include/clang/Basic/DiagnosticSemaKinds.td b/clang/include/clang/Basic/DiagnosticSemaKinds.td
@@ -25,10 +25,10 @@ index a8cf00c..84c0ba4 100644
  // Used by C++ which allows bit-fields that are wider than the type.
  def warn_bitfield_width_exceeds_type_width: Warning<
 diff --git a/clang/lib/Sema/SemaExprCXX.cpp b/clang/lib/Sema/SemaExprCXX.cpp
-index 7ce125f..ce2533f 100644
+index 7ce125f..ec9c611 100644
 --- a/clang/lib/Sema/SemaExprCXX.cpp
 +++ b/clang/lib/Sema/SemaExprCXX.cpp
-@@ -1438,6 +1438,52 @@ Sema::ActOnCXXTypeConstructExpr(ParsedType TypeRep,
+@@ -1438,6 +1438,56 @@ Sema::ActOnCXXTypeConstructExpr(ParsedType TypeRep,
    return Result;
  }
  
@@ -75,13 +75,17 @@ index 7ce125f..ce2533f 100644
 +  }
 +  auto *Result = new (S.Context) InitListExpr(S.Context, LParen, Parts, RParen);
 +  Result->setType(Ty);
-+  return Result;
++  // Initialization of a return value or function argument must see the
++  // constructed vector prvalue, not reinitialize a vector from its list.
++  return CXXFunctionalCastExpr::Create(
++      S.Context, Ty, VK_PRValue, TInfo, CK_NoOp, Result, /*Path=*/nullptr,
++      S.CurFPFeatureOverrides(), LParen, RParen);
 +}
 +
  ExprResult
  Sema::BuildCXXTypeConstructExpr(TypeSourceInfo *TInfo,
                                  SourceLocation LParenOrBraceLoc,
-@@ -1487,6 +1533,11 @@ Sema::BuildCXXTypeConstructExpr(TypeSourceInfo *TInfo,
+@@ -1487,6 +1537,11 @@ Sema::BuildCXXTypeConstructExpr(TypeSourceInfo *TInfo,
                                                Locs.getEnd());
    }
  

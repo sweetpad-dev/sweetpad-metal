@@ -196,6 +196,7 @@ def compile_air(args, work):
         "sample_id",
         "render_target_array_index",
         "grid_size",
+        "grid_origin",
         "clip_distance",
         "viewport_array_index",
         "id",
