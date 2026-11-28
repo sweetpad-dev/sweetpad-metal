@@ -4629,6 +4629,26 @@
         "4.1"
       ]
     },
+    "stages/numeric-float": {
+      "a0c98cf4c1e9c7f54f7655d2aec0125462048308f9c54a66a90be2b1ea58f1c1": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/numeric-integers": {
+      "80de9c74495330c4a4afabbf4c906c79bf158843958eede6e38b0813178a249d": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
     "stages/object": {
       "006c975cbc3e88d791af8c2a949993560165ab8e183dd3b45693f68ecd30008b": [
         "3.0",
@@ -4838,6 +4858,8 @@
     "stages/mesh": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/multisample": "8e444bc88ea8543626d289bf9ced9be36f1b92b05ebd073c79b2991d7dc74123",
     "stages/multisample-sampler": "7c9e22e7feb7f932762c77683ffb9ca71a5c60ac311d8e38d4d83cd19667b92d",
+    "stages/numeric-float": "72069da62a52d1aa70127e187559fdd8eb78e6cd049b2df6de9379e1ceab9645",
+    "stages/numeric-integers": "62aa6c9e7b682ed0b6d880057af4b6d2391c3b9c07e8c81b9d3a1127f7ba2773",
     "stages/object": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/packed-vectors": "ce747445e679e08909fb48c0b8f82b7d521edb7cb7c7a0bbfb945f79a705a0d8",
     "stages/relations": "80c788fa2e4eae27b184da45d9d325db034403fa53bc1e4d25b055939ea28323",
@@ -9484,6 +9506,26 @@
     },
     "stages/multisample-sampler": {
       "3b12b62e121ca84b3e16f9ddea28a8753c41888a35d4b1c225d91d93d8b83e97": [
+        "4.1"
+      ]
+    },
+    "stages/numeric-float": {
+      "21d4e2b1ef25fc4c0e2be4951e3049ff7444bfc682d65d292776996bc1755188": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/numeric-integers": {
+      "99d2a51b19877eec3e0d33b96f5c3959c371dad75590e942b7d785706c681b69": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
         "4.1"
       ]
     },

@@ -101,6 +101,7 @@ jobs:
           python3 tests/native_textures.py build/toolchain/clang
           python3 tests/native_subgroups.py build/toolchain/clang
           python3 tests/native_buffers.py build/toolchain/clang
+          python3 tests/native_math.py build/toolchain/clang
           build/toolchain/clang -cc1 -triple spir64 -cl-std=clc++ -fmetal-language -O1 -emit-llvm build/upstream/clang/test/CodeGen/sweetpad-metal-record-temporaries.cl -o build/record-temporaries.ll
           grep -F 'store i32 7' build/record-temporaries.ll
           grep -E 'add nsw i32 .*, 3' build/record-temporaries.ll

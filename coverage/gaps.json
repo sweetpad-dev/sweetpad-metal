@@ -1,22 +1,4 @@
 {
-  "0ada7a7cb9aed68b030dc72e61df5d36f418687115ac38f4648f6d0a3a4a138a": [
-    {
-      "diagnostic": "use of undeclared identifier 'powr'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "asm/frag/bitcast-ptr-vec.argument-tier-1.msl23.asm.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "0bece54853a310b61cafe498effd6c258e588281c8f5b83386a63c5c0f554c23": [
     {
       "diagnostic": "unknown type name 'atomic_float'",
@@ -139,24 +121,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "6499aec227aa8df8cf30b0303e18587e6c63f2b7860ee46542839df03da3d4f1": [
-    {
-      "diagnostic": "use of undeclared identifier 'tan'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "frag/fp16-trancendentals.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "7b8260178cf18fca387a74dd90d056c7a4b06150b1a6b71e5fe75678e9598aa2": [
     {
       "diagnostic": "variable has incomplete type 'void'",
@@ -236,96 +200,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "9ee3755c58c30455dff2798e01e9891923cd561684eebae97a6da19a079d8b6c": [
-    {
-      "diagnostic": "no template named 'is_integral'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "vert/sign-int-types.vert"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "ab9cd8c130c93e67f8356c28490dc3905b28f41f20f5331fffa32235f7815046": [
-    {
-      "diagnostic": "use of undeclared identifier 'min3'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "amd/shader_trinary_minmax.msl21.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "ad9772258d81010794074ab2badce3ab6e88b5e8928e8cb7af78aedd3f52adf0": [
-    {
-      "diagnostic": "use of undeclared identifier 'cross'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "frag/binary-unpack-pack-arguments.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "bc3378b518c9cddd84bdc95c5f66ba8374e47b2be4e4d0c00436efa53681f62c": [
-    {
-      "diagnostic": "use of undeclared identifier 'sign'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "comp/scalar-std450-distance-length-normalize.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "bc457d462e0e106f18ec464e0954c7a4d53ce6bd97845c9235211c8628dc74e8": [
-    {
-      "diagnostic": "use of undeclared identifier 'dfdx'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "frag/control-dependent-in-branch.desktop.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "bd8fc8979b4467c8e42c5dab68baf93e1522393e1b7cea4c283c4e0d772574e8": [
     {
       "diagnostic": "unsupported Metal attribute stencil",
@@ -357,24 +231,6 @@
       ],
       "paths": [
         "frag/overlapping-combined-image-samplers.msl3.argument.resource-binding.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "cdfcbdfa682baca1c6f12d6d62cd73e7368df0a5e76a2d3d983906f0ac0abd65": [
-    {
-      "diagnostic": "use of undeclared identifier 'absdiff'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "intel/shader-integer-functions2.asm.comp"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"

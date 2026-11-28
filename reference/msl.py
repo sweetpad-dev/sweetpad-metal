@@ -57,7 +57,7 @@ def primitive(name):
 def boolean_vectors(scalars):
     # Metal stores each lane as a byte. LLVM 14 disallows bool as an
     # ext_vector_type element and represents comparison masks as signed lanes.
-    lines = ["template<unsigned N> struct __sp_bool_vector;"]
+    lines = ["#define SWEETPAD_BOOL_VECTOR_RECORD 1", "template<unsigned N> struct __sp_bool_vector;"]
     lines.append("template<class T> SP_INLINE T __sp_mask_value(T v) { return v; }")
     for n in (2, 3, 4):
         name, fields = "bool" + str(n), "xyzw"[:n]

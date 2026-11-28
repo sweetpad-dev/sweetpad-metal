@@ -629,9 +629,9 @@ static NSArray *khronosModfAttachments(void) {
     return values;
 }
 
-static NSArray *fragmentPixel(NSString *vertex, id<MTLFunction> fragment,
-                              void (^configure)(id<MTLRenderCommandEncoder>)) {
-    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA32Float
+static NSArray *fragmentPixelWithFormat(NSString *vertex, id<MTLFunction> fragment, MTLPixelFormat format,
+                                        void (^configure)(id<MTLRenderCommandEncoder>)) {
+    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
         width:1 height:1 mipmapped:NO];
     td.usage = MTLTextureUsageRenderTarget;
     td.storageMode = MTLStorageModeShared;
@@ -655,9 +655,19 @@ static NSArray *fragmentPixel(NSString *vertex, id<MTLFunction> fragment,
     [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     [enc endEncoding];
     finish(cmd);
+    if (format==MTLPixelFormatRG11B10Float) {
+        uint32_t pixel;
+        [target getBytes:&pixel bytesPerRow:4 fromRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0];
+        return @[@(pixel & 2047),@((pixel >> 11) & 2047),@(pixel >> 22)];
+    }
     float pixel[4];
     [target getBytes:pixel bytesPerRow:sizeof(pixel) fromRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0];
     return @[@(pixel[0]),@(pixel[1]),@(pixel[2]),@(pixel[3])];
+}
+
+static NSArray *fragmentPixel(NSString *vertex, id<MTLFunction> fragment,
+                              void (^configure)(id<MTLRenderCommandEncoder>)) {
+    return fragmentPixelWithFormat(vertex,fragment,MTLPixelFormatRGBA32Float,configure);
 }
 
 static NSArray *arrayFragmentPixel(NSString *vertex, void (^configure)(id<MTLRenderCommandEncoder>)) {
@@ -1154,6 +1164,138 @@ static NSArray *inverseVertex(void) {
     const int32_t bits[]={8,-4};
     memcpy(uniforms+24,bits,sizeof(bits));
     return numericVertexPixels(@"inverseVaryings",uniforms,sizeof(uniforms));
+}
+
+static NSArray *signVertex(void) {
+    float uniforms[40]={0};
+    uniforms[0]=uniforms[5]=uniforms[10]=uniforms[15]=1;
+    const float floats[]={3,-2,0,-5, -4,0,9,0, 8,-3,-2};
+    const int32_t ints[]={-7,3,0,4, 2,-6,0,0, -9,11,0};
+    memcpy(uniforms+16,floats,sizeof(floats));
+    memcpy(uniforms+28,ints,sizeof(ints));
+    return numericVertexPixels(@"signVaryings",uniforms,sizeof(uniforms));
+}
+
+static NSArray *integerOperations(void) {
+    if ([kind isEqual:@"numeric-integers"]) {
+        const int32_t extremes[]={INT32_MIN,INT32_MAX,7};
+        const int32_t mixed[]={3,-5,-2};
+        return [wordProbe(@"integerOps",extremes,sizeof(extremes),14)
+            arrayByAddingObjectsFromArray:wordProbe(@"integerOps",mixed,sizeof(mixed),14)];
+    }
+    id<MTLComputePipelineState> state=computePipeline(function(candidate,@"main0"),nil);
+    if ([kind isEqual:@"khronos-trinary"]) {
+        // Xcode eliminates the three unused results. The companion kernel
+        // above tests the same overloads with observable, nonconstant operands.
+        dispatchLanes(state,@[],1);
+        return @[];
+    }
+    const uint32_t trials[][5]={{19,17,0x80000000,0x7fffffff,777},
+                                 {91,0xffffffff,0xfffffff1,7,777},{3,11,0x7fffffff,53,777}};
+    NSMutableArray *result=[NSMutableArray new];
+    for (unsigned i=0; i<3; ++i) {
+        id<MTLBuffer> values=words(trials[i],5);
+        dispatchLanes(state,@[values],1);
+        [result addObjectsFromArray:readWords(values,5)];
+    }
+    return result;
+}
+
+static NSArray *scalarSigns(void) {
+    const float trials[][2]={{-3,5},{4,-2},{0,2},{-0.0f,-3}};
+    id<MTLComputePipelineState> state=computePipeline(function(candidate,@"main0"),nil);
+    NSMutableArray *result=[NSMutableArray new];
+    for (unsigned i=0; i<4; ++i) {
+        uint32_t data[]={0,0,0,0,0,0,777};
+        memcpy(data,trials[i],sizeof(trials[i]));
+        id<MTLBuffer> buffer=words(data,7);
+        dispatchLanes(state,@[buffer],1);
+        [result addObjectsFromArray:[readWords(buffer,7) subarrayWithRange:NSMakeRange(2,5)]];
+    }
+    return result;
+}
+
+static NSArray *crossProductPixel(void) {
+    // The three-channel render format is unsigned. Reversing the second
+    // operand gives every signed cross-product component a positive witness.
+    NSMutableArray *values=[NSMutableArray new];
+    for (int sign=-1; sign<=1; sign+=2) {
+        const struct { float rgb[3], guard; } block={{sign*2,sign*3,sign*5},777};
+        [values addObjectsFromArray:fragmentPixelWithFormat(@"arrayGatherVertex",function(candidate,@"main0"),
+            MTLPixelFormatRG11B10Float, ^(id<MTLRenderCommandEncoder> enc) {
+                [enc setFragmentBytes:&block length:sizeof(block) atIndex:0];
+        })];
+    }
+    return values;
+}
+
+static NSArray *derivativePixels(void) {
+    id<MTLTexture> image=samplingTexture(1,1,NO,MTLTextureUsageShaderRead);
+    NSMutableArray *result=[NSMutableArray new];
+    for (unsigned i=0; i<2; ++i) {
+        float base=i ? 12 : 1;
+        [result addObjectsFromArray:arrayFragmentPixel(@"derivativeVertex", ^(id<MTLRenderCommandEncoder> enc) {
+            [enc setVertexBytes:&base length:sizeof(base) atIndex:0];
+            [enc setFragmentTexture:image atIndex:0];
+            [enc setFragmentSamplerState:nearestMipSampler() atIndex:0];
+        })];
+    }
+    return result;
+}
+
+static NSArray *descriptorPower(void) {
+    id<MTLTexture> first=samplingTexture(2,1,NO,MTLTextureUsageShaderRead);
+    id<MTLTexture> selected=samplingTexture(2,1,NO,MTLTextureUsageShaderRead);
+    const float pixel[]={4,9,16,19};
+    [selected replaceRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0 withBytes:pixel bytesPerRow:16];
+    MTLResourceID ids[]={first.gpuResourceID,selected.gpuResourceID};
+    id<MTLBuffer> textures=[gpu newBufferWithBytes:ids length:sizeof(ids) options:MTLResourceStorageModeShared];
+    struct { float exponent[3]; uint32_t texture; int32_t origin[2],size[2]; } params={{0.5f,2,0.5f},1,{0,0},{2,2}};
+    NSMutableArray *result=[NSMutableArray new];
+    for (unsigned trial=0; trial<2; ++trial) {
+        if (trial) params.origin[0]=4;
+        id<MTLBuffer> info=[gpu newBufferWithBytes:&params length:sizeof(params) options:MTLResourceStorageModeShared];
+        const struct { uint64_t vertex,fragment,shared; } addresses={0,0,info.gpuAddress};
+        [result addObjectsFromArray:arrayFragmentPixel(@"khronosVertices", ^(id<MTLRenderCommandEncoder> enc) {
+            [enc setFragmentBytes:&addresses length:sizeof(addresses) atIndex:0];
+            [enc setFragmentBuffer:textures offset:0 atIndex:1];
+            for (id<MTLResource> r in @[info,first,selected])
+                [enc useResource:r usage:MTLResourceUsageRead stages:MTLRenderStageFragment];
+        })];
+    }
+    return result;
+}
+
+static NSArray *halfTranscendentals(void) {
+    const MTLPixelFormat formats[]={MTLPixelFormatR16Float,MTLPixelFormatR16Float,MTLPixelFormatRG11B10Float};
+    MTLRenderPipelineDescriptor *pd=[MTLRenderPipelineDescriptor new];
+    pd.vertexFunction=function(consumer,@"halfMathVertex"); pd.fragmentFunction=function(candidate,@"main0");
+    MTLRenderPassDescriptor *pass=[MTLRenderPassDescriptor renderPassDescriptor];
+    for (unsigned i=0; i<3; ++i) {
+        pd.colorAttachments[i].pixelFormat=formats[i];
+        MTLTextureDescriptor *td=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:formats[i] width:1 height:1 mipmapped:NO];
+        td.usage=MTLTextureUsageRenderTarget; td.storageMode=MTLStorageModeShared;
+        pass.colorAttachments[i].texture=[gpu newTextureWithDescriptor:td];
+        pass.colorAttachments[i].loadAction=MTLLoadActionClear;
+        pass.colorAttachments[i].storeAction=MTLStoreActionStore;
+    }
+    NSError *error=nil;
+    id<MTLRenderPipelineState> pipeline=[gpu newRenderPipelineStateWithDescriptor:pd error:&error];
+    require(pipeline!=nil,error.description);
+    id<MTLCommandBuffer> cmd=[queue commandBuffer];
+    id<MTLRenderCommandEncoder> enc=[cmd renderCommandEncoderWithDescriptor:pass];
+    [enc setRenderPipelineState:pipeline];
+    [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [enc endEncoding]; finish(cmd);
+    NSMutableArray *values=[NSMutableArray new];
+    for (unsigned i=0; i<3; ++i) {
+        uint32_t pixel=0;
+        [pass.colorAttachments[i].texture getBytes:&pixel bytesPerRow:i==2 ? 4 : 2
+            fromRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0];
+        if (i==2) [values addObjectsFromArray:@[@(pixel & 2047),@((pixel >> 11) & 2047),@(pixel >> 22)]];
+        else [values addObject:@(pixel)];
+    }
+    return values;
 }
 
 static NSArray *fastMath(void) {
@@ -2382,6 +2524,18 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     else if ([kind isEqual:@"khronos-indirect-write"]) values = indirectTextureWrite();
     else if ([kind isEqual:@"khronos-inverse-compute"]) values = inverseMatrices();
     else if ([kind isEqual:@"khronos-inverse-vertex"]) values = inverseVertex();
+    else if ([kind isEqual:@"numeric-integers"] || [kind isEqual:@"khronos-integer-ops"] ||
+             [kind isEqual:@"khronos-trinary"]) values = integerOperations();
+    else if ([kind isEqual:@"numeric-float"]) {
+        const uint16_t input[]={0x3800,0x4000};
+        values=wordProbe(@"finiteMath",input,sizeof(input),14);
+    }
+    else if ([kind isEqual:@"khronos-sign-vertex"]) values = signVertex();
+    else if ([kind isEqual:@"khronos-scalar-sign"]) values = scalarSigns();
+    else if ([kind isEqual:@"khronos-cross"]) values = crossProductPixel();
+    else if ([kind isEqual:@"khronos-derivatives"]) values = derivativePixels();
+    else if ([kind isEqual:@"khronos-powr"]) values = descriptorPower();
+    else if ([kind isEqual:@"khronos-half-math"]) values = halfTranscendentals();
     else if ([kind isEqual:@"high-multiply"]) values = highMultiply();
     else if ([kind isEqual:@"relations"]) {
         const uint32_t input[] = {0x3f800000,0x7fc12345,0x7f800000,0x80000000,0x40000000,0x3f800000,0x7fc00001,0,

@@ -177,6 +177,37 @@ class DriverTests(unittest.TestCase):
                 dis = bundled
         return subprocess.check_output([dis, self.work / "test.air", "-o", "-"], text=True)
 
+    def test_derivatives_follow_reachable_stage_calls(self):
+        shader = self.work / "derivatives.metal"
+        prelude = ("#include <metal_stdlib>\nusing namespace metal;\n"
+                   "__attribute__((noinline)) float slope(float x) { return dfdx(x); }\n")
+        for stage, entry, legal in (
+                ("fragment", "fragment float4 f(constant float &v [[buffer(0)]]) {return float4(slope(v));}", True),
+                ("visible", "[[visible]] float f(float v) {return slope(v);}", True),
+                ("vertex", "vertex float4 f(constant float &v [[buffer(0)]]) {return float4(slope(v));}", False),
+                ("kernel", "kernel void k(device float *v [[buffer(0)]]) {v[0]=slope(v[1]);}", False),
+                ("unreachable", "kernel void k(device float *v [[buffer(0)]]) {if(false) v[0]=slope(v[1]);}", True)):
+            with self.subTest(stage=stage):
+                shader.write_text(prelude + entry)
+                outcome=self.compile(shader,"-std=metal4.1",success=legal)
+                if not legal:
+                    self.assertIn("unsupported derivative dfdx",outcome.stderr)
+
+    def test_fp32_library_precision_is_independent_of_math_mode(self):
+        src = self.work / "math.metal"
+        src.write_text("#include <metal_stdlib>\nusing namespace metal;\n"
+            "kernel void k(device float *p [[buffer(0)]]) {p[0]=powr(p[1],p[2]);p[3]=sign(p[4]);}")
+        for standard in ("macos-metal2.4","metal4.1"):
+            for flags, fast_math, fast_functions in (([],True,True),(["-fmetal-math-mode=safe"],False,True),
+                    (["-fmetal-math-fp32-functions=precise"],True,False),
+                    (["-fmetal-math-mode=safe","-fmetal-math-fp32-functions=precise"],False,False)):
+                with self.subTest(standard=standard,flags=flags):
+                    self.compile(src,"-std="+standard,*flags)
+                    ir=self.air_ir()
+                    self.assertEqual('!"air.compile.fast_math_enable"' in ir,fast_math)
+                    self.assertIn("@air." + ("fast_" if fast_functions else "") + "powr.f32(",ir)
+                    self.assertIn("@air.sign.f32(",ir)
+
     def test_optnone_keeps_a_real_helper(self):
         self.compile(HERE / "HighMultiply.metal", "-std=metal4.1")
         ir = self.air_ir()

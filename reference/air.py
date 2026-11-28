@@ -83,6 +83,28 @@ def constant_tables(ir):
     return ir
 
 
+def validate_derivatives(ir, entries):
+    operations = ("air.dfdx.", "air.dfdy.", "air.fwidth.")
+    if not any("@" + op in ir for op in operations):
+        return
+    # The restriction follows optimized calls, including non-inlined helpers.
+    # Visible and stitchable functions may be used from a fragment.
+    calls = {}
+    for name, body in re.findall(r"^define [^\n]*?@([\w.$]+)\([^\n]*\{\n(.*?)^\}", ir, re.M | re.S):
+        calls[name] = set(re.findall(r"\bcall [^\n@]*@([\w.$]+)\(", body))
+    for entry in entries:
+        if entry.kind in ("visible", "stitchable", "fragment"):
+            continue
+        pending, seen = [entry.name], set()
+        while pending:
+            symbol = pending.pop()
+            if symbol.startswith(operations):
+                raise ValueError(f"{entry.kind} function '{entry.name}' uses unsupported derivative {symbol.split('.')[1]}")
+            if symbol not in seen:
+                seen.add(symbol)
+                pending.extend(calls.get(symbol, ()))
+
+
 def argument_activity(ir):
     """Mark inactive vertex attributes and resource bindings after optimization."""
     nodes = dict(re.findall(r"^!(\d+) = !\{(.*)\}$", ir, re.M))

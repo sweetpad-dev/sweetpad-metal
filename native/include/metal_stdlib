@@ -3,7 +3,11 @@
 #include <metal_texture>
 #include <metal_simdgroup>
 #include <metal_integer>
+#include <metal_type_traits>
 namespace metal {
+using int3 = int __attribute__((ext_vector_type(3)));
+using int4 = int __attribute__((ext_vector_type(4)));
+using uint3 = uint __attribute__((ext_vector_type(3)));
 using uint4 = uint __attribute__((ext_vector_type(4)));
 int min(int, int) asm("air.min.s.i32") __attribute__((const));
 uint min(uint, uint) asm("air.min.u.i32") __attribute__((const));

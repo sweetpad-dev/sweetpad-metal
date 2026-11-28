@@ -11,7 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from air import constant_tables, specialize_memory_copies, argument_activity
+from air import constant_tables, specialize_memory_copies, argument_activity, validate_derivatives
 import atomic
 import constants
 import layouts
@@ -137,11 +137,11 @@ def compile_air(args, work):
     if std[1] and (std[1] == "macos") != ("macosx" in triple):
         raise ValueError("Metal standard and deployment platform disagree")
     source = args.inputs[0]
-    for name in ("metal_stdlib", "metal_texture", "metal_simdgroup", "metal_integer", "metal_atomic", "metal_raytracing", "simd/simd.h"):
+    for name in ("metal_stdlib", "metal_texture", "metal_simdgroup", "metal_integer", "metal_type_traits", "metal_atomic", "metal_raytracing", "simd/simd.h"):
         header = work / name
         header.parent.mkdir(exist_ok=True)
         header.touch()
-        if name in ("metal_stdlib", "metal_texture", "metal_simdgroup", "metal_integer"):
+        if name in ("metal_stdlib", "metal_texture", "metal_simdgroup", "metal_integer", "metal_type_traits"):
             header.write_text(f"#pragma sweetpad_header {name}\n" + (CONST_ARG if name in ("metal_stdlib", "metal_texture") else ""))
         if name == "simd/simd.h":
             header.write_text("\n".join(
@@ -206,7 +206,7 @@ def compile_air(args, work):
         direct = native_kernel_ir(entries, base, bundled_llvm() / "resources/include", source,
                                    [f"-D__METAL_VERSION__={version}", *defines, *math, *diag])
         if direct is not None:
-            return finalize_air(direct, Metadata(), args, work, triple, level, language, qualified_methods=False)
+            return finalize_air(direct, Metadata(), args, work, triple, level, language, entries, qualified_methods=False)
     src = work / "shader.cpp"
     # All attributed interfaces must have been lowered above. Reject stray semantic annotations.
     supported = {
@@ -277,7 +277,8 @@ def compile_air(args, work):
                 else Path(__file__).resolve().parents[1] / "native/include")
     shared_headers = []
     for header, names in (("metal_simdgroup", r"simd_(?:all|any|ballot|vote|shuffle|broadcast(?:_first)?)|quad_(?:all|any)"),
-                          ("metal_integer", r"popcount|clz|ctz|extract_bits")):
+                          ("metal_integer", r"popcount|clz|ctz|extract_bits|absdiff|addsat|subsat|hadd|rhadd|min3|max3|median3"),
+                          ("metal_type_traits", r"enable_if|is_integral")):
         if (any("#pragma sweetpad_header " + h in pre for h in ("metal_stdlib", header))
                 and re.search(r"\b(?:" + names + r")\b", pre)):
             shared_headers.append((includes / header).read_text())
@@ -371,10 +372,10 @@ def compile_air(args, work):
     if any('%"struct.metal::_imageblock_base"' in t for s in stages for t, p in s.parameters):
         ir += '\n%struct._imageblock_t = type opaque\n%"struct.metal::_imageblock_base" = type { %struct._imageblock_t addrspace(4)* }\n'
     ir += "\n" + "\n".join(s.llvm() for s in stages)
-    return finalize_air(ir, md, args, work, triple, level, language, qualified_methods)
+    return finalize_air(ir, md, args, work, triple, level, language, entries, qualified_methods)
 
 
-def finalize_air(ir, md, args, work, triple, level, language, qualified_methods):
+def finalize_air(ir, md, args, work, triple, level, language, entries, qualified_methods):
     md.add("version", integer(2), integer(level), integer(0))
     md.add("language_version", string("Metal"), integer(language[0]), integer(language[1]), integer(0))
     if level == 9 and "-apple-macosx" in triple:
@@ -421,6 +422,7 @@ def finalize_air(ir, md, args, work, triple, level, language, qualified_methods)
         ).decode()
         if "addrspacecast" in optimized:
             raise ValueError("escaping constant address-space pointers are not implemented")
+    validate_derivatives(optimized, entries)
     optimized = argument_activity(optimized)
     optimized = constants.prune(optimized)
     optimized = re.sub(r'^target triple = ".*"', f'target triple = "{triple}"', optimized, flags=re.M)
@@ -543,9 +545,9 @@ def main(argv):
         parser.add_argument("-MF", type=Path)
         parser.add_argument("-serialize-diagnostics", dest="diagnostics")
         parser.add_argument(
-            "-fmetal-math-mode", dest="math_mode", choices=["safe", "fast"], default="safe"
+            "-fmetal-math-mode", dest="math_mode", choices=["safe", "fast"], default="fast"
         )
-        parser.add_argument("-fmetal-math-fp32-functions", choices=["precise", "fast"])
+        parser.add_argument("-fmetal-math-fp32-functions", choices=["precise", "fast"], default="fast")
         parser.add_argument("-gline-tables-only", "-frecord-sources", dest="debug", action="store_true")
     elif argv[0] != "metallib":
         raise ValueError("select metal or metallib")

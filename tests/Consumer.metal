@@ -62,6 +62,26 @@ vertex ArrayGatherVertex arrayGatherVertex(uint i [[vertex_id]]) {
     const float2 p[] = {float2(-1,-1), float2(3,-1), float2(-1,3)};
     return {float4(p[i],0,1), float3(0.5,0.5,1)};
 }
+struct NumericVertex { float4 position [[position]]; float4 value [[user(locn0)]]; };
+vertex NumericVertex derivativeVertex(uint i [[vertex_id]], constant float &base [[buffer(0)]]) {
+    const float2 p[] = {float2(-1,-1), float2(3,-1), float2(-1,3)};
+    float2 v=p[i];
+    return {float4(v,0,1), float4(v.x*0.25f+0.5f,base+v.y*0.5f,v.x-v.y,v.x+2*v.y)};
+}
+struct HalfVertex { float4 p [[position]]; half a [[user(locn0)]], b [[user(locn1)]]; half3 v [[user(locn2)]]; };
+vertex HalfVertex halfMathVertex(uint i [[vertex_id]]) {
+    const float2 p[] = {float2(-1,-1), float2(3,-1), float2(-1,3)};
+    return {float4(p[i],0,1),half(1),half(2),half3(1)};
+}
+struct SignVaryings {
+    float4 f4 [[user(locn0)]]; float3 f3 [[user(locn1)]]; float2 f2 [[user(locn2)]]; float f [[user(locn3)]];
+    int4 i4 [[user(locn4),flat]]; int3 i3 [[user(locn5),flat]]; int2 i2 [[user(locn6),flat]]; int i [[user(locn7),flat]];
+};
+static uint trits(int4 a) { return uint(dot(float4(a+1),float4(27,9,3,1))); }
+fragment uint4 signVaryings(SignVaryings v [[stage_in]]) {
+    return uint4(trits(int4(v.f4)), 9*trits(int4(float4(v.f3,v.f)))+uint(3*int(v.f2.x+1)+int(v.f2.y+1)),
+                 trits(v.i4), 9*trits(int4(v.i3,v.i))+uint(3*(v.i2.x+1)+v.i2.y+1));
+}
 fragment float4 copiedColor(CopiedVertex in [[stage_in]]) { return in.color; }
 
 struct InterpolationVertex {

@@ -26,6 +26,32 @@ SP_COUNT_WIDTHS(int)
 SP_COUNT_WIDTHS(unsigned int)
 #undef SP_COUNT_WIDTHS
 #undef SP_COUNT_BITS
+
+// The magnitude of a signed difference can use the entire unsigned range.
+#define SP_INTEGER_OPS(T, U, S) \
+    U absdiff(T, T) asm("air.abs_diff." S) __attribute__((const)); \
+    T addsat(T, T) asm("air.add_sat." S) __attribute__((const)); \
+    T subsat(T, T) asm("air.sub_sat." S) __attribute__((const)); \
+    T hadd(T, T) asm("air.hadd." S) __attribute__((const)); \
+    T rhadd(T, T) asm("air.rhadd." S) __attribute__((const)); \
+    T min3(T, T, T) asm("air.min3." S) __attribute__((const)); \
+    T max3(T, T, T) asm("air.max3." S) __attribute__((const)); \
+    T median3(T, T, T) asm("air.median3." S) __attribute__((const));
+#define SP_INTEGER_LANES(T, U, SIGN, WIDTH) \
+    SP_INTEGER_OPS(T,U,SIGN ".i" WIDTH) \
+    SP_INTEGER_OPS(__integer::v2<T>,__integer::v2<U>,SIGN ".v2i" WIDTH) \
+    SP_INTEGER_OPS(__integer::v3<T>,__integer::v3<U>,SIGN ".v3i" WIDTH) \
+    SP_INTEGER_OPS(__integer::v4<T>,__integer::v4<U>,SIGN ".v4i" WIDTH)
+#define SP_INTEGER_WIDTH(T, WIDTH) \
+    SP_INTEGER_LANES(T, unsigned T, "s", WIDTH) \
+    SP_INTEGER_LANES(unsigned T, unsigned T, "u", WIDTH)
+SP_INTEGER_WIDTH(char, "8")
+SP_INTEGER_WIDTH(short, "16")
+SP_INTEGER_WIDTH(int, "32")
+SP_INTEGER_WIDTH(long, "64")
+#undef SP_INTEGER_WIDTH
+#undef SP_INTEGER_LANES
+#undef SP_INTEGER_OPS
 int extract_bits(int, unsigned int, unsigned int) asm("air.extract_bits.s.i32") __attribute__((const));
 unsigned int extract_bits(unsigned int, unsigned int, unsigned int) asm("air.extract_bits.u.i32") __attribute__((const));
 }

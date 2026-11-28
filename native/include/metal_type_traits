@@ -1,0 +1,19 @@
+#ifndef SWEETPAD_METAL_TYPE_TRAITS
+#define SWEETPAD_METAL_TYPE_TRAITS
+namespace metal {
+template<bool B, class T = void> struct enable_if {};
+template<class T> struct enable_if<true, T> { using type = T; };
+
+namespace __traits {
+template<class T, int N> using vector = T __attribute__((ext_vector_type(N)));
+}
+template<class T> struct is_integral { static constexpr bool value = __is_integral(T); };
+template<class T, int N> struct is_integral<__traits::vector<T, N>> : is_integral<T> {};
+template<class T> struct is_integral<const T> : is_integral<T> {};
+template<class T> struct is_integral<volatile T> : is_integral<T> {};
+template<class T> struct is_integral<const volatile T> : is_integral<T> {};
+#ifdef SWEETPAD_BOOL_VECTOR_RECORD
+template<unsigned N> struct is_integral<::__sp_bool_vector<N>> : is_integral<bool> {};
+#endif
+}
+#endif

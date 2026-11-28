@@ -283,10 +283,11 @@ def functions(source, fast=False):
             suffix = ("v" + str(n) if n > 1 else "") + ("f32" if base == "float" else "f16")
 
             def intrinsic(name, air, count, ret=None):
-                if fast and base == "float" and air not in {"dot", "fma", "fmod"}:
+                if fast and base == "float" and air not in {"dot", "fma", "sign", "dfdx", "dfdy", "fwidth"}:
                     air = "fast_" + air
+                attrs = "const, convergent" if name in ("dfdx", "dfdy", "fwidth") else "const"
                 lines.append(
-                    f'{ret or t} {name}({",".join([t] * count)}) asm("air.{air}.{suffix}") __attribute__((const));'
+                    f'{ret or t} {name}({",".join([t] * count)}) asm("air.{air}.{suffix}") __attribute__(({attrs}));'
                 )
 
             for name, air in (
@@ -300,6 +301,10 @@ def functions(source, fast=False):
                 ("ceil", "ceil"),
                 ("sin", "sin"),
                 ("cos", "cos"),
+                ("tan", "tan"), ("asin", "asin"), ("acos", "acos"), ("atan", "atan"),
+                ("sinh", "sinh"), ("cosh", "cosh"), ("tanh", "tanh"),
+                ("asinh", "asinh"), ("acosh", "acosh"), ("atanh", "atanh"),
+                ("sign", "sign"), ("dfdx", "dfdx"), ("dfdy", "dfdy"), ("fwidth", "fwidth"),
                 ("fract", "fract"),
                 ("trunc", "trunc"),
                 ("log2", "log2"),
@@ -318,6 +323,7 @@ def functions(source, fast=False):
                 ("max", "fmax"),
                 ("atan2", "atan2"),
                 ("pow", "pow"),
+                ("powr", "powr"),
                 ("fmod", "fmod"),
             ):
                 if name in needed:
@@ -332,6 +338,11 @@ def functions(source, fast=False):
                     lines.append(
                         f"SP_INLINE {t} clamp({t} x,{base} a,{base} b) {{return clamp(x,({t})a,({t})b);}}"
                     )
+            for name in ("min3", "max3", "median3"):
+                if name in needed:
+                    intrinsic(name, "f" + name, 3)
+            if n == 3 and "cross" in words:
+                lines.append(f"SP_INLINE {t} cross({t} a, {t} b) {{ return a.yzx*b.zxy - a.zxy*b.yzx; }}")
             if "dot" in needed and n > 1:
                 intrinsic("dot", "dot", 2, base)
             product = "dot(normal,incident)" if n > 1 else "normal*incident"
