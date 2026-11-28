@@ -94,4 +94,7 @@ jobs:
           grep -F 'fptrunc <3 x float>' build/casts.ll
           grep -F 'fpext <3 x half>' build/casts.ll
           grep -F 'fptoui <3 x float>' build/casts.ll
+          build/toolchain/clang -target spir64 -x metal -O1 -S -emit-llvm build/upstream/clang/test/CodeGen/sweetpad-metal-components.metal -o build/components.ll
+          grep -F 'shufflevector <2 x float>' build/components.ll
+          build/toolchain/clang -target spir64 -x metal -DREJECTIONS -fsyntax-only -Xclang -verify build/upstream/clang/test/CodeGen/sweetpad-metal-components.metal
           build/toolchain/clang -x c++ -DEXPECT_DISABLED -fsyntax-only build/upstream/clang/test/CodeGen/sweetpad-metal-fragment.metal

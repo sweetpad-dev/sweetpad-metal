@@ -1,0 +1,122 @@
+From 5d9384e6d7fb371a5547f11fdfc0d907c63ec4f0 Mon Sep 17 00:00:00 2001
+From: Yevhenii Hyzyla <hyzyla@gmail.com>
+Date: Sat, 28 Nov 2026 19:49:39 +0100
+Subject: [PATCH] clang: assemble Metal vectors from scalar and vector
+ components
+
+---
+ .../clang/Basic/DiagnosticSemaKinds.td        |  2 +
+ clang/lib/Sema/SemaExprCXX.cpp                | 51 +++++++++++++++++++
+ .../CodeGen/sweetpad-metal-components.metal   | 18 +++++++
+ 3 files changed, 71 insertions(+)
+ create mode 100644 clang/test/CodeGen/sweetpad-metal-components.metal
+
+diff --git a/clang/include/clang/Basic/DiagnosticSemaKinds.td b/clang/include/clang/Basic/DiagnosticSemaKinds.td
+index a8cf00c..84c0ba4 100644
+--- a/clang/include/clang/Basic/DiagnosticSemaKinds.td
++++ b/clang/include/clang/Basic/DiagnosticSemaKinds.td
+@@ -5898,6 +5898,8 @@ def err_bitfield_width_exceeds_type_width : Error<
+   "%select{width|size}3 of its type (%4 bit%s4)">;
+ def err_incorrect_number_of_vector_initializers : Error<
+   "number of elements must be either one or match the size of the vector">;
++def err_metal_vector_constructor : Error<
++  "%select{no matching|ambiguous}0 component constructor for Metal vector %1">;
+ 
+ // Used by C++ which allows bit-fields that are wider than the type.
+ def warn_bitfield_width_exceeds_type_width: Warning<
+diff --git a/clang/lib/Sema/SemaExprCXX.cpp b/clang/lib/Sema/SemaExprCXX.cpp
+index 7ce125f..ce2533f 100644
+--- a/clang/lib/Sema/SemaExprCXX.cpp
++++ b/clang/lib/Sema/SemaExprCXX.cpp
+@@ -1438,6 +1438,52 @@ Sema::ActOnCXXTypeConstructExpr(ParsedType TypeRep,
+   return Result;
+ }
+ 
++// Metal supplies component constructors for each partition of the result's
++// lanes. Vector arguments pass through, and a scalar can fill a vector slot.
++static ExprResult buildMetalVectorComponents(Sema &S, TypeSourceInfo *TInfo,
++                                             SourceLocation LParen,
++                                             MultiExprArg Args,
++                                             SourceLocation RParen) {
++  QualType Ty = TInfo->getType();
++  const auto *VT = Ty->castAs<ExtVectorType>();
++  QualType Element = VT->getElementType();
++  unsigned Width = VT->getNumElements(), Used = 0, Scalars = 0;
++  for (Expr *Arg : Args) {
++    if (const auto *Part = Arg->getType()->getAs<ExtVectorType>()) {
++      if (!S.Context.hasSameUnqualifiedType(Part->getElementType(), Element))
++        return ExprError(S.Diag(Arg->getExprLoc(),
++                                diag::err_metal_vector_constructor) << 0 << Ty);
++      Used += Part->getNumElements();
++    } else {
++      ++Used;
++      ++Scalars;
++    }
++  }
++  if (Used > Width || (Used < Width && Scalars != 1))
++    return ExprError(S.Diag(LParen, diag::err_metal_vector_constructor)
++                     << (Used < Width && Scalars > 1) << Ty);
++
++  SmallVector<Expr *, 4> Parts;
++  for (Expr *Arg : Args) {
++    ExprResult Value = S.DefaultLvalueConversion(Arg);
++    if (Value.isInvalid())
++      return ExprError();
++    if (!Value.get()->getType()->isExtVectorType()) {
++      Value = S.PerformImplicitConversion(Value.get(), Element, Sema::AA_Passing);
++      if (Value.isInvalid())
++        return ExprError();
++      if (Used < Width) {
++        QualType Splat = S.Context.getExtVectorType(Element, 1 + Width - Used);
++        Value = S.ImpCastExprToType(Value.get(), Splat, CK_VectorSplat);
++      }
++    }
++    Parts.push_back(Value.get());
++  }
++  auto *Result = new (S.Context) InitListExpr(S.Context, LParen, Parts, RParen);
++  Result->setType(Ty);
++  return Result;
++}
++
+ ExprResult
+ Sema::BuildCXXTypeConstructExpr(TypeSourceInfo *TInfo,
+                                 SourceLocation LParenOrBraceLoc,
+@@ -1487,6 +1533,11 @@ Sema::BuildCXXTypeConstructExpr(TypeSourceInfo *TInfo,
+                                               Locs.getEnd());
+   }
+ 
++  if (getLangOpts().Metal && Ty->isExtVectorType() && !ListInitialization &&
++      Exprs.size() > 1)
++    return buildMetalVectorComponents(*this, TInfo, LParenOrBraceLoc, Exprs,
++                                      RParenOrBraceLoc);
++
+   // C++ [expr.type.conv]p1:
+   // If the expression list is a parenthesized single expression, the type
+   // conversion expression is equivalent (in definedness, and if defined in
+diff --git a/clang/test/CodeGen/sweetpad-metal-components.metal b/clang/test/CodeGen/sweetpad-metal-components.metal
+new file mode 100644
+index 0000000..caf1e02
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-components.metal
+@@ -0,0 +1,18 @@
++// RUN: %clang -target spir64 -x metal -O1 -S -emit-llvm %s -o - | FileCheck %s
++// RUN: %clang_cc1 -triple spir64 -x metal -DREJECTIONS -verify %s
++template<class T, int N> using vec = T __attribute__((ext_vector_type(N)));
++using F2 = vec<float, 2>;
++using F4 = vec<float, 4>;
++using I2 = vec<int, 2>;
++template<class T> vec<T, 4> join(vec<T, 2> a, vec<T, 2> b) {
++  return vec<T, 4>(a, b);
++}
++// CHECK: shufflevector <2 x float>
++F4 halves(F2 a, F2 b) { return join(a, b); }
++F4 partial(F2 a, float x) { return F4(a, x); }
++F4 mixed(float x, F2 a, float y) { return F4(x, a, y); }
++#ifdef REJECTIONS
++F4 wrong(I2 a, F2 b) { return F4(a, b); } // expected-error {{no matching component constructor}}
++F4 ambiguous(float a, float b) { return F4(a, b); } // expected-error {{ambiguous component constructor}}
++F4 tooMany(F2 a, F2 b, float c) { return F4(a, b, c); } // expected-error {{no matching component constructor}}
++#endif
+-- 
+2.54.0 (Apple Git-157)
+
