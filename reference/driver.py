@@ -98,10 +98,9 @@ def resolve_binding_indices(source, compiler):
     return ATTR.sub(substitute, source)
 
 
-def native_texture_ir(entries, compiler, headers, source, flags):
+def native_kernel_ir(entries, compiler, headers, source, flags):
     """Use Clang's own bodies, ABI and registrations when it can lower every entry."""
     if (not entries or any(e.kind != "kernel" for e in entries)
-            or not any("texture" in p.attrs for e in entries for p in e.params)
             or not (headers / "metal_texture").is_file()):
         return None
     result = subprocess.run([*compiler, "-isystem", headers, "-fno-discard-value-names", "-S", "-emit-llvm",
@@ -134,11 +133,11 @@ def compile_air(args, work):
     if std[1] and (std[1] == "macos") != ("macosx" in triple):
         raise ValueError("Metal standard and deployment platform disagree")
     source = args.inputs[0]
-    for name in ("metal_stdlib", "metal_texture", "metal_atomic", "metal_raytracing", "simd/simd.h"):
+    for name in ("metal_stdlib", "metal_texture", "metal_simdgroup", "metal_integer", "metal_atomic", "metal_raytracing", "simd/simd.h"):
         header = work / name
         header.parent.mkdir(exist_ok=True)
         header.touch()
-        if name in ("metal_stdlib", "metal_texture"):
+        if name in ("metal_stdlib", "metal_texture", "metal_simdgroup", "metal_integer"):
             header.write_text(f"#pragma sweetpad_header {name}\n")
         if name == "simd/simd.h":
             header.write_text("\n".join(
@@ -198,7 +197,7 @@ def compile_air(args, work):
     math = ["-ffast-math"] if args.math_mode == "fast" else ["-ffp-contract=off"]
     diag = ["--serialize-diagnostics", args.diagnostics] if args.diagnostics else []
     if native and not function_constants:
-        direct = native_texture_ir(entries, base, bundled_llvm() / "resources/include", source,
+        direct = native_kernel_ir(entries, base, bundled_llvm() / "resources/include", source,
                                    [f"-D__METAL_VERSION__={version}", *defines, *math, *diag])
         if direct is not None:
             return finalize_air(direct, Metadata(), args, work, triple, level, language, qualified_methods=False)
@@ -213,6 +212,8 @@ def compile_air(args, work):
         "thread_position_in_grid",
         "thread_position_in_threadgroup",
         "thread_index_in_threadgroup",
+        "thread_index_in_simdgroup",
+        "threads_per_simdgroup",
         "threadgroup_position_in_grid",
         "threads_per_threadgroup",
         "threadgroups_per_grid",
@@ -264,8 +265,16 @@ def compile_air(args, work):
     )
     qualified_methods |= bool(re.search(r"\barray\s*<\s*(?:metal::)?(?:texture\w*|depth\w*|sampler)\b", pre))
     textures, depth_wrappers = texture_library(pre)
+    includes = (bundled_llvm() / "resources/include" if getattr(sys, "frozen", False)
+                else Path(__file__).resolve().parents[1] / "native/include")
+    shared_headers = []
+    for header, names in (("metal_simdgroup", r"simd_(?:all|any|ballot|vote|shuffle|broadcast(?:_first)?)|quad_(?:all|any)"),
+                          ("metal_integer", r"popcount|clz|ctz|extract_bits")):
+        if (any("#pragma sweetpad_header " + h in pre for h in ("metal_stdlib", header))
+                and re.search(r"\b(?:" + names + r")\b", pre)):
+            shared_headers.append((includes / header).read_text())
     implementation = (
-        functions("" if texture_header_only else pre, args.fmetal_math_fp32_functions == "fast")
+        "\n".join(shared_headers) + "\n" + functions("" if texture_header_only else pre, args.fmetal_math_fp32_functions == "fast")
         + GPU_TYPES
         + interpolants(pre)
         + textures
@@ -283,7 +292,7 @@ def compile_air(args, work):
     def frontend(qualified, storage_copies, constant_copies):
         src.write_text(
             stdlib(language, qualified, storage_copies, constant_copies=constant_copies, math_available=not texture_header_only,
-                   bool_vectors=bool(re.search(r"\bbool[234]\b", pre)))
+                   bool_vectors=bool(re.search(r"\bbool[234]\b|\bvec\s*<\s*bool\s*,", pre)))
             + aggregates(pre, storage_copies)
             + implementation
         )

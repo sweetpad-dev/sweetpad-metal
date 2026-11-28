@@ -157,6 +157,8 @@ BUILTINS = {
     "thread_position_in_grid",
     "thread_position_in_threadgroup",
     "thread_index_in_threadgroup",
+    "thread_index_in_simdgroup",
+    "threads_per_simdgroup",
     "threadgroup_position_in_grid",
     "threads_per_threadgroup",
     "threadgroups_per_grid",
@@ -171,6 +173,7 @@ BUILTINS = {
 }
 VERTEX_IDS = {"vertex_id", "instance_id", "base_vertex", "base_instance"}
 THREAD_IDS = {tag for tag in BUILTINS if tag.startswith("thread")}
+SIMDGROUP_IDS = {"thread_index_in_simdgroup", "threads_per_simdgroup"}
 
 
 class Stage:
@@ -182,6 +185,7 @@ class Stage:
         self.output_types, self.values = [], []
         self.parameter_attrs, self.prologue = {}, []
         self.grid_inputs = {}
+        self.simdgroup_inputs = set()
         self.special, self.helpers, self.forwards = [], [], []
         exact(entry.attrs, {entry.kind, "max_total_threads_per_threadgroup", "early_fragment_tests"})
         if "early_fragment_tests" in entry.attrs:
@@ -536,7 +540,7 @@ class Stage:
                     "sample_mask",
                     "render_target_array_index",
                     "point_coord",
-                },
+                } | SIMDGROUP_IDS,
                 "intersection": {"barycentric_coord", "primitive_id"},
                 "object": THREAD_IDS,
                 "mesh": THREAD_IDS,
@@ -544,6 +548,12 @@ class Stage:
             }
             if tag not in allowed.get(self.e.kind, set()):
                 raise ValueError(f"unsupported {self.e.kind} input attribute '{tag}'")
+            if tag in SIMDGROUP_IDS:
+                if typ not in {"uint", "ushort"}:
+                    raise ValueError(f"type '{typ}' is invalid for '{tag}'")
+                if tag in self.simdgroup_inputs:
+                    raise ValueError(f"duplicate '{tag}' input")
+                self.simdgroup_inputs.add(tag)
             if tag in {"grid_origin", "grid_size"}:
                 if not re.fullmatch(r"(?:uint|ushort)[23]?", typ):
                     raise ValueError(f"type '{typ}' is invalid for '{tag}'")

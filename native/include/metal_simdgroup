@@ -1,0 +1,58 @@
+#ifndef SWEETPAD_METAL_SIMDGROUP
+#define SWEETPAD_METAL_SIMDGROUP
+
+namespace metal {
+// Every participating lane must reach the same dynamic operation.
+#define SP_GROUP __attribute__((convergent, nothrow))
+bool simd_all(bool) asm("air.simd_all") SP_GROUP;
+bool simd_any(bool) asm("air.simd_any") SP_GROUP;
+bool quad_all(bool) asm("air.quad_all") SP_GROUP;
+bool quad_any(bool) asm("air.quad_any") SP_GROUP;
+
+struct simd_vote {
+    using vote_t = unsigned long long;
+    vote_t __bits;
+    explicit operator vote_t() const { return __bits; }
+};
+namespace __simd {
+simd_vote::vote_t ballot(bool) asm("air.simd_ballot.i64") SP_GROUP;
+template<class T> using v2 = T __attribute__((ext_vector_type(2)));
+template<class T> using v3 = T __attribute__((ext_vector_type(3)));
+template<class T> using v4 = T __attribute__((ext_vector_type(4)));
+#if defined(__OPENCL_CPP_VERSION__)
+using fp16 = half;
+#else
+using fp16 = _Float16;
+#endif
+}
+inline __attribute__((always_inline)) simd_vote simd_ballot(bool value) {
+    return {__simd::ballot(value)};
+}
+
+// These operations require an exact element type. A bool or 64-bit integer
+// must not silently select an overload through an integral conversion.
+template<class T> T simd_shuffle(T, unsigned short) = delete;
+template<class T> T simd_broadcast(T, unsigned short) = delete;
+template<class T> T simd_broadcast_first(T) = delete;
+#define SP_SHUFFLE(T, S) \
+    T simd_shuffle(T, unsigned short) asm("air.simd_shuffle." S) SP_GROUP; \
+    T simd_broadcast(T, unsigned short) asm("air.simd_broadcast." S) SP_GROUP; \
+    T simd_broadcast_first(T) asm("air.simd_broadcast_first." S) SP_GROUP;
+#define SP_GROUP_WIDTHS(T, Sign, Suffix) \
+    SP_SHUFFLE(T, Sign Suffix) \
+    SP_SHUFFLE(__simd::v2<T>, Sign "v2" Suffix) \
+    SP_SHUFFLE(__simd::v3<T>, Sign "v3" Suffix) \
+    SP_SHUFFLE(__simd::v4<T>, Sign "v4" Suffix)
+SP_GROUP_WIDTHS(char, "s.", "i8")
+SP_GROUP_WIDTHS(unsigned char, "u.", "i8")
+SP_GROUP_WIDTHS(short, "s.", "i16")
+SP_GROUP_WIDTHS(unsigned short, "u.", "i16")
+SP_GROUP_WIDTHS(int, "s.", "i32")
+SP_GROUP_WIDTHS(unsigned int, "u.", "i32")
+SP_GROUP_WIDTHS(__simd::fp16, "", "f16")
+SP_GROUP_WIDTHS(float, "", "f32")
+#undef SP_SHUFFLE
+#undef SP_GROUP_WIDTHS
+#undef SP_GROUP
+}
+#endif

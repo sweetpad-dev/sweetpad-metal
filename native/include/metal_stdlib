@@ -1,4 +1,13 @@
 #ifndef SWEETPAD_NATIVE_METAL_STDLIB
 #define SWEETPAD_NATIVE_METAL_STDLIB
 #include <metal_texture>
+#include <metal_simdgroup>
+#include <metal_integer>
+namespace metal {
+using uint4 = uint __attribute__((ext_vector_type(4)));
+int min(int, int) asm("air.min.s.i32") __attribute__((const));
+uint min(uint, uint) asm("air.min.u.i32") __attribute__((const));
+int max(int, int) asm("air.max.s.i32") __attribute__((const));
+uint max(uint, uint) asm("air.max.u.i32") __attribute__((const));
+}
 #endif

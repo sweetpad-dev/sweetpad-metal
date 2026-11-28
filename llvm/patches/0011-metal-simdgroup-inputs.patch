@@ -1,0 +1,79 @@
+diff --git a/clang/include/clang/Basic/Attr.td b/clang/include/clang/Basic/Attr.td
+--- a/clang/include/clang/Basic/Attr.td
++++ b/clang/include/clang/Basic/Attr.td
+@@ -1230,12 +1230,13 @@
+   let Documentation = [Undocumented];
+ }
+
+-def MetalThreadPositionInGrid : InheritableParamAttr {
+-  let Spellings = [CXX11<"", "thread_position_in_grid", 2>];
++def MetalThreadInput : InheritableParamAttr {
++  let Spellings = [CXX11<"", "thread_position_in_grid", 2>,
++                   CXX11<"", "thread_index_in_simdgroup", 2>,
++                   CXX11<"", "threads_per_simdgroup", 2>];
+   let Subjects = SubjectList<[ParmVar], ErrorDiag>;
+   let LangOpts = [Metal];
+   let Documentation = [Undocumented];
+-  let SimpleHandler = 1;
+ }
+
+ def OpenCLUnrollHint : StmtAttr {
+diff --git a/clang/lib/Sema/SemaDeclAttr.cpp b/clang/lib/Sema/SemaDeclAttr.cpp
+--- a/clang/lib/Sema/SemaDeclAttr.cpp
++++ b/clang/lib/Sema/SemaDeclAttr.cpp
+@@ -8444,6 +8444,20 @@
+   case ParsedAttr::AT_ReqdWorkGroupSize:
+     handleWorkGroupSize<ReqdWorkGroupSizeAttr>(S, D, AL);
+     break;
++  case ParsedAttr::AT_MetalThreadInput: {
++    const auto *P = cast<ParmVarDecl>(D);
++    if (AL.getAttrName()->getName() != "thread_position_in_grid" &&
++        !P->getType()->isDependentType() &&
++        !S.Context.hasSameUnqualifiedType(P->getType(), S.Context.UnsignedIntTy) &&
++        !S.Context.hasSameUnqualifiedType(P->getType(), S.Context.UnsignedShortTy)) {
++      unsigned ID = S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++          "type %0 is not valid for Metal attribute %1");
++      S.Diag(AL.getLoc(), ID) << P->getType() << AL;
++      break;
++    }
++    D->addAttr(::new (S.Context) MetalThreadInputAttr(S.Context, AL));
++    break;
++  }
+   case ParsedAttr::AT_MetalResourceBinding: {
+     uint32_t Index;
+     if (checkUInt32Argument(S, AL, AL.getArgAsExpr(0), Index, 1, true))
+diff --git a/clang/lib/CodeGen/CGMetal.cpp b/clang/lib/CodeGen/CGMetal.cpp
+--- a/clang/lib/CodeGen/CGMetal.cpp
++++ b/clang/lib/CodeGen/CGMetal.cpp
+@@ -51,15 +51,27 @@
+   Policy.SuppressScope = true;
+   Policy.SuppressTagKeyword = true;
+   SmallVector<llvm::Metadata *, 8> Inputs;
++  SmallVector<StringRef, 3> ThreadInputs;
+   for (const ParmVarDecl *P : D.parameters()) {
+     const auto *A = P->getAttr<MetalResourceBindingAttr>();
+     QualType Ty = P->getType();
+-    if (!A && P->hasAttr<MetalThreadPositionInGridAttr>()) {
++    if (const auto *Input = P->getAttr<MetalThreadInputAttr>()) {
++      StringRef Name(Input->getSpelling());
++      if (llvm::is_contained(ThreadInputs, Name)) {
++        CGM.Error(P->getLocation(), ("duplicate Metal input '" + Name + "'").str());
++        return;
++      }
++      ThreadInputs.push_back(Name);
+       std::string TypeName = Ty.getUnqualifiedType().getAsString(Policy);
+-      if (TypeName != "uint" && TypeName != "uint2" && TypeName != "uint3" &&
+-          TypeName != "ushort" && TypeName != "ushort2" && TypeName != "ushort3")
++      if (AST.hasSameUnqualifiedType(Ty, AST.UnsignedIntTy))
++        TypeName = "uint";
++      else if (AST.hasSameUnqualifiedType(Ty, AST.UnsignedShortTy))
++        TypeName = "ushort";
++      else if (Name != "thread_position_in_grid" ||
++               (TypeName != "uint2" && TypeName != "uint3" &&
++                TypeName != "ushort2" && TypeName != "ushort3"))
+         return;
+-      Inputs.push_back(llvm::MDNode::get(C, {I32(Inputs.size()), Text("air.thread_position_in_grid"),
++      Inputs.push_back(llvm::MDNode::get(C, {I32(Inputs.size()), Text(("air." + Name).str()),
+           Text("air.arg_type_name"), Text(TypeName), Text("air.arg_name"), Text(P->getName())}));
+       continue;
+     }

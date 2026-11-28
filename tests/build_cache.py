@@ -97,6 +97,7 @@ def fingerprint(args, prefix, linker, version, here):
         add(sys.executable)
         for file in (here.parent / "reference").glob("*.py"):
             add(file)
+        tree(here.parent / "native/include")
     env = {k: os.environ.get(k) for k in ("CPATH", "CPLUS_INCLUDE_PATH", "SDKROOT", "DEVELOPER_DIR",
                                            "MACOSX_DEPLOYMENT_TARGET", "SWEETPAD_METAL_LLVM")}
     return key([2, args.compiler, args.target, version, prefix, linker, env,

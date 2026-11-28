@@ -63,6 +63,7 @@ ENTRIES = {
     "initializer-list": ("listValues", 2),
     "fractional-parts": ("parts", 2),
     "fixed-buffer": ("fixed", 2),
+    "subgroup": ("votes", 2),
     "helper": ("helper", 1),
 }
 PROBES = {
@@ -88,6 +89,7 @@ PROBES = {
     "initializer-list": "Initializers.metal",
     "fractional-parts": "FractionalParts.metal",
     "fixed-buffer": "FixedBuffer.metal",
+    "subgroup": "Subgroup.metal",
     "helper": "Helper.metal",
     "specialization": "Specialization.metal",
 }
@@ -125,6 +127,7 @@ EXPECTED = {
     "fractional-parts": [0xbf400000,0x80000000,0,0x80000000,0xbf800000,0x80000000,
                          0x7f800000,0xc0400000,0xba00,0x8000,0x80000000,0x80000000,777],
     "helper": [128, 128],
+    "subgroup": [0,777,255,777,208,777,175,777],
 }
 KHRONOS_RUNTIME = {
     "asm/vert/copy-memory-interface.asm.vert": "khronos-vertex",
@@ -175,6 +178,12 @@ KHRONOS_RUNTIME = {
     "asm/comp/block-name-alias-global.asm.comp": "khronos-padded-aliases",
     "comp/struct-packing.comp": "khronos-padded-structs",
     "frag/struct-array-stride-padded-element.frag": "khronos-padded-lights",
+    "comp/extended-shuffle-types.msl23.comp": "khronos-simd-shuffle",
+    "comp/shader_ballot.msl22.comp": "khronos-simd-ballot",
+    "comp/shader_group_vote.msl21.comp": "khronos-simd-vote",
+    "frag/subgroup-builtins.msl22.frag": "khronos-simd-lanes",
+    "frag/subgroup-globals-extract.msl22.frag": "khronos-simd-count",
+    "frag/full-quads.msl21.frag": "khronos-simd-quad",
 }
 EXPECTED.update(
     {
@@ -217,6 +226,12 @@ EXPECTED.update(
         "khronos-stage-components": [2,4,11,12,13,14,21,22,23,24,41,42,43,44,
                                      102,104,111,112,113,114,121,122,123,124,141,142,143,144,777],
         "khronos-padded-aliases": [12,54,777,39,91,777],
+        "khronos-simd-shuffle": [520,4],
+        "khronos-simd-ballot": [999,777,0x40a00000,777],
+        "khronos-simd-vote": [0xbf800000,777,0x40a00000,777],
+        "khronos-simd-quad": [40,8],
+        "khronos-simd-count": [2] + [3]*15,
+        "khronos-simd-lanes": [v for lane in (0,1,4,5,2,3,6,7,8,9,12,13,10,11,14,15) for v in (32,lane)],
         "khronos-padded-lights": [3,7,0,1,3,7,5,1,3,7,10,1],
         "khronos-padded-structs": [1,2,5,9,10,11,12,13,14,15,17,21,22,25,125,291,457,32,33,34,35,37,
                                    41,42,43,45,49,50,77,78,-1,777],

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline driver regressions. Set SWEETPAD_METAL_TOOLS to exercise a local binary bundle."""
 
+import json
 import os
 from pathlib import Path
 import re
@@ -29,6 +30,22 @@ class DriverTests(unittest.TestCase):
 
     def compile(self, source, *opts, target="air64-apple-macosx27.0", out="test.air", success=True):
         return self.invoke("metal", "-c", "-target", target, *opts, source, "-o", out, success=success)
+
+    def test_subgroup_parameter_restrictions(self):
+        source = self.work / "lane.metal"
+        prefix = "#include <metal_stdlib>\nusing namespace metal;\n"
+        for attr in ("thread_index_in_simdgroup", "threads_per_simdgroup"):
+            for ty in ("ushort", "uint", "int", "uint2"):
+                valid = ty in {"ushort", "uint"}
+                for stage, ret, body in (("fragment", "float4", "return float4(0);"), ("kernel", "void", "")):
+                    source.write_text(prefix + f"{stage} {ret} f({ty} x [[{attr}]]) {{{body}}}\n")
+                    result = self.compile(source, "-std=metal4.1", success=valid)
+                    if not valid:
+                        self.assertIn(attr, result.stderr)
+            source.write_text(prefix + f"vertex float4 f(uint x [[{attr}]]) {{return float4(0);}}\n")
+            self.assertIn(attr, self.compile(source, success=False).stderr)
+            source.write_text(prefix + f"kernel void f(uint x [[{attr}]], uint y [[{attr}]]) {{}}\n")
+            self.assertIn("duplicate", self.compile(source, success=False).stderr)
 
     def test_swift_build_flags_dependencies_and_link_target(self):
         header = self.work / "value.h"
@@ -119,8 +136,15 @@ class DriverTests(unittest.TestCase):
 
     def air_ir(self):
         local = os.environ.get("SWEETPAD_METAL_TOOLS")
-        dis = Path(local).resolve().parent / "libexec/llvm/llvm-dis" if local else None
-        return subprocess.check_output([dis if dis and dis.is_file() else "llvm-dis-14", self.work / "test.air", "-o", "-"], text=True)
+        dis = "llvm-dis-14"
+        if local:
+            bundle = Path(local).resolve().parent
+            manifest = bundle / "manifest.json"
+            metadata = json.loads(manifest.read_text()) if manifest.is_file() else {}
+            bundled = Path(metadata.get("llvmDirectory", bundle / "libexec/llvm")) / "llvm-dis"
+            if bundled.is_file():
+                dis = bundled
+        return subprocess.check_output([dis, self.work / "test.air", "-o", "-"], text=True)
 
     def test_optnone_keeps_a_real_helper(self):
         self.compile(HERE / "HighMultiply.metal", "-std=metal4.1")

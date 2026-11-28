@@ -4648,6 +4648,16 @@
         "4.1"
       ]
     },
+    "stages/subgroup": {
+      "92845cdf5ac8c83cc4bc7c914408ee94c1d9539fe76c92f1b52b41dd187792fc": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
     "stages/texture-atomics": {
       "86f6129cbc31c96c46dffbe322ce32babe1c09ac03efda97c33061e8cc4e0a1a": [
         "2.4",
@@ -4770,6 +4780,7 @@
     "stages/resource-arrays": "1634d8d31e1f5b72764d70da04739e770b86a3fa94ce4e27844d6874a540c050",
     "stages/specialization": "dd8803cc5f130f85e4cb3b6007590f058abaf8dfc20982ce4a4606237a2bb628",
     "stages/stitchable": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
+    "stages/subgroup": "1751cb2d559e365566767d325db94026ff9ff8af49e8c7fc3ecccc1c40d03afe",
     "stages/texture-atomics": "848a981af97d756059f497d2e518636f15ce58081b9d941a845e290650d3f9a1",
     "stages/texture-io": "ae370589e477e194afe740ae54844339e22c75e5f12bbd58bdb155c8d08d92b1",
     "stages/texture-shapes": "69f963800341698bee9e3b50d4f4555cdcffc8861c1b5e478a1968c64c376013",
@@ -9421,6 +9432,16 @@
     },
     "stages/stitchable": {
       "977ef7a3906eaf592d6cc59f4606cdd90fec747624192ae3b4401432080306b2": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/subgroup": {
+      "b74fd60f54ad533715dc1213cf01ada3aa8606268f869b35fe69b3c9561e0838": [
         "2.4",
         "3.0",
         "3.1",

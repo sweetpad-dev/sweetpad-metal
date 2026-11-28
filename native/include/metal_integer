@@ -1,0 +1,32 @@
+#ifndef SWEETPAD_METAL_INTEGER
+#define SWEETPAD_METAL_INTEGER
+namespace metal {
+namespace __integer {
+template<class T> using v2 = T __attribute__((ext_vector_type(2)));
+template<class T> using v3 = T __attribute__((ext_vector_type(3)));
+template<class T> using v4 = T __attribute__((ext_vector_type(4)));
+}
+
+// AIR makes the value for an all-zero input explicit in its count operations.
+// In MSL clz(0) and ctz(0) both return the element width.
+#define SP_COUNT_BITS(T, S) \
+    T popcount(T) asm("air.popcount." S) __attribute__((const)); \
+    namespace __integer { \
+        T leading(T, bool) asm("air.clz." S) __attribute__((const)); \
+        T trailing(T, bool) asm("air.ctz." S) __attribute__((const)); \
+    } \
+    inline __attribute__((always_inline)) T clz(T x) { return __integer::leading(x, false); } \
+    inline __attribute__((always_inline)) T ctz(T x) { return __integer::trailing(x, false); }
+#define SP_COUNT_WIDTHS(T) \
+    SP_COUNT_BITS(T, "i32") \
+    SP_COUNT_BITS(__integer::v2<T>, "v2i32") \
+    SP_COUNT_BITS(__integer::v3<T>, "v3i32") \
+    SP_COUNT_BITS(__integer::v4<T>, "v4i32")
+SP_COUNT_WIDTHS(int)
+SP_COUNT_WIDTHS(unsigned int)
+#undef SP_COUNT_WIDTHS
+#undef SP_COUNT_BITS
+int extract_bits(int, unsigned int, unsigned int) asm("air.extract_bits.s.i32") __attribute__((const));
+unsigned int extract_bits(unsigned int, unsigned int, unsigned int) asm("air.extract_bits.u.i32") __attribute__((const));
+}
+#endif

@@ -56,22 +56,26 @@ def primitive(name):
 def boolean_vectors(scalars):
     # Metal stores each lane as a byte. LLVM 14 disallows bool as an
     # ext_vector_type element and represents comparison masks as signed lanes.
-    lines = []
+    lines = ["template<unsigned N> struct __sp_bool_vector;"]
     for n in (2, 3, 4):
         name, fields = "bool" + str(n), "xyzw"[:n]
         parameters = ", ".join("bool " + c + "_" for c in fields)
         splat = ", ".join(c + "(v)" for c in fields)
         members = ", ".join(c + "(" + c + "_)" for c in fields)
         pick = "".join(f"i == {i} ? {c} : " for i, c in enumerate(fields[:-1])) + fields[-1]
-        lines += [f"struct alignas({2 if n == 2 else 4}) {name} {{",
-                  "bool " + ", ".join(fields) + ";", f"{name}() = default;",
-                  f"constexpr {name}(bool v) : {splat} {{}}",
-                  f"constexpr {name}({parameters}) : {members} {{}}",
+        cls = "__sp_bool_vector"
+        lines += [f"using {name} = {cls}<{n}>;",
+                  f"template<> struct alignas({2 if n == 2 else 4}) {cls}<{n}> {{",
+                  "bool " + ", ".join(fields) + ";", f"{cls}() = default;",
+                  f"constexpr {cls}(bool v) : {splat} {{}}",
+                  f"constexpr {cls}({parameters}) : {members} {{}}",
                   f"bool &operator[](uint i) {{ return {pick}; }}",
                   f"const bool &operator[](uint i) const {{ return {pick}; }}"]
         for base in scalars:
             values = ", ".join(f"{c}(bool(v[{i}]))" for i, c in enumerate(fields))
-            lines.append(f"explicit {name}({base}{n} v) : {values} {{}}")
+            lanes = ", ".join(base + "(" + c + ")" for c in fields)
+            lines.append(f"explicit {cls}({base}{n} v) : {values} {{}}")
+            lines.append(f"explicit operator {base}{n}() const {{ return {{{lanes}}}; }}")
         lines.append("};")
         for op in ("==", "!=", "&", "|", "^", "&&", "||"):
             values = ", ".join(f"bool(a.{c} {op} b.{c})" for c in fields)
@@ -327,6 +331,9 @@ def parse(source, language, *, native_vectors=False):
     # Inspect only declaration boundaries. Leave expressions and function bodies to Clang.
     structs, aliases, entries, chunks = {}, {}, [], []
     type_declarations = []
+    # LLVM 14 rejects bool as an ext_vector_type element even in an
+    # uninstantiated template. Preserve N for overload deduction.
+    source = re.sub(r"\b(?:metal::)?vec\s*<\s*bool\s*,", "__sp_bool_vector<", source)
     thread_constructors = set(re.findall(r"\bbool[234]\b", source)) if not native_vectors else set()
     record_functions = set()
     template_aliases = set(re.findall(r"\btemplate\s*<[^;{}]+?>\s*using\s+(" + NAME + r")\s*=", source))

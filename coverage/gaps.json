@@ -17,24 +17,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "05240db9aad9a7b35eb2952823adf9c0cb67532e16b30a5f08916cda68b49b9e": [
-    {
-      "diagnostic": "unsupported fragment input 'gl_SubgroupSize' (threads_per_simdgroup)",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "frag/subgroup-builtins.msl22.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "0ada7a7cb9aed68b030dc72e61df5d36f418687115ac38f4648f6d0a3a4a138a": [
     {
       "diagnostic": "no matching member function for call to 'read'",
@@ -429,7 +411,7 @@
   ],
   "8ec52fa63dae9889cb7850e5243dfa6be692299c911edbb75e7e27178f537701": [
     {
-      "diagnostic": "no viable conversion from 'int __attribute__((ext_vector_type(2)))' (vector of 2 'int' values) to 'bool2'",
+      "diagnostic": "no viable conversion from 'int __attribute__((ext_vector_type(2)))' (vector of 2 'int' values) to 'bool2' (aka '__sp_bool_vector<2>')",
       "modes": [
         "2.4",
         "3.0",
@@ -542,24 +524,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "9f29211896db09d768abe3091ab6be53611b1d9f78a2ef8ed19e4a262e9739c6": [
-    {
-      "diagnostic": "unsupported fragment input 'gl_SubgroupInvocationID' (thread_index_in_simdgroup)",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "frag/subgroup-globals-extract.msl22.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "a163aac427b520a4ac129000a2f5cb1990161bf0d28372c782b08a7f6e9751a8": [
     {
       "diagnostic": "unsupported argument-buffer field 'Foo'",
@@ -632,24 +596,6 @@
       "status": "candidate-rejected"
     }
   ],
-  "baf766938c682b2a458588ba36e8aafc3ccb8c0f2236fad45f2072e82dbc05ce": [
-    {
-      "diagnostic": "unsupported kernel input 'gl_SubgroupInvocationID' (thread_index_in_simdgroup)",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "comp/extended-shuffle-types.msl23.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
   "bc3378b518c9cddd84bdc95c5f66ba8374e47b2be4e4d0c00436efa53681f62c": [
     {
       "diagnostic": "use of undeclared identifier 'sign'",
@@ -699,24 +645,6 @@
       ],
       "paths": [
         "frag/stencil-export.msl21.frag"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "c2227051aa020aabc0e49985c0c8d5b47ec15f977651d04fcf9a6934863d9535": [
-    {
-      "diagnostic": "use of undeclared identifier 'simd_all'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "comp/shader_group_vote.msl21.comp"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"
@@ -778,7 +706,7 @@
   ],
   "cdfcbdfa682baca1c6f12d6d62cd73e7368df0a5e76a2d3d983906f0ac0abd65": [
     {
-      "diagnostic": "use of undeclared identifier 'clz'",
+      "diagnostic": "use of undeclared identifier 'absdiff'",
       "modes": [
         "2.4",
         "3.0",
@@ -807,25 +735,6 @@
       ],
       "paths": [
         "vert/read-from-row-major-array.vert"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "d644f7043ca68980b2369a3f2556fa5b5eecf613ce17570e268e23983946bf91": [
-    {
-      "diagnostic": "use of undeclared identifier 'quad_all'",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "frag/full-quads.msl21.frag",
-        "frag/quad-derivatives.msl21.frag"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"
@@ -934,24 +843,6 @@
       ],
       "paths": [
         "comp/metal3_1_regression_patch.replace-recursive-inputs.msl3.argument.comp"
-      ],
-      "phase": "compile-rejected",
-      "status": "candidate-rejected"
-    }
-  ],
-  "f5163feb0bbd022346e2eb4b9c06bae97f8086286a438b3164512503f25a804e": [
-    {
-      "diagnostic": "unsupported kernel input 'gl_SubgroupInvocationID' (thread_index_in_simdgroup)",
-      "modes": [
-        "2.4",
-        "3.0",
-        "3.1",
-        "3.2",
-        "4.0",
-        "4.1"
-      ],
-      "paths": [
-        "comp/shader_ballot.msl22.comp"
       ],
       "phase": "compile-rejected",
       "status": "candidate-rejected"

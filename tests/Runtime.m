@@ -108,6 +108,82 @@ static NSArray *groupNeighbors(void) {
     finish(cmd);
     return readWords(data, 9);
 }
+
+static void dispatchLanes(id<MTLComputePipelineState> pipeline, NSArray<id<MTLBuffer>> *buffers, unsigned count) {
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    [enc setComputePipelineState:pipeline];
+    for (NSUInteger i=0; i<buffers.count; ++i) [enc setBuffer:buffers[i] offset:0 atIndex:i];
+    [enc dispatchThreads:MTLSizeMake(count,1,1) threadsPerThreadgroup:MTLSizeMake(count,1,1)];
+    [enc endEncoding];
+    finish(cmd);
+}
+
+static NSArray *subgroupVotes(void) {
+    id<MTLComputePipelineState> pipeline = computePipeline(function(candidate, @"votes"), nil);
+    require(pipeline.threadExecutionWidth >= 8, @"subgroup probe needs eight active lanes");
+    const uint32_t patterns[][8] = {{0}, {1,2,3,4,5,6,7,8}, {0,0,0,0,3,0,5,7}, {3,5,1,7,0,2,0,8}};
+    NSMutableArray *result = [NSMutableArray new];
+    for (unsigned k=0; k<4; ++k) {
+        uint32_t init[49];
+        for (unsigned i=0; i<49; ++i) init[i] = 777;
+        id<MTLBuffer> output = words(init,49);
+        const uint32_t *input = patterns[k];
+        dispatchLanes(pipeline,@[words(input,8),output],8);
+        unsigned mask = 0;
+        for (unsigned i=0; i<8; ++i) if (input[i]) mask |= 1u << i;
+        uint32_t *actual = output.contents;
+        for (unsigned i=0; i<8; ++i) {
+            unsigned quad = (mask >> (i & ~3u)) & 15;
+            uint32_t expected[] = {(mask == 255) + 2*(mask != 0) + 4*(quad == 15) + 8*(quad != 0), mask,
+                input[i ^ 1], input[0]+input[2], __builtin_popcount(input[i] & ((1u<<i)-1)),
+                (uint32_t)pipeline.threadExecutionWidth};
+            for (unsigned j=0; j<6; ++j)
+                require(actual[6*i+j] == expected[j], [NSString stringWithFormat:@"pattern %u, lane %u, component %u: %u != %u",
+                    k,i,j,actual[6*i+j],expected[j]]);
+        }
+        [result addObject:@(actual[1])];
+        [result addObject:@(actual[48])];
+    }
+    return result;
+}
+
+static NSArray *khronosGroupCompute(void) {
+    id<MTLComputePipelineState> pipeline = computePipeline(function(candidate,@"main0"),nil);
+    if ([kind hasSuffix:@"shuffle"]) {
+        uint8_t input[580];
+        for (unsigned i=0; i<sizeof(input); ++i) input[i]=(i*53 + i/17 + 31) % 251;
+        // Keep half payloads finite so that every component has a defined bitwise result.
+        for (unsigned i=136; i<224; i+=2) ((uint8_t *)input)[i+1] = 0x38 | (i % 4);
+        id<MTLBuffer> storage = [gpu newBufferWithBytes:input length:sizeof(input) options:MTLResourceStorageModeShared];
+        dispatchLanes(pipeline,@[storage],4);
+        const unsigned fields[][3] = {{0,1,1},{4,2,2},{12,4,3},{28,4,4},{44,2,2},{52,4,4},{72,8,6},{104,8,8},
+            {136,2,2},{144,4,4},{160,8,6},{192,8,8},{224,8,8},{256,16,16},{320,32,24},{448,32,32}};
+        unsigned bytes = 0;
+        const uint8_t *actual = storage.contents;
+        for (unsigned f=0; f<16; ++f) {
+            unsigned offset=fields[f][0], stride=fields[f][1], used=fields[f][2];
+            for (unsigned lane=0; lane<4; ++lane) {
+                require(memcmp(actual+offset+lane*stride,input+offset+(lane^1)*stride,used)==0,
+                        [NSString stringWithFormat:@"shuffle field %u, lane %u",f,lane]);
+                bytes+=used;
+            }
+        }
+        require(memcmp(actual+576,input+576,4)==0,@"shuffle wrote past the SSBO");
+        return @[@(bytes),@4];
+    }
+    // Both original shaders declare a one-element input array.
+    NSMutableArray *result = [NSMutableArray new];
+    for (unsigned trial=0; trial<2; ++trial) {
+        const uint32_t initial[] = {trial ? 0x40a00000u : 0xbf800000u,777};
+        const uint32_t guard[] = {999,777};
+        id<MTLBuffer> input = words(initial,2), output = words(guard,2);
+        BOOL ballot = [kind hasSuffix:@"ballot"];
+        dispatchLanes(pipeline,ballot ? @[input,output] : @[input],1);
+        [result addObjectsFromArray:readWords(ballot ? output : input,2)];
+    }
+    return result;
+}
 static NSArray *khronosCompute(void) {
     uint32_t input[] = {3, 8, 15, 24, 0, 1, 2, 3};
     uint32_t initial[] = {99,99,99,99,99,99,99,99};
@@ -377,6 +453,71 @@ static NSArray *khronosGatherOffsets(void) {
             [enc setFragmentTexture:texture atIndex:0];
             [enc setFragmentSamplerState:sampler atIndex:0];
         })];
+    }
+    return result;
+}
+
+static NSArray *khronosGroupFragment(void) {
+    BOOL quad = [kind hasSuffix:@"quad"];
+    NSUInteger width = 4, height = quad ? 12 : 4;
+    MTLPixelFormat format = quad ? MTLPixelFormatRGBA8Unorm : MTLPixelFormatRG32Uint;
+    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
+        width:width height:height mipmapped:NO];
+    td.storageMode = MTLStorageModeShared;
+    td.usage = MTLTextureUsageRenderTarget;
+    id<MTLTexture> output = [gpu newTextureWithDescriptor:td];
+    MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new];
+    pd.vertexFunction = function(consumer, @"gatherVertex");
+    pd.fragmentFunction = function(candidate, @"main0");
+    pd.colorAttachments[0].pixelFormat = format;
+    NSError *error = nil;
+    id<MTLRenderPipelineState> pipeline = [gpu newRenderPipelineStateWithDescriptor:pd error:&error];
+    require(pipeline != nil,error.description);
+    MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture = output;
+    pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+    pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:pass];
+    [enc setRenderPipelineState:pipeline];
+    float reference = 0.5f;
+    [enc setVertexBytes:&reference length:sizeof(reference) atIndex:0];
+    if (quad) {
+        MTLTextureDescriptor *sample = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
+            width:1 height:1 mipmapped:NO];
+        sample.storageMode = MTLStorageModeShared;
+        sample.usage = MTLTextureUsageShaderRead;
+        id<MTLSamplerState> sampler = [gpu newSamplerStateWithDescriptor:[MTLSamplerDescriptor new]];
+        for (unsigned i=0; i<2; ++i) {
+            id<MTLTexture> tex = [gpu newTextureWithDescriptor:sample];
+            const uint8_t pixel[] = {i ? 0 : 255,i ? 255 : 0,0,255};
+            [tex replaceRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0 withBytes:pixel bytesPerRow:4];
+            [enc setFragmentTexture:tex atIndex:i];
+            [enc setFragmentSamplerState:sampler atIndex:i];
+        }
+    }
+    [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+    [enc endEncoding];
+    finish(cmd);
+    MTLRegion region = MTLRegionMake2D(0,0,width,height);
+    if (quad) {
+        uint8_t pixels[4 * 12 * 4];
+        [output getBytes:pixels bytesPerRow:width*4 fromRegion:region mipmapLevel:0];
+        unsigned red = 0, black = 0;
+        for (unsigned y=0; y<height; ++y) for (unsigned x=0; x<width; ++x) {
+            const uint8_t *pixel = pixels+4*(y*width+x);
+            const uint8_t expected[] = {y<10 ? 255 : 0,0,0,255};
+            require(memcmp(pixel,expected,4)==0, [NSString stringWithFormat:@"unexpected quad pixel at %u,%u",x,y]);
+            if (y<10) ++red; else ++black;
+        }
+        return @[@(red),@(black)];
+    }
+    uint32_t pixels[4*4*2];
+    [output getBytes:pixels bytesPerRow:width*8 fromRegion:region mipmapLevel:0];
+    NSMutableArray *result = [NSMutableArray new];
+    for (unsigned i=0; i<width*height; ++i) {
+        [result addObject:@(pixels[2*i])];
+        if ([kind hasSuffix:@"lanes"]) [result addObject:@(pixels[2*i+1])];
     }
     return result;
 }
@@ -1750,6 +1891,10 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     else if ([kind isEqual:@"khronos-padded-aliases"]) values = paddedAliasBuffers();
     else if ([kind isEqual:@"khronos-padded-structs"]) values = paddedStructCopies();
     else if ([kind isEqual:@"fixed-buffer"]) values = fixedBuffer();
+    else if ([kind isEqual:@"subgroup"]) values = subgroupVotes();
+    else if ([kind isEqual:@"khronos-simd-shuffle"] || [kind isEqual:@"khronos-simd-vote"] ||
+             [kind isEqual:@"khronos-simd-ballot"]) values = khronosGroupCompute();
+    else if ([kind hasPrefix:@"khronos-simd-"]) values = khronosGroupFragment();
     else if ([kind hasPrefix:@"khronos-capture-"]) values = capturedVertexOutputs();
     else if ([kind isEqual:@"khronos-swizzle"]) values = khronosSwizzle();
     else if ([kind isEqual:@"khronos-interpolation"] || [kind isEqual:@"khronos-pull"] ||
