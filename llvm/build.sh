@@ -22,7 +22,7 @@ for tool in clang opt llvm-as llvm-dis llvm-link; do
 done
 ln -sf clang "$stage/clang++"
 mkdir -p "$stage/resources/include"
-cp "$(dirname "$0")"/../native/include/* "$stage/resources/include/"
+cp -R "$(dirname "$0")"/../native/include/. "$stage/resources/include/"
 bash "$(dirname "$0")/../native/build.sh" "$out/bin/llvm-config" "$stage/metal-air-opt"
 strip "$stage/metal-air-opt"
 cp "$src/llvm/LICENSE.TXT" "$stage/LLVM-LICENSE.txt"

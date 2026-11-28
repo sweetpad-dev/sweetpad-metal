@@ -1,0 +1,242 @@
+diff --git a/clang/lib/CodeGen/CGMetal.cpp b/clang/lib/CodeGen/CGMetal.cpp
+--- a/clang/lib/CodeGen/CGMetal.cpp
++++ b/clang/lib/CodeGen/CGMetal.cpp
+@@ -10,8 +10,11 @@
+ #include "CodeGenModule.h"
+ #include "clang/AST/Attr.h"
+ #include "clang/AST/DeclTemplate.h"
++#include "clang/AST/RecordLayout.h"
++#include "llvm/ADT/SmallPtrSet.h"
+ #include "llvm/IR/Constants.h"
+ #include "llvm/IR/Metadata.h"
++#include "llvm/IR/TrackingMDRef.h"
+
+ using namespace clang;
+ using namespace clang::CodeGen;
+@@ -35,6 +38,199 @@
+   return Field->getType();
+ }
+
++namespace {
++class MetalBufferLayout {
++  using Fields = SmallVectorImpl<llvm::Metadata *>;
++  CodeGenModule &CGM;
++  ASTContext &AST;
++  llvm::LLVMContext &C;
++  llvm::DenseMap<const CXXRecordDecl *, llvm::TrackingMDNodeRef> Plain, Indirect;
++
++  llvm::Metadata *number(uint64_t N) const {
++    return llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(CGM.Int32Ty, N));
++  }
++  llvm::MDString *text(StringRef S) const { return llvm::MDString::get(C, S); }
++
++  static const CXXRecordDecl *record(QualType T) {
++    const CXXRecordDecl *RD = T->getAsCXXRecordDecl();
++    return RD ? RD->getDefinition() : nullptr;
++  }
++
++  std::string typeName(QualType T) const {
++    if (const auto *RD = record(T)) {
++      if (RD->getIdentifier())
++        return RD->getName().str();
++      if (const auto *Alias = RD->getTypedefNameForAnonDecl())
++        return Alias->getName().str();
++      return {};
++    }
++    if (const auto *V = T->getAs<VectorType>()) {
++      std::string Element = typeName(V->getElementType());
++      if (!Element.empty() && V->getNumElements() >= 2 && V->getNumElements() <= 4)
++        return Element + std::to_string(V->getNumElements());
++      return {};
++    }
++    const auto *B = T->getAs<BuiltinType>();
++    if (!B)
++      return {};
++    switch (B->getKind()) {
++    case BuiltinType::Bool: return "bool";
++    case BuiltinType::Char_S:
++    case BuiltinType::Char_U:
++    case BuiltinType::SChar: return "char";
++    case BuiltinType::UChar: return "uchar";
++    case BuiltinType::Short: return "short";
++    case BuiltinType::UShort: return "ushort";
++    case BuiltinType::Int: return "int";
++    case BuiltinType::UInt: return "uint";
++    case BuiltinType::Long:
++    case BuiltinType::LongLong: return "long";
++    case BuiltinType::ULong:
++    case BuiltinType::ULongLong: return "ulong";
++    case BuiltinType::Half:
++    case BuiltinType::Float16: return "half";
++    case BuiltinType::Float: return "float";
++    default: return {};
++    }
++  }
++
++  QualType arrayElement(QualType T, uint64_t &Count) const {
++    Count = 0;
++    while (const auto *A = AST.getAsConstantArrayType(T)) {
++      Count = (Count ? Count : 1) * A->getSize().getZExtValue();
++      T = A->getElementType();
++    }
++    return T;
++  }
++
++  bool supported(QualType T, llvm::SmallPtrSetImpl<const CXXRecordDecl *> &Seen) {
++    if (T->isPointerType()) {
++      QualType E = T->getPointeeType();
++      unsigned AS = AST.getTargetAddressSpace(E);
++      return (AS == 1 || AS == 2) && !E->isPointerType() && supported(E, Seen);
++    }
++    const auto *RD = record(T);
++    if (typeName(T).empty() || T->isIncompleteType())
++      return false;
++    if (!RD || !Seen.insert(RD).second)
++      return true;
++    // Resource wrappers and foreign C++ layouts have separate AIR representations.
++    if (RD->isUnion() || !RD->isStandardLayout() || !RD->isTriviallyCopyable() ||
++        RD->getNumBases() || RD->field_empty() || !RD->getDeclContext()->isTranslationUnit())
++      return false;
++    for (const auto *F : RD->fields()) {
++      uint64_t Count;
++      if (!F->getIdentifier() || F->isBitField() || F->hasAttrs() ||
++          !supported(arrayElement(F->getType(), Count), Seen))
++        return false;
++    }
++    return true;
++  }
++
++  bool isIndirect(const CXXRecordDecl *RD) const {
++    for (const auto *F : RD->fields()) {
++      uint64_t Count;
++      QualType E = arrayElement(F->getType(), Count);
++      if (E->isPointerType() || (record(E) && isIndirect(record(E))))
++        return true;
++    }
++    return false;
++  }
++
++  // A nested value consumes its members' resource IDs. A pointer consumes one
++  // even when its pointee belongs to the same recursive record.
++  uint64_t idSpan(const CXXRecordDecl *RD) const {
++    uint64_t Span = 0;
++    for (const auto *F : RD->fields()) {
++      uint64_t Count;
++      QualType E = arrayElement(F->getType(), Count);
++      Span += (Count ? Count : 1) * (record(E) ? idSpan(record(E)) : 1);
++    }
++    return Span;
++  }
++
++  void location(Fields &Out, uint64_t Index) const {
++    Out.append({text("air.location_index"), number(Index), number(1)});
++  }
++
++  void bufferDetails(Fields &Out, QualType E) {
++    unsigned AS = AST.getTargetAddressSpace(E);
++    Out.append({text(AS == 2 || E.isConstQualified() ? "air.read" : "air.read_write"),
++                text("air.address_space"), number(AS)});
++    if (const auto *RD = record(E))
++      Out.append({text("air.struct_type_info"), layout(RD, isIndirect(RD))});
++    Out.append({text("air.arg_type_size"), number(AST.getTypeSizeInChars(E).getQuantity()),
++                text("air.arg_type_align_size"), number(AST.getTypeAlignInChars(E).getQuantity())});
++  }
++
++  llvm::MDNode *layout(const CXXRecordDecl *RD, bool IsArgument) {
++    auto &Cache = IsArgument ? Indirect : Plain;
++    auto Found = Cache.find(RD);
++    if (Found != Cache.end())
++      return Found->second.get();
++    auto Forward = llvm::MDNode::getTemporary(C, {});
++    Cache[RD].reset(Forward.get());
++    const ASTRecordLayout &Storage = AST.getASTRecordLayout(RD);
++    SmallVector<llvm::Metadata *, 32> Out;
++    uint64_t ID = 0;
++    for (const auto *F : RD->fields()) {
++      uint64_t Count;
++      QualType E = arrayElement(F->getType(), Count);
++      const auto *Nested = record(E);
++      QualType Value = E->isPointerType() ? E->getPointeeType() : E;
++      auto *Type = text(typeName(Value));
++      auto *Name = text(F->getName());
++      if (Nested)
++        Out.append({text("air.struct_type_info"), layout(Nested, IsArgument)});
++      Out.append({number(Storage.getFieldOffset(F->getFieldIndex()) / AST.getCharWidth()),
++                  number(AST.getTypeSizeInChars(E).getQuantity()), number(Count), Type, Name});
++      if (!IsArgument)
++        continue;
++      Out.push_back(text("air.indirect_argument"));
++      if (Nested) {
++        Out.push_back(number(ID));
++      } else {
++        SmallVector<llvm::Metadata *, 16> Arg{number(F->getFieldIndex())};
++        if (E->isPointerType()) {
++          const auto *Target = record(Value);
++          Arg.push_back(text(Target && isIndirect(Target) ? "air.indirect_buffer" : "air.buffer"));
++          location(Arg, ID);
++          bufferDetails(Arg, Value);
++        } else {
++          Arg.push_back(text("air.indirect_constant"));
++          location(Arg, ID);
++        }
++        Arg.append({text("air.arg_type_name"), Type, text("air.arg_name"), Name});
++        Out.push_back(llvm::MDNode::get(C, Arg));
++      }
++      ID += (Count ? Count : 1) * (Nested ? idSpan(Nested) : 1);
++    }
++    Forward->replaceAllUsesWith(llvm::MDNode::get(C, Out));
++    return Cache[RD].get();
++  }
++
++public:
++  explicit MetalBufferLayout(CodeGenModule &CGM)
++      : CGM(CGM), AST(CGM.getContext()), C(CGM.getLLVMContext()) {}
++
++  bool describe(Fields &Out, QualType E, std::string &Name) {
++    unsigned AS = AST.getTargetAddressSpace(E);
++    llvm::SmallPtrSet<const CXXRecordDecl *, 8> Seen;
++    if ((AS != 1 && AS != 2) || E->isPointerType() || !supported(E, Seen))
++      return false;
++    if (const auto *RD = record(E))
++      if (isIndirect(RD))
++        Out[1] = text("air.indirect_buffer");
++    bufferDetails(Out, E);
++    Name = typeName(E);
++    for (auto &Item : Indirect)
++      if (!Item.second->isResolved())
++        Item.second->resolveCycles();
++    return true;
++  }
++};
++} // namespace
++
+ void clang::CodeGen::emitMetalKernelMetadata(CodeGenModule &CGM,
+                                             const FunctionDecl &D,
+                                             llvm::Function &Fn) {
+@@ -52,6 +248,7 @@
+   Policy.SuppressTagKeyword = true;
+   SmallVector<llvm::Metadata *, 8> Inputs;
+   SmallVector<StringRef, 3> ThreadInputs;
++  MetalBufferLayout Buffers(CGM);
+   for (const ParmVarDecl *P : D.parameters()) {
+     const auto *A = P->getAttr<MetalResourceBindingAttr>();
+     QualType Ty = P->getType();
+@@ -110,16 +307,8 @@
+                     ", " + Accesses[Access] + ">").str();
+       }
+     } else if (Kind == "buffer" && (Ty->isPointerType() || Ty->isReferenceType())) {
+-      QualType Element = Ty->getPointeeType();
+-      unsigned AS = AST.getTargetAddressSpace(Element);
+-      if ((AS != 1 && AS != 2) || Element->isIncompleteType() ||
+-          (!Element->isBuiltinType() && !Element->isVectorType()))
+-        return;
+-      Fields.append({Text(AS == 2 || Element.isConstQualified() ? "air.read" : "air.read_write"),
+-                     Text("air.address_space"), I32(AS), Text("air.arg_type_size"),
+-                     I32(AST.getTypeSizeInChars(Element).getQuantity()), Text("air.arg_type_align_size"),
+-                     I32(AST.getTypeAlignInChars(Element).getQuantity())});
+-      TypeName = Element.getUnqualifiedType().getAsString(Policy);
++      if (!Buffers.describe(Fields, Ty->getPointeeType(), TypeName))
++        return;
+     } else {
+       return;
+     }

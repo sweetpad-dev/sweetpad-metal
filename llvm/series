@@ -9,3 +9,4 @@
 0009-metal-record-temporaries.patch
 0010-metal-kernel-resource-abi.patch
 0011-metal-simdgroup-inputs.patch
+0012-metal-buffer-record-layouts.patch
