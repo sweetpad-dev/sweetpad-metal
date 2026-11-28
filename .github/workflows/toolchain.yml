@@ -1,5 +1,10 @@
 name: Build toolchain
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    paths: ['llvm/**']
+  pull_request:
+    paths: ['llvm/**', '.github/workflows/toolchain.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 956c53ad015c6bb770ef6d17cca54321d0c3bd55 Mon Sep 17 00:00:00 2001
 From: Yevhenii Hyzyla <hyzyla@gmail.com>
 Date: Sat, 28 Nov 2026 18:00:34 +0100
 Subject: [PATCH 2/2] clang: lower helper-thread queries and fragment discard
@@ -55,7 +55,7 @@ index 6d278e9..027d6b1 100644
        (LangOpts.NoBuiltin || LangOpts.isNoBuiltinFunc(BuiltinInfo.Name)) &&
        strchr(BuiltinInfo.Attributes, 'f');
 diff --git a/clang/lib/CodeGen/CGBuiltin.cpp b/clang/lib/CodeGen/CGBuiltin.cpp
-index d071c7a..7e97b55 100644
+index d071c7a..51fc5ef 100644
 --- a/clang/lib/CodeGen/CGBuiltin.cpp
 +++ b/clang/lib/CodeGen/CGBuiltin.cpp
 @@ -3015,6 +3015,21 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
@@ -65,7 +65,7 @@ index d071c7a..7e97b55 100644
 +  case Builtin::BI__builtin_metal_simd_is_helper_thread:
 +  case Builtin::BI__builtin_metal_discard_fragment: {
 +    bool Query = BuiltinID == Builtin::BI__builtin_metal_simd_is_helper_thread;
-+    auto *Ty = llvm::FunctionType::get(Query ? Int1Ty : VoidTy, false);
++    auto *Ty = llvm::FunctionType::get(ConvertType(E->getType()), false);
 +    auto Callee = CGM.getModule().getOrInsertFunction(
 +        Query ? "air.simd_is_helper_thread" : "air.discard_fragment", Ty);
 +    auto *Fn = cast<llvm::Function>(Callee.getCallee());
@@ -98,3 +98,6 @@ index 0000000..9dbe99e
 +// CHECK: call void @air.discard_fragment()
 +// CHECK: call i1 @air.simd_is_helper_thread()
 +#endif
+-- 
+2.54.0 (Apple Git-157)
+
