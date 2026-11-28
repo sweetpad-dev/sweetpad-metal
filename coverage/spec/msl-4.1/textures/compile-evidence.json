@@ -1,0 +1,184 @@
+{
+  "cases": {
+    "multisample-sampler/4.0": {
+      "python": {
+        "diagnostic": "too many arguments to function call, expected 2, have 3",
+        "outcome": "rejected"
+      },
+      "xcode": {
+        "diagnostic": "no matching member function for call to 'read'",
+        "outcome": "rejected"
+      }
+    },
+    "multisample-sampler/4.1": {
+      "python": {
+        "diagnostic": "too many arguments to function call, expected 2, have 3",
+        "outcome": "rejected"
+      },
+      "xcode": {
+        "outcome": "accepted"
+      }
+    },
+    "read/read": {
+      "python": {
+        "outcome": "accepted"
+      },
+      "xcode": {
+        "outcome": "accepted"
+      }
+    },
+    "read/read_write": {
+      "python": {
+        "outcome": "accepted"
+      },
+      "xcode": {
+        "outcome": "accepted"
+      }
+    },
+    "read/sample": {
+      "python": {
+        "outcome": "accepted"
+      },
+      "xcode": {
+        "outcome": "accepted"
+      }
+    },
+    "read/write": {
+      "python": {
+        "diagnostic": "no member named 'read' in 'metal::texture2d<float, access::write>'",
+        "outcome": "rejected"
+      },
+      "xcode": {
+        "diagnostic": "no member named 'read' in 'metal::texture2d<float, metal::access::write, metal::memory_coherence_threadgroup>'",
+        "outcome": "rejected"
+      }
+    },
+    "sample/read": {
+      "python": {
+        "diagnostic": "no member named 'sample' in 'metal::texture2d<float, access::read>'",
+        "outcome": "rejected"
+      },
+      "xcode": {
+        "diagnostic": "no member named 'sample' in 'metal::texture2d<float, metal::access::read, metal::memory_coherence_threadgroup>'",
+        "outcome": "rejected"
+      }
+    },
+    "sample/read_write": {
+      "python": {
+        "diagnostic": "no member named 'sample' in 'metal::texture2d<float, access::read_write>'",
+        "outcome": "rejected"
+      },
+      "xcode": {
+        "diagnostic": "no member named 'sample' in 'metal::texture2d<float, metal::access::read_write, metal::memory_coherence_threadgroup>'",
+        "outcome": "rejected"
+      }
+    },
+    "sample/sample": {
+      "python": {
+        "outcome": "accepted"
+      },
+      "xcode": {
+        "outcome": "accepted"
+      }
+    },
+    "sample/write": {
+      "python": {
+        "diagnostic": "no member named 'sample' in 'metal::texture2d<float, access::write>'",
+        "outcome": "rejected"
+      },
+      "xcode": {
+        "diagnostic": "no member named 'sample' in 'metal::texture2d<float, metal::access::write, metal::memory_coherence_threadgroup>'",
+        "outcome": "rejected"
+      }
+    },
+    "texture-header": {
+      "native": {
+        "diagnostic": "'metal_texture' file not found",
+        "outcome": "rejected"
+      },
+      "python": {
+        "diagnostic": "'metal_texture' file not found",
+        "outcome": "rejected"
+      },
+      "xcode": {
+        "outcome": "accepted"
+      }
+    },
+    "write/read": {
+      "python": {
+        "diagnostic": "no member named 'write' in 'metal::texture2d<float, access::read>'",
+        "outcome": "rejected"
+      },
+      "xcode": {
+        "diagnostic": "no member named 'write' in 'metal::texture2d<float, metal::access::read, metal::memory_coherence_threadgroup>'",
+        "outcome": "rejected"
+      }
+    },
+    "write/read_write": {
+      "python": {
+        "outcome": "accepted"
+      },
+      "xcode": {
+        "outcome": "accepted"
+      }
+    },
+    "write/sample": {
+      "python": {
+        "diagnostic": "no member named 'write' in 'metal::texture2d<float, access::sample>'",
+        "outcome": "rejected"
+      },
+      "xcode": {
+        "diagnostic": "no member named 'write' in 'metal::texture2d<float, metal::access::sample, metal::memory_coherence_threadgroup>'",
+        "outcome": "rejected"
+      }
+    },
+    "write/write": {
+      "python": {
+        "outcome": "accepted"
+      },
+      "xcode": {
+        "outcome": "accepted"
+      }
+    }
+  },
+  "native": {
+    "binary": "096ec8950386c2582ba2cb246232c917528ef44080e986364b6cc7eb2e8115ce",
+    "compiler": "clang version 14.0.6 (https://github.com/llvm/llvm-project f28c006a5895fc0e329fe15fead81e37457cb1d1)",
+    "metalDialectMacro": true,
+    "target": "spir64"
+  },
+  "oracle": {
+    "sdkBuild": "26B5086k",
+    "sdkVersion": "27.2",
+    "target": "air64-apple-macosx27.0",
+    "xcode": "Xcode 27.2\nBuild version 27B5019j"
+  },
+  "python": {
+    "binary": "fe1e054179a19c3eeab21dc912f841970b0d237a7a8353ebda4d3f545f5411a3",
+    "compiler": "sweetpad-metal 0.1.0-dev (Python reference and system LLVM 14)",
+    "linker": "fe1e054179a19c3eeab21dc912f841970b0d237a7a8353ebda4d3f545f5411a3",
+    "manifest": {
+      "commit": "05982b0823da08a7dec332d5bb722add1e545559",
+      "engine": "Python reference and system LLVM 14",
+      "host": "linux-aarch64",
+      "version": "0.1.0-dev"
+    },
+    "referenceFiles": {
+      "air.py": "a935a938cce4dd5c4f5b8d2d5002f148f37c3f9e7eec42429f7c1289ef9d90f1",
+      "atomic.py": "b421b33ba8b9b507649bb18ba31157a38313314b05078f8be62eb46eb1bfa9ec",
+      "constants.py": "093d0d4f94f7a772b1e96a7978e400b0cf1d9aa73ce2a6f1b24f6eb0a5c8037d",
+      "driver.py": "cc1ff9599082e719cea864d6d77205f732a80455785a27885ddef7ae90c9a519",
+      "entry.py": "d4526daaf349225b4374173ff1e2b78db93ea60149b11755a5f8e330e54c545d",
+      "library.py": "b80a24653c71a53769ce756b021d0b4ecc04e0927f68e51b4ee1173eddd4b8cd",
+      "msl.py": "0d134ebe0dda7bd5b9754853ea4bdad2956b3a16f647a1f0042bb0a033e984bd",
+      "numerics.py": "468dba0734219bbbc7f62f940f8961972e75e8f2aa9869434fd164750f320505",
+      "resources.py": "3292f22133b76d979a1c023b5d63ec9500d14a8b009944ecdd39f327a844a018",
+      "stages.py": "1b770511534b451e50154f84802022666b1cb7de7a9a6e26f83c244d59d3f5cf",
+      "threadgroup.py": "96052648992318aeba74b4edbc235c33adeda011db9639925f76383cead6f166"
+    }
+  },
+  "sources": {
+    "header.metal": "e9b3e3cb93f38c65194b92f0d4e6d9e4c1be6544f82a24a03111144f699755e0",
+    "probe.metal": "0935e13feff0f7537d2792ff192900f4c7c5a0a9b3fd91125405da443cb8789e"
+  }
+}

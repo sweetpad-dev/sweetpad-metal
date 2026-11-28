@@ -1,0 +1,148 @@
+id	sections	pages	rule
+texture-header	6.13	237	The texture API is available through the metal_texture header.
+read-return	6.13	237,241	A color read returns four components of the texture element type. A depth read returns a scalar.
+sample-access	6.13	238	Sampling requires sample access.
+sample-compare-access	6.13	238	Comparison sampling requires sample access.
+gather-access	6.13	238	Gathering requires sample access.
+gather-compare-access	6.13	238	Comparison gathering requires sample access.
+read-access	6.13	238	Read accepts sample, read and read_write access. Write-only access excludes reading.
+write-access	6.13	238	Write accepts write and read_write access. Sample-only and read-only access exclude writing.
+sample-compare-depth	6.13	238	Comparison sampling takes a depth texture.
+gather-compare-depth	6.13	238	Comparison gathering takes a depth texture.
+compare-sampler	6.13	238	The sampler's compare_func selects the comparison for sample_compare and gather_compare.
+width-result	6.13	238	The width query gives the selected mip's width.
+height-result	6.13	238	The height query gives the selected mip's height.
+mip-count-result	6.13	238	The mip-count query reports the texture's number of mip levels, subject to the documented 1D exceptions.
+array-count-result	6.13	238	The array-size query reports the number of array slices.
+texture-coherence	6.13	238	Texture coherence begins in MSL 3.2. Section 2.9 defines the coherence modes.
+sample-offset-shapes	6.13	238	Sampling, gather and their depth-comparison variants admit offsets on the listed 2D, 2D-array and 3D shapes. The receiver-specific signatures specify which operations exist.
+sample-offset-order	6.13	238	Sampling adds the integer texel offset before each fetch.
+sample-offset-limits	6.13	238	Each sampling or gather offset component lies in the inclusive interval [-8, 7].
+sample-offset-default	6.13	238	Omitting the texture sampling or gather offset selects zero displacement.
+lod-option-shapes	6.13	238,239	LOD options apply to 2D, 2D array, 3D, cube and cube array sampling, and their listed depth counterparts. The dimensional gradient constructor follows the receiver.
+lod-level	6.13	238	An explicit level selects the requested mip level.
+lod-bias	6.13	239	Bias modifies the mip level the sampler would otherwise choose.
+lod-gradient	6.13	239	Explicit x and y coordinate derivatives supply the sampling gradients.
+lod-min-version	6.13	239	The minimum-LOD option starts at MSL 2.2.
+lod-min-clamp	6.13	239	A minimum LOD restricts the lowest accessible mip during sampling.
+lod-range	6.13	239	From MSL 2.2 the sampler can clamp against both endpoints, or only a lower endpoint with min_lod_clamp.
+legacy-compare-options	6.13,6.13.10,6.13.11,6.13.14,6.13.15	239,271,275,280,283	The general paragraph limits comparison sampling, bias and gradients through macOS MSL 2.2 and requires a constant-zero LOD. The individual depth sections qualify this wording. Apple silicon lifts the historical restrictions from 2.3.
+implicit-lod-fragment	6.13	239	A fragment sample or comparison sample with implicit LOD uses texture-coordinate derivatives.
+implicit-lod-other-stage	6.13	239	Outside fragment execution, a sample or comparison sample without explicit LOD or gradients uses level zero.
+gather-lod-other-stage	6.13	239	Outside fragment execution, gather and gather_compare use level zero.
+gather-footprint	6.13	239	Gather returns the four contributing bilinear texels at half-texel displacements around the query.
+gather-order	6.13	239	Gather and gather_compare map the four neighbors counterclockwise into x, y, z, w, starting lower-left.
+gather-channel	6.13.3,6.13.4,6.13.6,6.13.7	249,254,262,265	Color gather selects x, y, z or w. The default selected component is x.
+oob-coordinate	6.13	239	Coordinates outside the texture qualify an access as out of bounds.
+oob-level	6.13	239	A mip level outside the texture qualifies the access as out of bounds.
+oob-slice	6.13	239	An invalid array index qualifies the access as out of bounds.
+oob-face	6.13	239	An invalid cube face qualifies the access as out of bounds.
+oob-sample	6.13	239	An invalid multisample index qualifies the access as out of bounds.
+oob-write	6.13	239	An out-of-bounds texture write has no effect.
+oob-read-present	6.13	239	An out-of-bounds read yields zero for components present in the format.
+oob-read-absent	6.13	240	An out-of-bounds read uses the format defaults for missing components.
+missing-nonalpha	6.13	240	A missing color component other than alpha defaults to zero.
+missing-alpha-integer	6.13	240	A missing alpha channel in an integer format defaults to integer one.
+missing-alpha-float	6.13	240	A missing alpha channel in a floating-point or normalized format defaults to floating-point one.
+depth-stencil-unspecified	6.13	240	Unspecified channels of depth or stencil formats have undefined defaults. No exact value can serve as an oracle.
+legacy-write-lod	6.13,6.13.3,6.13.4,6.13.5,6.13.6,6.13.7	240,248,253,258,262,266	Through MSL 2.2 on macOS, texture writes require zero LOD. The dimensional subsections specify a constant. Apple silicon permits other levels from 2.3.
+edge-availability	6.13	238,240	MSL 4.1 introduces sampler-based edge clamping, integer-coordinate offset reads and multipixel reads.
+edge-order	6.13	240	For read, sparse_read, block_read and sparse_block_read, add any offset before clamping an out-of-bounds coordinate to the edge.
+edge-targets	6.13	240	The edge mode applies to texture coordinates across texture shapes. Face, array slice and mip inputs retain their own bounds.
+read-offset-shapes	6.13	240	Offsets on reads are available for 2D, 2D array, 3D, depth 2D and depth 2D array. Other receiver signatures omit this parameter.
+read-offset-limits	6.13	240	The inclusive range per integer read offset component is [-8, 7].
+read-offset-default	6.13	240	The default offset of a sampler-based integer-coordinate read is zero.
+atomic-offset	6.13,6.13.3,6.13.4,6.13.5	240,250,251,252,255,256,257,259,260	The listed offset atomics add the integer offset to the addressed texel. Their explicit offset parameter is required as printed.
+sparse-macos	6.13	240	The macOS language floor for sparse texture operations is 2.3.
+sparse-ios	6.13	240	The iOS language floor for sparse texture operations is 2.2.
+sparse-ipad-vision	6.13	240	Section 6.13 lists sparse texture support for iPadOS and visionOS. Receiver availability may further constrain it.
+sparse-value	6.13	240,241	Sparse color operations return a value together with residency. value() retrieves the color or depth payload.
+sparse-residency	6.13	240,241	Residency is false if any texel touched by the operation is unmapped. resident() exposes this flag.
+sparse-min-lod	6.13	241	A sparse sampler can set its minimum accessible mip with min_lod_clamp.
+sparse-result-shape	6.13	241	A sparse color return carries a four-lane vector for color or a single element for a scalar depth return, as indicated by the overload.
+ulong-vector-since	6.13	241	The four-lane unsigned-long texture value is specified from MSL 3.1.
+ulong-sampling	6.13	241	A texture with unsigned-long elements cannot be sampled.
+atomic-version	6.13	238,241	MSL 3.1 introduces atomics on 1D, 1D array, 2D, 2D array, 3D and texture-buffer receivers.
+atomic-cube-version	6.13,6.13.6,6.13.7	238,264,267,268	Cube and cube-array atomics start at MSL 4.0.
+atomic-hardware	6.13	238	Texture atomic availability also depends on the GPU family in Apple's Metal Feature Set Tables.
+atomic-integer-family	6.13	238,241	For int and uint texels the operation families include load, store, exchange, weak compare-exchange and the seven fetch operations.
+atomic-ulong-family	6.13	238,241	For ulong texels the listed operations are non-fetching min and max.
+atomic-format-int	6.13	241	32-bit integer texture atomics require one of the R32 integer formats, with the signedness appropriate to the element type.
+atomic-format-ulong	6.13	241	Unsigned-long texture atomics require the two-channel RG32Uint pixel format.
+atomic-semantics	6.13	241	Section 6.16 supplies the atomic semantics referenced by the texture functions. Testing one operation demonstrates only that instance.
+lod-query-availability	6.13,6.13.3,6.13.4,6.13.5,6.13.6,6.13.7,6.13.10,6.13.11,6.13.14,6.13.15	242,250,255,259,263,267,274,278,282,286	LOD simulation begins in macOS MSL 2.2 and iOS/iPadOS MSL 2.3. It is also listed for visionOS. The dimensional sections identify the methods.
+lod-query-unclamped	6.13	242	The unclamped LOD calculation ignores sampler parameters.
+lod-query-fraction	6.13	242	The fractional LOD gives mip blending weights even with nearest mip selection.
+lod-query-mip-count	6.13	242	The clamped LOD remains inside the texture mip range.
+lod-query-sampler-clamp	6.13	242	The clamped LOD respects the sampler's minimum and maximum LOD.
+lod-query-anisotropy	6.13	242	The clamped result does not exceed the sampler's maximum anisotropy value as specified.
+lod-query-stage	6.13	242	LOD simulation is defined in a fragment function or a function it calls. Other call paths have undefined behavior.
+block-version	6.13	242	Multipixel reads begin in MSL 4.1 on all listed platforms.
+block-template	6.13	242	W and H are compile-time integer template parameters of the ordinary and sparse block reads.
+block-payload	6.13	242	A block read returns W times H colors. The value accessor selects a pixel using compile-time X and Y.
+block-sparse-payload	6.13	242,243	A sparse block exposes a color and an independent residency flag for each selected pixel.
+block-sparse-residency	6.13	242	The sparse block's resident<X,Y>() returns false for an unmapped pixel at that position.
+block-shape-exclusions	6.13	243	Table 6.22 excludes 3D and multisampled receivers and limits legal W/H pairs for the receivers it lists.
+one-no-mips	6.13.1	243,244	The 1D texture has no mipmap chain.
+one-read-lod	6.13.1	243,244	The unfiltered 1D read and sparse read require LOD zero.
+one-write-lod	6.13.1	243	A 1D texture write requires LOD zero.
+one-width-lod	6.13.1	244	The 1D width query requires level zero.
+one-mip-count	6.13.1	244	The specification gives zero as the 1D get_num_mip_levels result.
+one-sparse-apple	6.13.1	244	Apple silicon does not support sparse 1D textures.
+one-array-no-mips	6.13.2	245,246	The 1D array texture has no mipmap chain.
+one-array-read-lod	6.13.2	245,246	The ordinary unfiltered and sparse 1D-array reads require a constant zero LOD.
+one-array-write-lod	6.13.2	246	A 1D-array write requires a constant zero LOD.
+one-array-width-lod	6.13.2	246	The width query for a 1D array requires a constant zero LOD.
+one-array-mip-count	6.13.2	246	The specification gives zero as the 1D-array get_num_mip_levels result.
+one-array-sparse-apple	6.13.2	246	Apple silicon does not support sparse 1D texture arrays.
+ms-programmed-positions	6.13.8	269	A read with a sample index returns the sample at its programmed sample position when the render pass uses custom sample positions.
+ms-array-platform	6.13.9,6.13.13	270,279	Color and depth 2D multisample arrays require macOS MSL 2.0 or iOS/iPadOS MSL 2.3. The specification also lists visionOS.
+depth-compare-type	6.13.10,6.13.11,6.13.14,6.13.15	271,272,275,280,281,283,284	The element type for depth comparison sampling and gathering must be float.
+depth-compare-outcome	6.13.10	271,272	A passing per-texel comparison yields one. A failing comparison yields zero.
+depth-compare-filter	6.13.10	271	Sampling blends per-texel comparison outcomes using the selected filtering, yielding a value in [0, 1].
+depth-gather-comparisons	6.13.10,6.13.11,6.13.14,6.13.15	272,275,281,284	A comparison gather returns the individual comparison outcomes of four neighbors as a float vector.
+legacy-depth2d-lod	6.13.10	271	The 2D depth subsection excludes the level and minimum-clamp options and requires constant-zero LOD through macOS MSL 2.2. Apple silicon lifts the restriction from 2.3. The cube-depth text lists a different historical rule.
+depth-array-compare-level	6.13.11	275	The 2D depth-array comparison list includes the level option.
+depth-array-compare-bias	6.13.11	275	Comparison bias is listed for all iOS versions and Apple-silicon macOS from MSL 2.3.
+depth-array-compare-gradient	6.13.11	275	Comparison gradients are listed for all iOS versions and Apple-silicon macOS from MSL 2.3.
+depth-array-min-clamp	6.13.11	275	The MSL 2.2 minimum-clamp entry lists both a zero constraint and an any-value allowance for iOS and Apple-silicon macOS from 2.3. Preserve the platform qualification when testing.
+legacy-depthcube-lod	6.13.14,6.13.15	280,283	The cube depth sections list level and minimum clamp through macOS MSL 2.2, with level fixed at constant zero. Apple silicon lifts this LOD restriction from 2.3.
+buffer-version	6.13.16	286	Texture buffers and their base methods start in MSL 2.1 on all listed platforms.
+buffer-size	6.13.16	288	get_width on a texture buffer returns its element count.
+fence-version	6.13.17	288	The texture fence is available from MSL 1.2.
+fence-access	6.13.17	288	Fence is available on texture types capable of read_write access, including texture buffers.
+fence-visibility	6.13.17	288	A thread's fence makes its preceding texture writes visible to its own later reads of that texture.
+null-version	6.13.18	288,289	Base null-texture predicates begin in MSL 1.2.
+null-ms-array-platform	6.13.18	289	For the color multisample array the null predicate requires macOS MSL 2.0 or iOS MSL 2.3.
+null-depth-ms-array-platform	6.13.13,6.13.18	279,289	The null-overload comment limits the multisampled depth array predicate to macOS from MSL 2.0, while the receiver subsection also lists iOS/iPadOS and visionOS. Track receiver and predicate availability separately.
+null-predicate-true	6.13.18	289	The predicate returns true for a null texture.
+null-predicate-false	6.13.18	289	The predicate returns false for a bound non-null texture.
+null-member-undefined	6.13.18	289	Member calls on a null texture have undefined behavior. The free null predicate has defined results.
+vector-float	6.13	241	With float elements the Tv shorthand denotes float4.
+vector-half	6.13	241	With half elements the Tv shorthand denotes half4.
+vector-int	6.13	241	With int elements the Tv shorthand denotes int4.
+vector-uint	6.13	241	With uint elements the Tv shorthand denotes uint4.
+vector-short	6.13	241	With short elements the Tv shorthand denotes short4.
+vector-ushort	6.13	241	With ushort elements the Tv shorthand denotes ushort4.
+vector-ulong	6.13	241	With ulong elements the Tv shorthand denotes ulong4 from MSL 3.1.
+block-dimensions-texture1d	6.13	243	Table 6.22 permits only 2 by 1 for texture1d block reads.
+block-dimensions-texture1d_array	6.13	243	Table 6.22 permits only 2 by 1 for texture1d_array block reads.
+block-dimensions-texture2d	6.13	243	Table 6.22 permits 2 by 1 or 1 by 2 for texture2d block reads.
+block-dimensions-texture2d_array	6.13	243	Table 6.22 permits 2 by 1 or 1 by 2 for texture2d_array block reads.
+block-dimensions-texturecube	6.13	243	Table 6.22 permits 2 by 1 or 1 by 2 for texturecube block reads.
+block-dimensions-texturecube_array	6.13	243	Table 6.22 permits 2 by 1 or 1 by 2 for texturecube_array block reads.
+block-dimensions-depth2d	6.13	243	Table 6.22 permits 2 by 1 or 1 by 2 for depth2d block reads.
+block-dimensions-depth2d_array	6.13	243	Table 6.22 permits 2 by 1 or 1 by 2 for depth2d_array block reads.
+block-dimensions-depthcube	6.13	243	Table 6.22 permits 2 by 1 or 1 by 2 for depthcube block reads.
+block-dimensions-depthcube_array	6.13	243	Table 6.22 permits 2 by 1 or 1 by 2 for depthcube_array block reads.
+block-dimensions-texture_buffer	6.13	243	Table 6.22 permits only 2 by 1 for texture_buffer block reads. The receiver subsection does not print a corresponding prototype.
+cube-face-0	6.13.6	261	Face index 0 selects the +X side of the cube in Table 6.23.
+cube-face-1	6.13.6	262	Face index 1 selects the -X side of the cube in Table 6.23.
+cube-face-2	6.13.6	262	Face index 2 selects the +Y side of the cube in Table 6.23.
+cube-face-3	6.13.6	262	Face index 3 selects the -Y side of the cube in Table 6.23.
+cube-face-4	6.13.6	262	Face index 4 selects the +Z side of the cube in Table 6.23.
+cube-face-5	6.13.6	262	Face index 5 selects the -Z side of the cube in Table 6.23.
+oob-classification	6.13	239	Any one of the coordinate, mip, slice, face or sample bounds violations is sufficient for an out-of-bounds access, and these are the section's complete criteria.
+depth-result	6.13.5	258	The 3D depth query reports the selected mip's depth in texels.
+sample-count-result	6.13.8,6.13.9,6.13.12	269,270,278	The sample-count query reports the number of samples in a multisampled texture where the receiver lists this query.
+atomic-offset-range	6.13	240	The offset rule extends the per-component range of minus eight through seven to integer-coordinate texture atomic operations with offsets.

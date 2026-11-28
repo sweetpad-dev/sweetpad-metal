@@ -1,0 +1,669 @@
+id	sections	pages	result	parameters	qualifiers	availability
+sparse_color.sparse_color(T,bool)	6.13	240	sparse_color	value:T, resident:bool	constexpr thread	macOS 2.3 / iOS 2.2
+sparse_color.resident()	6.13	241	bool		constexpr const thread	macOS 2.3 / iOS 2.2
+sparse_color.value()	6.13	241	const T		constexpr const thread	macOS 2.3 / iOS 2.2
+block_color.value()	6.13	242	T		<int X, int Y> constexpr const thread	4.1
+sparse_block_color.resident()	6.13	242	bool		<int X, int Y> constexpr const thread	4.1
+sparse_block_color.value()	6.13	243	T		<int X, int Y> constexpr const thread	4.1
+texture1d.sample(sampler,float)	6.13.1	243	vec4<T>	s:sampler, coord:float	const	base
+texture1d.read(uint,uint)	6.13.1	243	vec4<T>	coord:uint, lod:uint=0	const	base
+texture1d.read(ushort,ushort)	6.13.1	243	vec4<T>	coord:ushort, lod:ushort=0	const	1.2
+texture1d.read(sampler,int,uint)	6.13.1	243	vec4<T>	s:sampler, coord:int, lod:uint=0	const	4.1
+texture1d.write(vec4<T>,uint,uint)	6.13.1	243	void	color:vec4<T>, coord:uint, lod:uint=0		base
+texture1d.write(vec4<T>,ushort,ushort)	6.13.1	243	void	color:vec4<T>, coord:ushort, lod:ushort=0		1.2
+texture1d.get_width(uint)	6.13.1	244	uint	lod:uint=0	const	base
+texture1d.get_num_mip_levels()	6.13.1	244	uint		const	base
+texture1d.sparse_sample(sampler,float)	6.13.1	244	sparse<vec4<T>>	s:sampler, coord:float	const	macOS 2.3 / iOS 2.2 (sparse 1D unavailable on Apple silicon)
+texture1d.sparse_read(ushort,ushort)	6.13.1	244	sparse<vec4<T>>	coord:ushort, lod:ushort=0	const	macOS 2.3 / iOS 2.2 (sparse 1D unavailable on Apple silicon)
+texture1d.sparse_read(uint,uint)	6.13.1	244	sparse<vec4<T>>	coord:uint, lod:uint=0	const	macOS 2.3 / iOS 2.2 (sparse 1D unavailable on Apple silicon)
+texture1d.atomic_load(uint)	6.13.1	244	vec4<T>	coord:uint	const	3.1
+texture1d.atomic_load(ushort)	6.13.1	244	vec4<T>	coord:ushort	const	3.1
+texture1d.atomic_store(vec4<T>,uint)	6.13.1	244	void	color:vec4<T>, coord:uint	const	3.1
+texture1d.atomic_store(vec4<T>,ushort)	6.13.1	244	void	color:vec4<T>, coord:ushort	const	3.1
+texture1d.atomic_compare_exchange_weak(uint,thread:vec4<T>*,vec4<T>)	6.13.1	244	bool	coord:uint, expected:thread:vec4<T>*, desired:vec4<T>	const	3.1
+texture1d.atomic_compare_exchange_weak(ushort,thread:vec4<T>*,vec4<T>)	6.13.1	244	bool	coord:ushort, expected:thread:vec4<T>*, desired:vec4<T>	const	3.1
+texture1d.atomic_exchange(uint,vec4<T>)	6.13.1	245	vec4<T>	coord:uint, desired:vec4<T>	const	3.1
+texture1d.atomic_exchange(ushort,vec4<T>)	6.13.1	245	vec4<T>	coord:ushort, desired:vec4<T>	const	3.1
+texture1d.atomic_fetch_add(uint,vec4<T>)	6.13.1	245	vec4<T>	coord:uint, operand:vec4<T>		3.1
+texture1d.atomic_fetch_and(uint,vec4<T>)	6.13.1	245	vec4<T>	coord:uint, operand:vec4<T>		3.1
+texture1d.atomic_fetch_max(uint,vec4<T>)	6.13.1	245	vec4<T>	coord:uint, operand:vec4<T>		3.1
+texture1d.atomic_fetch_min(uint,vec4<T>)	6.13.1	245	vec4<T>	coord:uint, operand:vec4<T>		3.1
+texture1d.atomic_fetch_or(uint,vec4<T>)	6.13.1	245	vec4<T>	coord:uint, operand:vec4<T>		3.1
+texture1d.atomic_fetch_sub(uint,vec4<T>)	6.13.1	245	vec4<T>	coord:uint, operand:vec4<T>		3.1
+texture1d.atomic_fetch_xor(uint,vec4<T>)	6.13.1	245	vec4<T>	coord:uint, operand:vec4<T>		3.1
+texture1d.atomic_fetch_add(ushort,vec4<T>)	6.13.1	245	vec4<T>	coord:ushort, operand:vec4<T>	const	3.1
+texture1d.atomic_fetch_and(ushort,vec4<T>)	6.13.1	245	vec4<T>	coord:ushort, operand:vec4<T>	const	3.1
+texture1d.atomic_fetch_max(ushort,vec4<T>)	6.13.1	245	vec4<T>	coord:ushort, operand:vec4<T>	const	3.1
+texture1d.atomic_fetch_min(ushort,vec4<T>)	6.13.1	245	vec4<T>	coord:ushort, operand:vec4<T>	const	3.1
+texture1d.atomic_fetch_or(ushort,vec4<T>)	6.13.1	245	vec4<T>	coord:ushort, operand:vec4<T>	const	3.1
+texture1d.atomic_fetch_sub(ushort,vec4<T>)	6.13.1	245	vec4<T>	coord:ushort, operand:vec4<T>	const	3.1
+texture1d.atomic_fetch_xor(ushort,vec4<T>)	6.13.1	245	vec4<T>	coord:ushort, operand:vec4<T>	const	3.1
+texture1d.atomic_min(uint,ulong4)	6.13.1	245	void	coord:uint, operand:ulong4		3.1
+texture1d.atomic_min(ushort,ulong4)	6.13.1	245	void	coord:ushort, operand:ulong4		3.1
+texture1d.atomic_max(uint,ulong4)	6.13.1	245	void	coord:uint, operand:ulong4		3.1
+texture1d.atomic_max(ushort,ulong4)	6.13.1	245	void	coord:ushort, operand:ulong4		3.1
+texture1d.block_read(sampler,int,uint)	6.13.1	245	block_color<vec4<T>,W,H>	s:sampler, coord:int, lod:uint=0	<int W, int H> const	4.1
+texture1d_array.sample(sampler,float,uint)	6.13.2	245	vec4<T>	s:sampler, coord:float, array:uint	const	base
+texture1d_array.read(uint,uint,uint)	6.13.2	245	vec4<T>	coord:uint, array:uint, lod:uint=0	const	base
+texture1d_array.read(ushort,ushort,ushort)	6.13.2	245	vec4<T>	coord:ushort, array:ushort, lod:ushort=0	const	1.2
+texture1d_array.read(sampler,int,uint,uint)	6.13.2	246	vec4<T>	s:sampler, coord:int, array:uint, lod:uint=0	const	4.1
+texture1d_array.write(vec4<T>,uint,uint,uint)	6.13.2	246	void	color:vec4<T>, coord:uint, array:uint, lod:uint=0		base
+texture1d_array.write(vec4<T>,ushort,ushort,ushort)	6.13.2	246	void	color:vec4<T>, coord:ushort, array:ushort, lod:ushort=0		1.2
+texture1d_array.get_width(uint)	6.13.2	246	uint	lod:uint=0	const	base
+texture1d_array.get_array_size()	6.13.2	246	uint		const	base
+texture1d_array.get_num_mip_levels()	6.13.2	246	uint		const	base
+texture1d_array.sparse_sample(sampler,float,uint)	6.13.2	246	sparse<vec4<T>>	s:sampler, coord:float, array:uint	const	macOS 2.3 / iOS 2.2 (sparse 1D unavailable on Apple silicon)
+texture1d_array.sparse_read(ushort,ushort,ushort)	6.13.2	246	sparse<vec4<T>>	coord:ushort, array:ushort, lod:ushort=0	const	macOS 2.3 / iOS 2.2 (sparse 1D unavailable on Apple silicon)
+texture1d_array.sparse_read(uint,uint,uint)	6.13.2	246	sparse<vec4<T>>	coord:uint, array:uint, lod:uint=0	const	macOS 2.3 / iOS 2.2 (sparse 1D unavailable on Apple silicon)
+texture1d_array.atomic_load(uint,uint)	6.13.2	247	vec4<T>	coord:uint, array:uint	const	3.1
+texture1d_array.atomic_load(ushort,ushort)	6.13.2	247	vec4<T>	coord:ushort, array:ushort	const	3.1
+texture1d_array.atomic_store(vec4<T>,uint,uint)	6.13.2	247	void	color:vec4<T>, coord:uint, array:uint	const	3.1
+texture1d_array.atomic_store(vec4<T>,ushort,ushort)	6.13.2	247	void	color:vec4<T>, coord:ushort, array:ushort	const	3.1
+texture1d_array.atomic_compare_exchange_weak(uint,uint,thread:vec4<T>*,vec4<T>)	6.13.2	247	bool	coord:uint, array:uint, expected:thread:vec4<T>*, desired:vec4<T>	const	3.1
+texture1d_array.atomic_compare_exchange_weak(ushort,ushort,thread:vec4<T>*,vec4<T>)	6.13.2	247	bool	coord:ushort, array:ushort, expected:thread:vec4<T>*, desired:vec4<T>	const	3.1
+texture1d_array.atomic_exchange(uint,uint,vec4<T>)	6.13.2	247	vec4<T>	coord:uint, array:uint, desired:vec4<T>	const	3.1
+texture1d_array.atomic_exchange(ushort,ushort,vec4<T>)	6.13.2	247	vec4<T>	coord:ushort, array:ushort, desired:vec4<T>	const	3.1
+texture1d_array.atomic_fetch_add(uint,uint,vec4<T>)	6.13.2	247	vec4<T>	coord:uint, array:uint, operand:vec4<T>		3.1
+texture1d_array.atomic_fetch_and(uint,uint,vec4<T>)	6.13.2	247	vec4<T>	coord:uint, array:uint, operand:vec4<T>		3.1
+texture1d_array.atomic_fetch_max(uint,uint,vec4<T>)	6.13.2	247	vec4<T>	coord:uint, array:uint, operand:vec4<T>		3.1
+texture1d_array.atomic_fetch_min(uint,uint,vec4<T>)	6.13.2	247	vec4<T>	coord:uint, array:uint, operand:vec4<T>		3.1
+texture1d_array.atomic_fetch_or(uint,uint,vec4<T>)	6.13.2	247	vec4<T>	coord:uint, array:uint, operand:vec4<T>		3.1
+texture1d_array.atomic_fetch_sub(uint,uint,vec4<T>)	6.13.2	247	vec4<T>	coord:uint, array:uint, operand:vec4<T>		3.1
+texture1d_array.atomic_fetch_xor(uint,uint,vec4<T>)	6.13.2	247	vec4<T>	coord:uint, array:uint, operand:vec4<T>		3.1
+texture1d_array.atomic_fetch_add(ushort,ushort,vec4<T>)	6.13.2	247	vec4<T>	coord:ushort, array:ushort, operand:vec4<T>	const	3.1
+texture1d_array.atomic_fetch_and(ushort,ushort,vec4<T>)	6.13.2	247	vec4<T>	coord:ushort, array:ushort, operand:vec4<T>	const	3.1
+texture1d_array.atomic_fetch_max(ushort,ushort,vec4<T>)	6.13.2	247	vec4<T>	coord:ushort, array:ushort, operand:vec4<T>	const	3.1
+texture1d_array.atomic_fetch_min(ushort,ushort,vec4<T>)	6.13.2	247	vec4<T>	coord:ushort, array:ushort, operand:vec4<T>	const	3.1
+texture1d_array.atomic_fetch_or(ushort,ushort,vec4<T>)	6.13.2	247	vec4<T>	coord:ushort, array:ushort, operand:vec4<T>	const	3.1
+texture1d_array.atomic_fetch_sub(ushort,ushort,vec4<T>)	6.13.2	247	vec4<T>	coord:ushort, array:ushort, operand:vec4<T>	const	3.1
+texture1d_array.atomic_fetch_xor(ushort,ushort,vec4<T>)	6.13.2	247	vec4<T>	coord:ushort, array:ushort, operand:vec4<T>	const	3.1
+texture1d_array.atomic_min(uint,uint,ulong4)	6.13.2	247	void	coord:uint, array:uint, operand:ulong4		3.1
+texture1d_array.atomic_min(ushort,ushort,ulong4)	6.13.2	247	void	coord:ushort, array:ushort, operand:ulong4		3.1
+texture1d_array.atomic_max(uint,uint,ulong4)	6.13.2	247	void	coord:uint, array:uint, operand:ulong4		3.1
+texture1d_array.atomic_max(ushort,ushort,ulong4)	6.13.2	247	void	coord:ushort, array:ushort, operand:ulong4		3.1
+texture1d_array.block_read(sampler,int,uint,uint)	6.13.2	247	block_color<vec4<T>,W,H>	s:sampler, coord:int, array:uint, lod:uint=0	<int W, int H> const	4.1
+sampling option.bias(float)	6.13.3,6.13.4,6.13.5,6.13.6,6.13.7,6.13.10,6.13.11,6.13.14,6.13.15	248,253,257,261,265,270,274,280,283	bias	value:float		base
+sampling option.level(float)	6.13.3,6.13.4,6.13.5,6.13.6,6.13.7,6.13.10,6.13.11,6.13.14,6.13.15	248,253,257,261,265,270,274,280,283	level	lod:float		base
+sampling option.gradient2d(float2,float2)	6.13.3,6.13.4,6.13.10,6.13.11	248,253,271,274	gradient2d	dPdx:float2, dPdy:float2		base
+sampling option.min_lod_clamp(float)	6.13.3,6.13.4,6.13.5,6.13.6,6.13.7,6.13.10,6.13.11,6.13.14,6.13.15	248,253,257,261,265,271,274,280,283	min_lod_clamp	lod:float		2.2
+texture2d.sample(sampler,float2,int2)	6.13.3	248	vec4<T>	s:sampler, coord:float2, offset:int2=0	const	base
+texture2d.sample(sampler,float2,bias,int2)	6.13.3	248	vec4<T>	s:sampler, coord:float2, options:bias, offset:int2=0	const	base
+texture2d.sample(sampler,float2,level,int2)	6.13.3	248	vec4<T>	s:sampler, coord:float2, options:level, offset:int2=0	const	base
+texture2d.sample(sampler,float2,gradient2d,int2)	6.13.3	248	vec4<T>	s:sampler, coord:float2, options:gradient2d, offset:int2=0	const	base
+texture2d.sample(sampler,float2,min_lod_clamp,int2)	6.13.3	248	vec4<T>	s:sampler, coord:float2, options:min_lod_clamp, offset:int2=0	const	2.2
+texture2d.sample(sampler,float2,bias,min_lod_clamp,int2)	6.13.3	248	vec4<T>	s:sampler, coord:float2, bias_options:bias, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	2.2
+texture2d.sample(sampler,float2,gradient2d,min_lod_clamp,int2)	6.13.3	248	vec4<T>	s:sampler, coord:float2, grad_options:gradient2d, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	2.2
+texture2d.read(uint2,uint)	6.13.3	248	vec4<T>	coord:uint2, lod:uint=0	const	base
+texture2d.read(ushort2,ushort)	6.13.3	248	vec4<T>	coord:ushort2, lod:ushort=0	const	1.2
+texture2d.read(sampler,int2,int2,uint)	6.13.3	248	vec4<T>	s:sampler, coord:int2, offset:int2=0, lod:uint=0	const	4.1
+texture2d.write(vec4<T>,uint2,uint)	6.13.3	248	void	color:vec4<T>, coord:uint2, lod:uint=0		base
+texture2d.write(vec4<T>,ushort2,ushort)	6.13.3	248	void	color:vec4<T>, coord:ushort2, lod:ushort=0		1.2
+texture2d.gather(sampler,float2,int2,component)	6.13.3	249	vec4<T>	s:sampler, coord:float2, offset:int2=0, c:component=component::x	const	base
+texture2d.get_width(uint)	6.13.3	249	uint	lod:uint=0	const	base
+texture2d.get_height(uint)	6.13.3	249	uint	lod:uint=0	const	base
+texture2d.get_num_mip_levels()	6.13.3	249	uint		const	base
+texture2d.sparse_sample(sampler,float2,int2)	6.13.3	249	sparse<vec4<T>>	s:sampler, coord:float2, offset:int2=0	const	macOS 2.3 / iOS 2.2
+texture2d.sparse_sample(sampler,float2,bias,int2)	6.13.3	249	sparse<vec4<T>>	s:sampler, coord:float2, options:bias, offset:int2=0	const	macOS 2.3 / iOS 2.2
+texture2d.sparse_sample(sampler,float2,level,int2)	6.13.3	249	sparse<vec4<T>>	s:sampler, coord:float2, options:level, offset:int2=0	const	macOS 2.3 / iOS 2.2
+texture2d.sparse_sample(sampler,float2,min_lod_clamp,int2)	6.13.3	249	sparse<vec4<T>>	s:sampler, coord:float2, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+texture2d.sparse_sample(sampler,float2,bias,min_lod_clamp,int2)	6.13.3	249	sparse<vec4<T>>	s:sampler, coord:float2, bias_options:bias, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+texture2d.sparse_sample(sampler,float2,gradient2d,int2)	6.13.3	249	sparse<vec4<T>>	s:sampler, coord:float2, grad_options:gradient2d, offset:int2=0	const	macOS 2.3 / iOS 2.2
+texture2d.sparse_sample(sampler,float2,gradient2d,min_lod_clamp,int2)	6.13.3	249	sparse<vec4<T>>	s:sampler, coord:float2, grad_options:gradient2d, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+texture2d.sparse_read(ushort2,ushort)	6.13.3	250	sparse<vec4<T>>	coord:ushort2, lod:ushort=0	const	macOS 2.3 / iOS 2.2
+texture2d.sparse_read(uint2,uint)	6.13.3	250	sparse<vec4<T>>	coord:uint2, lod:uint=0	const	macOS 2.3 / iOS 2.2
+texture2d.sparse_read(sampler,int2,int2,uint)	6.13.3	250	sparse<vec4<T>>	s:sampler, coord:int2, offset:int2=0, lod:uint=0	const	4.1
+texture2d.sparse_gather(sampler,float2,int2,component)	6.13.3	250	sparse<vec4<T>>	s:sampler, coord:float2, offset:int2=0, c:component=component::x	const	macOS 2.3 / iOS 2.2
+texture2d.calculate_clamped_lod(sampler,float2)	6.13.3	250	float	s:sampler, coord:float2		macOS 2.2 / iOS 2.3
+texture2d.calculate_unclamped_lod(sampler,float2)	6.13.3	250	float	s:sampler, coord:float2		macOS 2.2 / iOS 2.3
+texture2d.atomic_load(uint2)	6.13.3	250	vec4<T>	coord:uint2	const	3.1
+texture2d.atomic_load(ushort2)	6.13.3	250	vec4<T>	coord:ushort2	const	3.1
+texture2d.atomic_load(int2,int2)	6.13.3	250	vec4<T>	coord:int2, offset:int2	const	4.1
+texture2d.atomic_store(vec4<T>,uint2)	6.13.3	250	void	color:vec4<T>, coord:uint2	const	3.1
+texture2d.atomic_store(vec4<T>,ushort2)	6.13.3	250	void	color:vec4<T>, coord:ushort2	const	3.1
+texture2d.atomic_store(vec4<T>,int2,int2)	6.13.3	251	void	color:vec4<T>, coord:int2, offset:int2	const	4.1
+texture2d.atomic_compare_exchange_weak(uint2,thread:vec4<T>*,vec4<T>)	6.13.3	251	bool	coord:uint2, expected:thread:vec4<T>*, desired:vec4<T>	const	3.1
+texture2d.atomic_compare_exchange_weak(ushort2,thread:vec4<T>*,vec4<T>)	6.13.3	251	bool	coord:ushort2, expected:thread:vec4<T>*, desired:vec4<T>	const	3.1
+texture2d.atomic_compare_exchange_weak(int2,int2,thread:vec4<T>*,vec4<T>)	6.13.3	251	bool	coord:int2, offset:int2, expected:thread:vec4<T>*, desired:vec4<T>	const	4.1
+texture2d.atomic_exchange(uint2,vec4<T>)	6.13.3	251	vec4<T>	coord:uint2, desired:vec4<T>	const	3.1
+texture2d.atomic_exchange(ushort2,vec4<T>)	6.13.3	251	vec4<T>	coord:ushort2, desired:vec4<T>	const	3.1
+texture2d.atomic_exchange(int2,int2,vec4<T>)	6.13.3	251	vec4<T>	coord:int2, offset:int2, desired:vec4<T>	const	4.1
+texture2d.atomic_fetch_add(uint2,vec4<T>)	6.13.3	251	vec4<T>	coord:uint2, operand:vec4<T>		3.1
+texture2d.atomic_fetch_and(uint2,vec4<T>)	6.13.3	251	vec4<T>	coord:uint2, operand:vec4<T>		3.1
+texture2d.atomic_fetch_max(uint2,vec4<T>)	6.13.3	251	vec4<T>	coord:uint2, operand:vec4<T>		3.1
+texture2d.atomic_fetch_min(uint2,vec4<T>)	6.13.3	251	vec4<T>	coord:uint2, operand:vec4<T>		3.1
+texture2d.atomic_fetch_or(uint2,vec4<T>)	6.13.3	251	vec4<T>	coord:uint2, operand:vec4<T>		3.1
+texture2d.atomic_fetch_sub(uint2,vec4<T>)	6.13.3	251	vec4<T>	coord:uint2, operand:vec4<T>		3.1
+texture2d.atomic_fetch_xor(uint2,vec4<T>)	6.13.3	251	vec4<T>	coord:uint2, operand:vec4<T>		3.1
+texture2d.atomic_fetch_add(ushort2,vec4<T>)	6.13.3	251	vec4<T>	coord:ushort2, operand:vec4<T>	const	3.1
+texture2d.atomic_fetch_and(ushort2,vec4<T>)	6.13.3	251	vec4<T>	coord:ushort2, operand:vec4<T>	const	3.1
+texture2d.atomic_fetch_max(ushort2,vec4<T>)	6.13.3	251	vec4<T>	coord:ushort2, operand:vec4<T>	const	3.1
+texture2d.atomic_fetch_min(ushort2,vec4<T>)	6.13.3	251	vec4<T>	coord:ushort2, operand:vec4<T>	const	3.1
+texture2d.atomic_fetch_or(ushort2,vec4<T>)	6.13.3	251	vec4<T>	coord:ushort2, operand:vec4<T>	const	3.1
+texture2d.atomic_fetch_sub(ushort2,vec4<T>)	6.13.3	251	vec4<T>	coord:ushort2, operand:vec4<T>	const	3.1
+texture2d.atomic_fetch_xor(ushort2,vec4<T>)	6.13.3	251	vec4<T>	coord:ushort2, operand:vec4<T>	const	3.1
+texture2d.atomic_fetch_add(int2,int2,vec4<T>)	6.13.3	251	vec4<T>	coord:int2, offset:int2, operand:vec4<T>	const	4.1
+texture2d.atomic_fetch_and(int2,int2,vec4<T>)	6.13.3	251	vec4<T>	coord:int2, offset:int2, operand:vec4<T>	const	4.1
+texture2d.atomic_fetch_max(int2,int2,vec4<T>)	6.13.3	251	vec4<T>	coord:int2, offset:int2, operand:vec4<T>	const	4.1
+texture2d.atomic_fetch_min(int2,int2,vec4<T>)	6.13.3	251	vec4<T>	coord:int2, offset:int2, operand:vec4<T>	const	4.1
+texture2d.atomic_fetch_or(int2,int2,vec4<T>)	6.13.3	251	vec4<T>	coord:int2, offset:int2, operand:vec4<T>	const	4.1
+texture2d.atomic_fetch_sub(int2,int2,vec4<T>)	6.13.3	251	vec4<T>	coord:int2, offset:int2, operand:vec4<T>	const	4.1
+texture2d.atomic_fetch_xor(int2,int2,vec4<T>)	6.13.3	251	vec4<T>	coord:int2, offset:int2, operand:vec4<T>	const	4.1
+texture2d.atomic_min(uint2,ulong4)	6.13.3	251	void	coord:uint2, operand:ulong4		3.1
+texture2d.atomic_min(ushort2,ulong4)	6.13.3	251	void	coord:ushort2, operand:ulong4		3.1
+texture2d.atomic_max(uint2,ulong4)	6.13.3	251	void	coord:uint2, operand:ulong4		3.1
+texture2d.atomic_max(ushort2,ulong4)	6.13.3	252	void	coord:ushort2, operand:ulong4		3.1
+texture2d.atomic_min(int2,int2,ulong4)	6.13.3	252	void	coord:int2, offset:int2, operand:ulong4	const	4.1
+texture2d.atomic_max(int2,int2,ulong4)	6.13.3	252	void	coord:int2, offset:int2, operand:ulong4	const	4.1
+texture2d.block_read(sampler,int2,int2,uint)	6.13.3	252	block_color<vec4<T>,W,H>	s:sampler, coord:int2, offset:int2=0, lod:uint=0	<int W, int H> const	4.1
+texture2d.sparse_block_read(sampler,int2,int2,uint)	6.13.3	252	sparse_block_color<vec4<T>,W,H>	s:sampler, coord:int2, offset:int2=0, lod:uint=0	<int W, int H> const	4.1
+texture2d_array.sample(sampler,float2,uint,int2)	6.13.4	253	vec4<T>	s:sampler, coord:float2, array:uint, offset:int2=0	const	base
+texture2d_array.sample(sampler,float2,uint,bias,int2)	6.13.4	253	vec4<T>	s:sampler, coord:float2, array:uint, options:bias, offset:int2=0	const	base
+texture2d_array.sample(sampler,float2,uint,level,int2)	6.13.4	253	vec4<T>	s:sampler, coord:float2, array:uint, options:level, offset:int2=0	const	base
+texture2d_array.sample(sampler,float2,uint,gradient2d,int2)	6.13.4	253	vec4<T>	s:sampler, coord:float2, array:uint, options:gradient2d, offset:int2=0	const	base
+texture2d_array.sample(sampler,float2,uint,min_lod_clamp,int2)	6.13.4	253	vec4<T>	s:sampler, coord:float2, array:uint, options:min_lod_clamp, offset:int2=0	const	2.2
+texture2d_array.sample(sampler,float2,uint,bias,min_lod_clamp,int2)	6.13.4	253	vec4<T>	s:sampler, coord:float2, array:uint, bias_options:bias, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	2.2
+texture2d_array.sample(sampler,float2,uint,gradient2d,min_lod_clamp,int2)	6.13.4	253	vec4<T>	s:sampler, coord:float2, array:uint, grad_options:gradient2d, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	2.2
+texture2d_array.read(uint2,uint,uint)	6.13.4	253	vec4<T>	coord:uint2, array:uint, lod:uint=0	const	base
+texture2d_array.read(ushort2,ushort,ushort)	6.13.4	253	vec4<T>	coord:ushort2, array:ushort, lod:ushort=0	const	1.2
+texture2d_array.read(sampler,int2,uint,int2,uint)	6.13.4	253	vec4<T>	s:sampler, coord:int2, array:uint, offset:int2=0, lod:uint=0	const	4.1
+texture2d_array.write(vec4<T>,uint2,uint,uint)	6.13.4	253	void	color:vec4<T>, coord:uint2, array:uint, lod:uint=0		base
+texture2d_array.write(vec4<T>,ushort2,ushort,ushort)	6.13.4	253	void	color:vec4<T>, coord:ushort2, array:ushort, lod:ushort=0		1.2
+texture2d_array.gather(sampler,float2,uint,int2,component)	6.13.4	254	vec4<T>	s:sampler, coord:float2, array:uint, offset:int2=0, c:component=component::x	const	base
+texture2d_array.get_width(uint)	6.13.4	254	uint	lod:uint=0	const	base
+texture2d_array.get_height(uint)	6.13.4	254	uint	lod:uint=0	const	base
+texture2d_array.get_array_size()	6.13.4	254	uint		const	base
+texture2d_array.get_num_mip_levels()	6.13.4	254	uint		const	base
+texture2d_array.sparse_sample(sampler,float2,uint,int2)	6.13.4	254	sparse<vec4<T>>	s:sampler, coord:float2, array:uint, offset:int2=0	const	macOS 2.3 / iOS 2.2
+texture2d_array.sparse_sample(sampler,float2,uint,bias,int2)	6.13.4	254	sparse<vec4<T>>	s:sampler, coord:float2, array:uint, options:bias, offset:int2=0	const	macOS 2.3 / iOS 2.2
+texture2d_array.sparse_sample(sampler,float2,uint,level,int2)	6.13.4	254	sparse<vec4<T>>	s:sampler, coord:float2, array:uint, options:level, offset:int2=0	const	macOS 2.3 / iOS 2.2
+texture2d_array.sparse_sample(sampler,float2,uint,min_lod_clamp,int2)	6.13.4	254	sparse<vec4<T>>	s:sampler, coord:float2, array:uint, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+texture2d_array.sparse_sample(sampler,float2,uint,bias,min_lod_clamp,int2)	6.13.4	254	sparse<vec4<T>>	s:sampler, coord:float2, array:uint, bias_options:bias, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+texture2d_array.sparse_sample(sampler,float2,uint,gradient2d,int2)	6.13.4	254	sparse<vec4<T>>	s:sampler, coord:float2, array:uint, options:gradient2d, offset:int2=0	const	macOS 2.3 / iOS 2.2
+texture2d_array.sparse_sample(sampler,float2,uint,gradient2d,min_lod_clamp,int2)	6.13.4	254	sparse<vec4<T>>	s:sampler, coord:float2, array:uint, grad_options:gradient2d, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+texture2d_array.sparse_read(ushort2,ushort,ushort)	6.13.4	255	sparse<vec4<T>>	coord:ushort2, array:ushort, lod:ushort=0	const	macOS 2.3 / iOS 2.2
+texture2d_array.sparse_read(uint2,uint,uint)	6.13.4	255	sparse<vec4<T>>	coord:uint2, array:uint, lod:uint=0	const	macOS 2.3 / iOS 2.2
+texture2d_array.sparse_read(sampler,int2,uint,int2,uint)	6.13.4	255	sparse<vec4<T>>	s:sampler, coord:int2, array:uint, offset:int2=0, lod:uint=0	const	4.1
+texture2d_array.sparse_gather(sampler,float2,uint,int2,component)	6.13.4	255	sparse<vec4<T>>	s:sampler, coord:float2, array:uint, offset:int2=0, c:component=component::x	const	macOS 2.3 / iOS 2.2
+texture2d_array.calculate_clamped_lod(sampler,float2)	6.13.4	255	float	s:sampler, coord:float2		macOS 2.2 / iOS 2.3
+texture2d_array.calculate_unclamped_lod(sampler,float2)	6.13.4	255	float	s:sampler, coord:float2		macOS 2.2 / iOS 2.3
+texture2d_array.atomic_load(uint2,uint)	6.13.4	255	vec4<T>	coord:uint2, array:uint	const	3.1
+texture2d_array.atomic_load(ushort2,ushort)	6.13.4	255	vec4<T>	coord:ushort2, array:ushort	const	3.1
+texture2d_array.atomic_load(int2,uint,int2)	6.13.4	255	vec4<T>	coord:int2, array:uint, offset:int2	const	4.1
+texture2d_array.atomic_store(vec4<T>,uint2,uint)	6.13.4	255	void	color:vec4<T>, coord:uint2, array:uint	const	3.1
+texture2d_array.atomic_store(vec4<T>,ushort2,ushort)	6.13.4	255	void	color:vec4<T>, coord:ushort2, array:ushort	const	3.1
+texture2d_array.atomic_store(vec4<T>,int2,uint,int2)	6.13.4	255	void	color:vec4<T>, coord:int2, array:uint, offset:int2	const	4.1
+texture2d_array.atomic_compare_exchange_weak(uint2,uint,thread:vec4<T>*,vec4<T>)	6.13.4	256	bool	coord:uint2, array:uint, expected:thread:vec4<T>*, desired:vec4<T>	const	3.1
+texture2d_array.atomic_compare_exchange_weak(ushort2,ushort,thread:vec4<T>*,vec4<T>)	6.13.4	256	bool	coord:ushort2, array:ushort, expected:thread:vec4<T>*, desired:vec4<T>	const	3.1
+texture2d_array.atomic_compare_exchange_weak(int2,uint,int2,thread:vec4<T>*,vec4<T>)	6.13.4	256	bool	coord:int2, array:uint, offset:int2, expected:thread:vec4<T>*, desired:vec4<T>	const	4.1
+texture2d_array.atomic_exchange(uint2,uint,vec4<T>)	6.13.4	256	vec4<T>	coord:uint2, array:uint, desired:vec4<T>	const	3.1
+texture2d_array.atomic_exchange(ushort2,ushort,vec4<T>)	6.13.4	256	vec4<T>	coord:ushort2, array:ushort, desired:vec4<T>	const	3.1
+texture2d_array.atomic_exchange(int2,uint,int2,vec4<T>)	6.13.4	256	vec4<T>	coord:int2, array:uint, offset:int2, desired:vec4<T>	const	4.1
+texture2d_array.atomic_fetch_add(uint2,uint,vec4<T>)	6.13.4	256	vec4<T>	coord:uint2, array:uint, operand:vec4<T>		3.1
+texture2d_array.atomic_fetch_and(uint2,uint,vec4<T>)	6.13.4	256	vec4<T>	coord:uint2, array:uint, operand:vec4<T>		3.1
+texture2d_array.atomic_fetch_max(uint2,uint,vec4<T>)	6.13.4	256	vec4<T>	coord:uint2, array:uint, operand:vec4<T>		3.1
+texture2d_array.atomic_fetch_min(uint2,uint,vec4<T>)	6.13.4	256	vec4<T>	coord:uint2, array:uint, operand:vec4<T>		3.1
+texture2d_array.atomic_fetch_or(uint2,uint,vec4<T>)	6.13.4	256	vec4<T>	coord:uint2, array:uint, operand:vec4<T>		3.1
+texture2d_array.atomic_fetch_sub(uint2,uint,vec4<T>)	6.13.4	256	vec4<T>	coord:uint2, array:uint, operand:vec4<T>		3.1
+texture2d_array.atomic_fetch_xor(uint2,uint,vec4<T>)	6.13.4	256	vec4<T>	coord:uint2, array:uint, operand:vec4<T>		3.1
+texture2d_array.atomic_fetch_add(ushort2,ushort,vec4<T>)	6.13.4	256	vec4<T>	coord:ushort2, array:ushort, operand:vec4<T>	const	3.1
+texture2d_array.atomic_fetch_and(ushort2,ushort,vec4<T>)	6.13.4	256	vec4<T>	coord:ushort2, array:ushort, operand:vec4<T>	const	3.1
+texture2d_array.atomic_fetch_max(ushort2,ushort,vec4<T>)	6.13.4	256	vec4<T>	coord:ushort2, array:ushort, operand:vec4<T>	const	3.1
+texture2d_array.atomic_fetch_min(ushort2,ushort,vec4<T>)	6.13.4	256	vec4<T>	coord:ushort2, array:ushort, operand:vec4<T>	const	3.1
+texture2d_array.atomic_fetch_or(ushort2,ushort,vec4<T>)	6.13.4	256	vec4<T>	coord:ushort2, array:ushort, operand:vec4<T>	const	3.1
+texture2d_array.atomic_fetch_sub(ushort2,ushort,vec4<T>)	6.13.4	256	vec4<T>	coord:ushort2, array:ushort, operand:vec4<T>	const	3.1
+texture2d_array.atomic_fetch_xor(ushort2,ushort,vec4<T>)	6.13.4	256	vec4<T>	coord:ushort2, array:ushort, operand:vec4<T>	const	3.1
+texture2d_array.atomic_fetch_add(int2,uint,int2,vec4<T>)	6.13.4	256	vec4<T>	coord:int2, array:uint, offset:int2, operand:vec4<T>	const	4.1
+texture2d_array.atomic_fetch_and(int2,uint,int2,vec4<T>)	6.13.4	256	vec4<T>	coord:int2, array:uint, offset:int2, operand:vec4<T>	const	4.1
+texture2d_array.atomic_fetch_max(int2,uint,int2,vec4<T>)	6.13.4	256	vec4<T>	coord:int2, array:uint, offset:int2, operand:vec4<T>	const	4.1
+texture2d_array.atomic_fetch_min(int2,uint,int2,vec4<T>)	6.13.4	256	vec4<T>	coord:int2, array:uint, offset:int2, operand:vec4<T>	const	4.1
+texture2d_array.atomic_fetch_or(int2,uint,int2,vec4<T>)	6.13.4	256	vec4<T>	coord:int2, array:uint, offset:int2, operand:vec4<T>	const	4.1
+texture2d_array.atomic_fetch_sub(int2,uint,int2,vec4<T>)	6.13.4	256	vec4<T>	coord:int2, array:uint, offset:int2, operand:vec4<T>	const	4.1
+texture2d_array.atomic_fetch_xor(int2,uint,int2,vec4<T>)	6.13.4	256	vec4<T>	coord:int2, array:uint, offset:int2, operand:vec4<T>	const	4.1
+texture2d_array.atomic_min(uint2,uint,ulong4)	6.13.4	257	void	coord:uint2, array:uint, operand:ulong4		3.1
+texture2d_array.atomic_min(ushort2,ushort,ulong4)	6.13.4	257	void	coord:ushort2, array:ushort, operand:ulong4		3.1
+texture2d_array.atomic_max(uint2,uint,ulong4)	6.13.4	257	void	coord:uint2, array:uint, operand:ulong4		3.1
+texture2d_array.atomic_max(ushort2,ushort,ulong4)	6.13.4	257	void	coord:ushort2, array:ushort, operand:ulong4		3.1
+texture2d_array.atomic_min(int2,uint,int2,ulong4)	6.13.4	257	void	coord:int2, array:uint, offset:int2, operand:ulong4	const	4.1
+texture2d_array.atomic_max(int2,uint,int2,ulong4)	6.13.4	257	void	coord:int2, array:uint, offset:int2, operand:ulong4	const	4.1
+texture2d_array.block_read(sampler,int2,uint,int2,uint)	6.13.4	257	block_color<vec4<T>,W,H>	s:sampler, coord:int2, array:uint, offset:int2=0, lod:uint=0	<int W, int H> const	4.1
+texture2d_array.sparse_block_read(sampler,int2,uint,int2,uint)	6.13.4	257	sparse_block_color<vec4<T>,W,H>	s:sampler, coord:int2, array:uint, offset:int2=0, lod:uint=0	<int W, int H> const	4.1
+sampling option.gradient3d(float3,float3)	6.13.5	257	gradient3d	dPdx:float3, dPdy:float3		base
+texture3d.sample(sampler,float3,int3)	6.13.5	257	vec4<T>	s:sampler, coord:float3, offset:int3=0	const	base
+texture3d.sample(sampler,float3,bias,int3)	6.13.5	258	vec4<T>	s:sampler, coord:float3, options:bias, offset:int3=0	const	base
+texture3d.sample(sampler,float3,level,int3)	6.13.5	258	vec4<T>	s:sampler, coord:float3, options:level, offset:int3=0	const	base
+texture3d.sample(sampler,float3,gradient3d,int3)	6.13.5	258	vec4<T>	s:sampler, coord:float3, options:gradient3d, offset:int3=0	const	base
+texture3d.sample(sampler,float3,min_lod_clamp,int3)	6.13.5	258	vec4<T>	s:sampler, coord:float3, options:min_lod_clamp, offset:int3=0	const	2.2
+texture3d.sample(sampler,float3,bias,min_lod_clamp,int3)	6.13.5	258	vec4<T>	s:sampler, coord:float3, bias_options:bias, min_lod_clamp_options:min_lod_clamp, offset:int3=0	const	2.2
+texture3d.sample(sampler,float3,gradient3d,min_lod_clamp,int3)	6.13.5	258	vec4<T>	s:sampler, coord:float3, grad_options:gradient3d, min_lod_clamp_options:min_lod_clamp, offset:int3=0	const	2.2
+texture3d.read(uint3,uint)	6.13.5	258	vec4<T>	coord:uint3, lod:uint=0	const	base
+texture3d.read(ushort3,ushort)	6.13.5	258	vec4<T>	coord:ushort3, lod:ushort=0	const	1.2
+texture3d.read(sampler,int3,int3,uint)	6.13.5	258	vec4<T>	s:sampler, coord:int3, offset:int3=0, lod:uint=0	const	4.1
+texture3d.write(vec4<T>,uint3,uint)	6.13.5	258	void	color:vec4<T>, coord:uint3, lod:uint=0		base
+texture3d.write(vec4<T>,ushort3,ushort)	6.13.5	258	void	color:vec4<T>, coord:ushort3, lod:ushort=0		1.2
+texture3d.get_width(uint)	6.13.5	258	uint	lod:uint=0	const	base
+texture3d.get_height(uint)	6.13.5	258	uint	lod:uint=0	const	base
+texture3d.get_depth(uint)	6.13.5	258	uint	lod:uint=0	const	base
+texture3d.get_num_mip_levels()	6.13.5	258	uint		const	base
+texture3d.sparse_sample(sampler,float3,int3)	6.13.5	258	sparse<vec4<T>>	s:sampler, coord:float3, offset:int3=0	const	macOS 2.3 / iOS 2.2
+texture3d.sparse_sample(sampler,float3,bias,int3)	6.13.5	258	sparse<vec4<T>>	s:sampler, coord:float3, options:bias, offset:int3=0	const	macOS 2.3 / iOS 2.2
+texture3d.sparse_sample(sampler,float3,level,int3)	6.13.5	258	sparse<vec4<T>>	s:sampler, coord:float3, options:level, offset:int3=0	const	macOS 2.3 / iOS 2.2
+texture3d.sparse_sample(sampler,float3,min_lod_clamp,int3)	6.13.5	259	sparse<vec4<T>>	s:sampler, coord:float3, min_lod_clamp_options:min_lod_clamp, offset:int3=0	const	macOS 2.3 / iOS 2.2
+texture3d.sparse_sample(sampler,float3,bias,min_lod_clamp,int3)	6.13.5	259	sparse<vec4<T>>	s:sampler, coord:float3, bias_options:bias, min_lod_clamp_options:min_lod_clamp, offset:int3=0	const	macOS 2.3 / iOS 2.2
+texture3d.sparse_sample(sampler,float3,gradient3d,int3)	6.13.5	259	sparse<vec4<T>>	s:sampler, coord:float3, grad_options:gradient3d, offset:int3=0	const	macOS 2.3 / iOS 2.2
+texture3d.sparse_sample(sampler,float3,gradient3d,min_lod_clamp,int3)	6.13.5	259	sparse<vec4<T>>	s:sampler, coord:float3, grad_options:gradient3d, min_lod_clamp_options:min_lod_clamp, offset:int3=0	const	macOS 2.3 / iOS 2.2
+texture3d.sparse_read(uint3,uint)	6.13.5	259	sparse<vec4<T>>	coord:uint3, lod:uint=0	const	macOS 2.3 / iOS 2.2
+texture3d.sparse_read(ushort3,ushort)	6.13.5	259	sparse<vec4<T>>	coord:ushort3, lod:ushort=0	const	macOS 2.3 / iOS 2.2
+texture3d.sparse_read(sampler,int3,int3,uint)	6.13.5	259	sparse<vec4<T>>	s:sampler, coord:int3, offset:int3=0, lod:uint=0	const	4.1
+texture3d.calculate_clamped_lod(sampler,float3)	6.13.5	259	float	s:sampler, coord:float3		macOS 2.2 / iOS 2.3
+texture3d.calculate_unclamped_lod(sampler,float3)	6.13.5	259	float	s:sampler, coord:float3		macOS 2.2 / iOS 2.3
+texture3d.atomic_load(uint3)	6.13.5	259	vec4<T>	coord:uint3	const	3.1
+texture3d.atomic_load(ushort3)	6.13.5	259	vec4<T>	coord:ushort3	const	3.1
+texture3d.atomic_load(int3,int3)	6.13.5	260	vec4<T>	coord:int3, offset:int3	const	4.1
+texture3d.atomic_store(vec4<T>,uint3)	6.13.5	260	void	color:vec4<T>, coord:uint3	const	3.1
+texture3d.atomic_store(vec4<T>,ushort3)	6.13.5	260	void	color:vec4<T>, coord:ushort3	const	3.1
+texture3d.atomic_store(vec4<T>,int3,int3)	6.13.5	260	void	color:vec4<T>, coord:int3, offset:int3	const	4.1
+texture3d.atomic_compare_exchange_weak(uint3,thread:vec4<T>*,vec4<T>)	6.13.5	260	bool	coord:uint3, expected:thread:vec4<T>*, desired:vec4<T>	const	3.1
+texture3d.atomic_compare_exchange_weak(ushort3,thread:vec4<T>*,vec4<T>)	6.13.5	260	bool	coord:ushort3, expected:thread:vec4<T>*, desired:vec4<T>	const	3.1
+texture3d.atomic_compare_exchange_weak(int3,int3,thread:vec4<T>*,vec4<T>)	6.13.5	260	bool	coord:int3, offset:int3, expected:thread:vec4<T>*, desired:vec4<T>	const	4.1
+texture3d.atomic_exchange(uint3,vec4<T>)	6.13.5	260	vec4<T>	coord:uint3, desired:vec4<T>	const	3.1
+texture3d.atomic_exchange(ushort3,vec4<T>)	6.13.5	260	vec4<T>	coord:ushort3, desired:vec4<T>	const	3.1
+texture3d.atomic_exchange(int3,int3,vec4<T>)	6.13.5	260	vec4<T>	coord:int3, offset:int3, desired:vec4<T>	const	4.1
+texture3d.atomic_fetch_add(uint3,vec4<T>)	6.13.5	260	vec4<T>	coord:uint3, operand:vec4<T>		3.1
+texture3d.atomic_fetch_and(uint3,vec4<T>)	6.13.5	260	vec4<T>	coord:uint3, operand:vec4<T>		3.1
+texture3d.atomic_fetch_max(uint3,vec4<T>)	6.13.5	260	vec4<T>	coord:uint3, operand:vec4<T>		3.1
+texture3d.atomic_fetch_min(uint3,vec4<T>)	6.13.5	260	vec4<T>	coord:uint3, operand:vec4<T>		3.1
+texture3d.atomic_fetch_or(uint3,vec4<T>)	6.13.5	260	vec4<T>	coord:uint3, operand:vec4<T>		3.1
+texture3d.atomic_fetch_sub(uint3,vec4<T>)	6.13.5	260	vec4<T>	coord:uint3, operand:vec4<T>		3.1
+texture3d.atomic_fetch_xor(uint3,vec4<T>)	6.13.5	260	vec4<T>	coord:uint3, operand:vec4<T>		3.1
+texture3d.atomic_fetch_add(ushort3,vec4<T>)	6.13.5	260	vec4<T>	coord:ushort3, operand:vec4<T>	const	3.1
+texture3d.atomic_fetch_and(ushort3,vec4<T>)	6.13.5	260	vec4<T>	coord:ushort3, operand:vec4<T>	const	3.1
+texture3d.atomic_fetch_max(ushort3,vec4<T>)	6.13.5	260	vec4<T>	coord:ushort3, operand:vec4<T>	const	3.1
+texture3d.atomic_fetch_min(ushort3,vec4<T>)	6.13.5	260	vec4<T>	coord:ushort3, operand:vec4<T>	const	3.1
+texture3d.atomic_fetch_or(ushort3,vec4<T>)	6.13.5	260	vec4<T>	coord:ushort3, operand:vec4<T>	const	3.1
+texture3d.atomic_fetch_sub(ushort3,vec4<T>)	6.13.5	260	vec4<T>	coord:ushort3, operand:vec4<T>	const	3.1
+texture3d.atomic_fetch_xor(ushort3,vec4<T>)	6.13.5	260	vec4<T>	coord:ushort3, operand:vec4<T>	const	3.1
+texture3d.atomic_fetch_add(int3,int3,vec4<T>)	6.13.5	261	vec4<T>	coord:int3, offset:int3, operand:vec4<T>	const	4.1
+texture3d.atomic_fetch_and(int3,int3,vec4<T>)	6.13.5	261	vec4<T>	coord:int3, offset:int3, operand:vec4<T>	const	4.1
+texture3d.atomic_fetch_max(int3,int3,vec4<T>)	6.13.5	261	vec4<T>	coord:int3, offset:int3, operand:vec4<T>	const	4.1
+texture3d.atomic_fetch_min(int3,int3,vec4<T>)	6.13.5	261	vec4<T>	coord:int3, offset:int3, operand:vec4<T>	const	4.1
+texture3d.atomic_fetch_or(int3,int3,vec4<T>)	6.13.5	261	vec4<T>	coord:int3, offset:int3, operand:vec4<T>	const	4.1
+texture3d.atomic_fetch_sub(int3,int3,vec4<T>)	6.13.5	261	vec4<T>	coord:int3, offset:int3, operand:vec4<T>	const	4.1
+texture3d.atomic_fetch_xor(int3,int3,vec4<T>)	6.13.5	261	vec4<T>	coord:int3, offset:int3, operand:vec4<T>	const	4.1
+texture3d.atomic_min(uint3,ulong4)	6.13.5	261	void	coord:uint3, operand:ulong4		3.1
+texture3d.atomic_min(ushort3,ulong4)	6.13.5	261	void	coord:ushort3, operand:ulong4		3.1
+texture3d.atomic_max(uint3,ulong4)	6.13.5	261	void	coord:uint3, operand:ulong4		3.1
+texture3d.atomic_max(ushort3,ulong4)	6.13.5	261	void	coord:ushort3, operand:ulong4		3.1
+texture3d.atomic_min(int3,int3,ulong4)	6.13.5	261	void	coord:int3, offset:int3, operand:ulong4	const	4.1
+texture3d.atomic_max(int3,int3,ulong4)	6.13.5	261	void	coord:int3, offset:int3, operand:ulong4	const	4.1
+sampling option.gradientcube(float3,float3)	6.13.6,6.13.7,6.13.14,6.13.15	261,265,280,283	gradientcube	dPdx:float3, dPdy:float3		base
+texturecube.sample(sampler,float3)	6.13.6	261	vec4<T>	s:sampler, coord:float3	const	base
+texturecube.sample(sampler,float3,bias)	6.13.6	261	vec4<T>	s:sampler, coord:float3, options:bias	const	base
+texturecube.sample(sampler,float3,level)	6.13.6	261	vec4<T>	s:sampler, coord:float3, options:level	const	base
+texturecube.sample(sampler,float3,gradientcube)	6.13.6	261	vec4<T>	s:sampler, coord:float3, options:gradientcube	const	base
+texturecube.sample(sampler,float3,min_lod_clamp)	6.13.6	261	vec4<T>	s:sampler, coord:float3, options:min_lod_clamp	const	2.2
+texturecube.sample(sampler,float3,bias,min_lod_clamp)	6.13.6	261	vec4<T>	s:sampler, coord:float3, bias_options:bias, min_lod_clamp_options:min_lod_clamp	const	2.2
+texturecube.sample(sampler,float3,gradientcube,min_lod_clamp)	6.13.6	261	vec4<T>	s:sampler, coord:float3, grad_options:gradientcube, min_lod_clamp_options:min_lod_clamp	const	2.2
+texturecube.gather(sampler,float3,component)	6.13.6	262	vec4<T>	s:sampler, coord:float3, c:component=component::x	const	base
+texturecube.read(uint2,uint,uint)	6.13.6	262	vec4<T>	coord:uint2, face:uint, lod:uint=0	const	base
+texturecube.read(ushort2,ushort,ushort)	6.13.6	262	vec4<T>	coord:ushort2, face:ushort, lod:ushort=0	const	1.2
+texturecube.read(sampler,int2,uint,uint)	6.13.6	262	vec4<T>	s:sampler, coord:int2, face:uint, lod:uint=0	const	4.1
+texturecube.write(vec4<T>,uint2,uint,uint)	6.13.6	262	void	color:vec4<T>, coord:uint2, face:uint, lod:uint=0		base
+texturecube.write(vec4<T>,ushort2,ushort,ushort)	6.13.6	262	void	color:vec4<T>, coord:ushort2, face:ushort, lod:ushort=0		1.2
+texturecube.get_width(uint)	6.13.6	262	uint	lod:uint=0	const	base
+texturecube.get_height(uint)	6.13.6	262	uint	lod:uint=0	const	base
+texturecube.get_num_mip_levels()	6.13.6	262	uint		const	base
+texturecube.sparse_sample(sampler,float3)	6.13.6	263	sparse<vec4<T>>	s:sampler, coord:float3	const	macOS 2.3 / iOS 2.2
+texturecube.sparse_sample(sampler,float3,bias)	6.13.6	263	sparse<vec4<T>>	s:sampler, coord:float3, options:bias	const	macOS 2.3 / iOS 2.2
+texturecube.sparse_sample(sampler,float3,level)	6.13.6	263	sparse<vec4<T>>	s:sampler, coord:float3, options:level	const	macOS 2.3 / iOS 2.2
+texturecube.sparse_sample(sampler,float3,min_lod_clamp)	6.13.6	263	sparse<vec4<T>>	s:sampler, coord:float3, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+texturecube.sparse_sample(sampler,float3,bias,min_lod_clamp)	6.13.6	263	sparse<vec4<T>>	s:sampler, coord:float3, bias_options:bias, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+texturecube.sparse_sample(sampler,float3,gradientcube)	6.13.6	263	sparse<vec4<T>>	s:sampler, coord:float3, grad_options:gradientcube	const	macOS 2.3 / iOS 2.2
+texturecube.sparse_sample(sampler,float3,gradientcube,min_lod_clamp)	6.13.6	263	sparse<vec4<T>>	s:sampler, coord:float3, grad_options:gradientcube, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+texturecube.sparse_read(ushort2,ushort,ushort)	6.13.6	263	sparse<vec4<T>>	coord:ushort2, face:ushort, lod:ushort=0	const	macOS 2.3 / iOS 2.2
+texturecube.sparse_read(uint2,uint,uint)	6.13.6	263	sparse<vec4<T>>	coord:uint2, face:uint, lod:uint=0	const	macOS 2.3 / iOS 2.2
+texturecube.sparse_read(sampler,int2,uint,uint)	6.13.6	263	sparse<vec4<T>>	s:sampler, coord:int2, face:uint, lod:uint=0	const	4.1
+texturecube.sparse_gather(sampler,float3,component)	6.13.6	263	sparse<vec4<T>>	s:sampler, coord:float3, c:component=component::x	const	macOS 2.3 / iOS 2.2
+texturecube.calculate_clamped_lod(sampler,float3)	6.13.6	263	float	s:sampler, coord:float3		macOS 2.2 / iOS 2.3
+texturecube.calculate_unclamped_lod(sampler,float3)	6.13.6	263	float	s:sampler, coord:float3		macOS 2.2 / iOS 2.3
+texturecube.atomic_load(uint2,uint)	6.13.6	264	vec4<T>	coord:uint2, face:uint	const	4.0
+texturecube.atomic_load(ushort2,ushort)	6.13.6	264	vec4<T>	coord:ushort2, face:ushort	const	4.0
+texturecube.atomic_store(vec4<T>,uint2,uint)	6.13.6	264	void	color:vec4<T>, coord:uint2, face:uint	const	4.0
+texturecube.atomic_store(vec4<T>,ushort2,ushort)	6.13.6	264	void	color:vec4<T>, coord:ushort2, face:ushort	const	4.0
+texturecube.atomic_compare_exchange_weak(uint2,uint,thread:vec4<T>*,vec4<T>)	6.13.6	264	bool	coord:uint2, face:uint, expected:thread:vec4<T>*, desired:vec4<T>	const	4.0
+texturecube.atomic_compare_exchange_weak(ushort2,ushort,thread:vec4<T>*,vec4<T>)	6.13.6	264	bool	coord:ushort2, face:ushort, expected:thread:vec4<T>*, desired:vec4<T>	const	4.0
+texturecube.atomic_exchange(uint2,uint,vec4<T>)	6.13.6	264	vec4<T>	coord:uint2, face:uint, desired:vec4<T>	const	4.0
+texturecube.atomic_exchange(ushort2,ushort,vec4<T>)	6.13.6	264	vec4<T>	coord:ushort2, face:ushort, desired:vec4<T>	const	4.0
+texturecube.atomic_fetch_add(uint2,uint,vec4<T>)	6.13.6	264	vec4<T>	coord:uint2, face:uint, operand:vec4<T>		4.0
+texturecube.atomic_fetch_and(uint2,uint,vec4<T>)	6.13.6	264	vec4<T>	coord:uint2, face:uint, operand:vec4<T>		4.0
+texturecube.atomic_fetch_max(uint2,uint,vec4<T>)	6.13.6	264	vec4<T>	coord:uint2, face:uint, operand:vec4<T>		4.0
+texturecube.atomic_fetch_min(uint2,uint,vec4<T>)	6.13.6	264	vec4<T>	coord:uint2, face:uint, operand:vec4<T>		4.0
+texturecube.atomic_fetch_or(uint2,uint,vec4<T>)	6.13.6	264	vec4<T>	coord:uint2, face:uint, operand:vec4<T>		4.0
+texturecube.atomic_fetch_sub(uint2,uint,vec4<T>)	6.13.6	264	vec4<T>	coord:uint2, face:uint, operand:vec4<T>		4.0
+texturecube.atomic_fetch_xor(uint2,uint,vec4<T>)	6.13.6	264	vec4<T>	coord:uint2, face:uint, operand:vec4<T>		4.0
+texturecube.atomic_fetch_add(ushort2,ushort,vec4<T>)	6.13.6	264	vec4<T>	coord:ushort2, face:ushort, operand:vec4<T>	const	4.0
+texturecube.atomic_fetch_and(ushort2,ushort,vec4<T>)	6.13.6	264	vec4<T>	coord:ushort2, face:ushort, operand:vec4<T>	const	4.0
+texturecube.atomic_fetch_max(ushort2,ushort,vec4<T>)	6.13.6	264	vec4<T>	coord:ushort2, face:ushort, operand:vec4<T>	const	4.0
+texturecube.atomic_fetch_min(ushort2,ushort,vec4<T>)	6.13.6	264	vec4<T>	coord:ushort2, face:ushort, operand:vec4<T>	const	4.0
+texturecube.atomic_fetch_or(ushort2,ushort,vec4<T>)	6.13.6	264	vec4<T>	coord:ushort2, face:ushort, operand:vec4<T>	const	4.0
+texturecube.atomic_fetch_sub(ushort2,ushort,vec4<T>)	6.13.6	264	vec4<T>	coord:ushort2, face:ushort, operand:vec4<T>	const	4.0
+texturecube.atomic_fetch_xor(ushort2,ushort,vec4<T>)	6.13.6	264	vec4<T>	coord:ushort2, face:ushort, operand:vec4<T>	const	4.0
+texturecube.atomic_min(uint2,uint,ulong4)	6.13.6	264	void	coord:uint2, face:uint, operand:ulong4		4.0
+texturecube.atomic_min(ushort2,ushort,ulong4)	6.13.6	264	void	coord:ushort2, face:ushort, operand:ulong4		4.0
+texturecube.atomic_max(uint2,uint,ulong4)	6.13.6	264	void	coord:uint2, face:uint, operand:ulong4		4.0
+texturecube.atomic_max(ushort2,ushort,ulong4)	6.13.6	264	void	coord:ushort2, face:ushort, operand:ulong4		4.0
+texturecube.block_read(sampler,int2,uint,uint)	6.13.6	265	block_color<vec4<T>,W,H>	s:sampler, coord:int2, face:uint, lod:uint=0	<int W, int H> const	4.1
+texturecube.sparse_block_read(sampler,int2,uint,uint)	6.13.6	265	sparse_block_color<vec4<T>,W,H>	s:sampler, coord:int2, face:uint, lod:uint=0	<int W, int H> const	4.1
+texturecube_array.sample(sampler,float3,uint)	6.13.7	265	vec4<T>	s:sampler, coord:float3, array:uint	const	base
+texturecube_array.sample(sampler,float3,uint,bias)	6.13.7	265	vec4<T>	s:sampler, coord:float3, array:uint, options:bias	const	base
+texturecube_array.sample(sampler,float3,uint,level)	6.13.7	265	vec4<T>	s:sampler, coord:float3, array:uint, options:level	const	base
+texturecube_array.sample(sampler,float3,uint,gradientcube)	6.13.7	265	vec4<T>	s:sampler, coord:float3, array:uint, options:gradientcube	const	base
+texturecube_array.sample(sampler,float3,uint,min_lod_clamp)	6.13.7	265	vec4<T>	s:sampler, coord:float3, array:uint, options:min_lod_clamp	const	2.2
+texturecube_array.sample(sampler,float3,uint,bias,min_lod_clamp)	6.13.7	265	vec4<T>	s:sampler, coord:float3, array:uint, bias_options:bias, min_lod_clamp_options:min_lod_clamp	const	2.2
+texturecube_array.sample(sampler,float3,uint,gradientcube,min_lod_clamp)	6.13.7	265	vec4<T>	s:sampler, coord:float3, array:uint, grad_options:gradientcube, min_lod_clamp_options:min_lod_clamp	const	2.2
+texturecube_array.gather(sampler,float3,uint,component)	6.13.7	265	vec4<T>	s:sampler, coord:float3, array:uint, c:component=component::x	const	base
+texturecube_array.read(uint2,uint,uint,uint)	6.13.7	265	vec4<T>	coord:uint2, face:uint, array:uint, lod:uint=0	const	base
+texturecube_array.read(ushort2,ushort,ushort,ushort)	6.13.7	265	vec4<T>	coord:ushort2, face:ushort, array:ushort, lod:ushort=0	const	1.2
+texturecube_array.read(sampler,int2,uint,uint,uint)	6.13.7	266	vec4<T>	s:sampler, coord:int2, face:uint, array:uint, lod:uint=0	const	4.1
+texturecube_array.write(vec4<T>,uint2,uint,uint,uint)	6.13.7	266	void	color:vec4<T>, coord:uint2, face:uint, array:uint, lod:uint=0		base
+texturecube_array.write(vec4<T>,ushort2,ushort,ushort,ushort)	6.13.7	266	void	color:vec4<T>, coord:ushort2, face:ushort, array:ushort, lod:ushort=0		1.2
+texturecube_array.get_width(uint)	6.13.7	266	uint	lod:uint=0	const	base
+texturecube_array.get_height(uint)	6.13.7	266	uint	lod:uint=0	const	base
+texturecube_array.get_array_size()	6.13.7	266	uint		const	base
+texturecube_array.get_num_mip_levels()	6.13.7	266	uint		const	base
+texturecube_array.sparse_sample(sampler,float3,uint)	6.13.7	266	sparse<vec4<T>>	s:sampler, coord:float3, array:uint	const	macOS 2.3 / iOS 2.2
+texturecube_array.sparse_sample(sampler,float3,uint,bias)	6.13.7	266	sparse<vec4<T>>	s:sampler, coord:float3, array:uint, options:bias	const	macOS 2.3 / iOS 2.2
+texturecube_array.sparse_sample(sampler,float3,uint,level)	6.13.7	266	sparse<vec4<T>>	s:sampler, coord:float3, array:uint, options:level	const	macOS 2.3 / iOS 2.2
+texturecube_array.sparse_sample(sampler,float3,uint,min_lod_clamp)	6.13.7	266	sparse<vec4<T>>	s:sampler, coord:float3, array:uint, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+texturecube_array.sparse_sample(sampler,float3,uint,bias,min_lod_clamp)	6.13.7	266	sparse<vec4<T>>	s:sampler, coord:float3, array:uint, bias_options:bias, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+texturecube_array.sparse_sample(sampler,float3,uint,gradientcube)	6.13.7	266	sparse<vec4<T>>	s:sampler, coord:float3, array:uint, options:gradientcube	const	macOS 2.3 / iOS 2.2
+texturecube_array.sparse_sample(sampler,float3,uint,gradientcube,min_lod_clamp)	6.13.7	266	sparse<vec4<T>>	s:sampler, coord:float3, array:uint, grad_options:gradientcube, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+texturecube_array.sparse_read(ushort2,ushort,ushort,ushort)	6.13.7	267	sparse<vec4<T>>	coord:ushort2, face:ushort, array:ushort, lod:ushort=0	const	macOS 2.3 / iOS 2.2
+texturecube_array.sparse_read(uint2,uint,uint,uint)	6.13.7	267	sparse<vec4<T>>	coord:uint2, face:uint, array:uint, lod:uint=0	const	macOS 2.3 / iOS 2.2
+texturecube_array.sparse_read(sampler,int2,uint,uint,uint)	6.13.7	267	sparse<vec4<T>>	s:sampler, coord:int2, face:uint, array:uint, lod:uint=0	const	4.1
+texturecube_array.sparse_gather(sampler,float3,uint,component)	6.13.7	267	sparse<vec4<T>>	s:sampler, coord:float3, array:uint, c:component=component::x	const	macOS 2.3 / iOS 2.2
+texturecube_array.calculate_clamped_lod(sampler,float3)	6.13.7	267	float	s:sampler, coord:float3		macOS 2.2 / iOS 2.3
+texturecube_array.calculate_unclamped_lod(sampler,float3)	6.13.7	267	float	s:sampler, coord:float3		macOS 2.2 / iOS 2.3
+texturecube_array.atomic_load(uint2,uint,uint)	6.13.7	267	vec4<T>	coord:uint2, face:uint, array:uint	const	4.0
+texturecube_array.atomic_load(ushort2,ushort,ushort)	6.13.7	267	vec4<T>	coord:ushort2, face:ushort, array:ushort	const	4.0
+texturecube_array.atomic_store(vec4<T>,uint2,uint,uint)	6.13.7	267	void	color:vec4<T>, coord:uint2, face:uint, array:uint	const	4.0
+texturecube_array.atomic_store(vec4<T>,ushort2,ushort,ushort)	6.13.7	267	void	color:vec4<T>, coord:ushort2, face:ushort, array:ushort	const	4.0
+texturecube_array.atomic_compare_exchange_weak(uint2,uint,uint,thread:vec4<T>*,vec4<T>)	6.13.7	268	bool	coord:uint2, face:uint, array:uint, expected:thread:vec4<T>*, desired:vec4<T>	const	4.0
+texturecube_array.atomic_compare_exchange_weak(ushort2,ushort,ushort,thread:vec4<T>*,vec4<T>)	6.13.7	268	bool	coord:ushort2, face:ushort, array:ushort, expected:thread:vec4<T>*, desired:vec4<T>	const	4.0
+texturecube_array.atomic_exchange(uint2,uint,uint,vec4<T>)	6.13.7	268	vec4<T>	coord:uint2, face:uint, array:uint, desired:vec4<T>	const	4.0
+texturecube_array.atomic_exchange(ushort2,ushort,ushort,vec4<T>)	6.13.7	268	vec4<T>	coord:ushort2, face:ushort, array:ushort, desired:vec4<T>	const	4.0
+texturecube_array.atomic_fetch_add(uint2,uint,uint,vec4<T>)	6.13.7	268	vec4<T>	coord:uint2, face:uint, array:uint, operand:vec4<T>		4.0
+texturecube_array.atomic_fetch_and(uint2,uint,uint,vec4<T>)	6.13.7	268	vec4<T>	coord:uint2, face:uint, array:uint, operand:vec4<T>		4.0
+texturecube_array.atomic_fetch_max(uint2,uint,uint,vec4<T>)	6.13.7	268	vec4<T>	coord:uint2, face:uint, array:uint, operand:vec4<T>		4.0
+texturecube_array.atomic_fetch_min(uint2,uint,uint,vec4<T>)	6.13.7	268	vec4<T>	coord:uint2, face:uint, array:uint, operand:vec4<T>		4.0
+texturecube_array.atomic_fetch_or(uint2,uint,uint,vec4<T>)	6.13.7	268	vec4<T>	coord:uint2, face:uint, array:uint, operand:vec4<T>		4.0
+texturecube_array.atomic_fetch_sub(uint2,uint,uint,vec4<T>)	6.13.7	268	vec4<T>	coord:uint2, face:uint, array:uint, operand:vec4<T>		4.0
+texturecube_array.atomic_fetch_xor(uint2,uint,uint,vec4<T>)	6.13.7	268	vec4<T>	coord:uint2, face:uint, array:uint, operand:vec4<T>		4.0
+texturecube_array.atomic_fetch_add(ushort2,ushort,ushort,vec4<T>)	6.13.7	268	vec4<T>	coord:ushort2, face:ushort, array:ushort, operand:vec4<T>	const	4.0
+texturecube_array.atomic_fetch_and(ushort2,ushort,ushort,vec4<T>)	6.13.7	268	vec4<T>	coord:ushort2, face:ushort, array:ushort, operand:vec4<T>	const	4.0
+texturecube_array.atomic_fetch_max(ushort2,ushort,ushort,vec4<T>)	6.13.7	268	vec4<T>	coord:ushort2, face:ushort, array:ushort, operand:vec4<T>	const	4.0
+texturecube_array.atomic_fetch_min(ushort2,ushort,ushort,vec4<T>)	6.13.7	268	vec4<T>	coord:ushort2, face:ushort, array:ushort, operand:vec4<T>	const	4.0
+texturecube_array.atomic_fetch_or(ushort2,ushort,ushort,vec4<T>)	6.13.7	268	vec4<T>	coord:ushort2, face:ushort, array:ushort, operand:vec4<T>	const	4.0
+texturecube_array.atomic_fetch_sub(ushort2,ushort,ushort,vec4<T>)	6.13.7	268	vec4<T>	coord:ushort2, face:ushort, array:ushort, operand:vec4<T>	const	4.0
+texturecube_array.atomic_fetch_xor(ushort2,ushort,ushort,vec4<T>)	6.13.7	268	vec4<T>	coord:ushort2, face:ushort, array:ushort, operand:vec4<T>	const	4.0
+texturecube_array.atomic_min(uint2,uint,uint,ulong4)	6.13.7	268	void	coord:uint2, face:uint, array:uint, operand:ulong4		4.0
+texturecube_array.atomic_min(ushort2,ushort,ushort,ulong4)	6.13.7	268	void	coord:ushort2, face:ushort, array:ushort, operand:ulong4		4.0
+texturecube_array.atomic_max(uint2,uint,uint,ulong4)	6.13.7	268	void	coord:uint2, face:uint, array:uint, operand:ulong4		4.0
+texturecube_array.atomic_max(ushort2,ushort,ushort,ulong4)	6.13.7	268	void	coord:ushort2, face:ushort, array:ushort, operand:ulong4		4.0
+texturecube_array.block_read(sampler,int2,uint,uint,uint)	6.13.7	268	block_color<vec4<T>,W,H>	s:sampler, coord:int2, face:uint, array:uint, lod:uint=0	<int W, int H> const	4.1
+texturecube_array.sparse_block_read(sampler,int2,uint,uint,uint)	6.13.7	269	sparse_block_color<vec4<T>,W,H>	s:sampler, coord:int2, face:uint, array:uint, lod:uint=0	<int W, int H> const	4.1
+texture2d_ms.read(uint2,uint)	6.13.8	269	vec4<T>	coord:uint2, sample:uint	const	base
+texture2d_ms.read(ushort2,ushort)	6.13.8	269	vec4<T>	coord:ushort2, sample:ushort	const	1.2
+texture2d_ms.read(sampler,int2,uint)	6.13.8	269	vec4<T>	s:sampler, coord:int2, sample:uint	const	4.1
+texture2d_ms.get_width()	6.13.8	269	uint		const	base
+texture2d_ms.get_height()	6.13.8	269	uint		const	base
+texture2d_ms.get_num_samples()	6.13.8	269	uint		const	base
+texture2d_ms.sparse_read(ushort2,ushort)	6.13.8	269	sparse<vec4<T>>	coord:ushort2, sample:ushort	const	macOS 2.3 / iOS 2.2
+texture2d_ms.sparse_read(uint2,uint)	6.13.8	269	sparse<vec4<T>>	coord:uint2, sample:uint	const	macOS 2.3 / iOS 2.2
+texture2d_ms.sparse_read(sampler,int2,uint)	6.13.8	269	sparse<vec4<T>>	s:sampler, coord:int2, sample:uint	const	4.1
+texture2d_ms_array.read(uint2,uint,uint)	6.13.9	270	vec4<T>	coord:uint2, array:uint, sample:uint	const	macOS 2.0 / iOS 2.3
+texture2d_ms_array.read(ushort2,ushort,ushort)	6.13.9	270	vec4<T>	coord:ushort2, array:ushort, sample:ushort	const	macOS 2.0 / iOS 2.3
+texture2d_ms_array.read(sampler,int2,uint,uint)	6.13.9	270	vec4<T>	s:sampler, coord:int2, array:uint, sample:uint	const	4.1
+texture2d_ms_array.get_width()	6.13.9	270	uint		const	macOS 2.0 / iOS 2.3
+texture2d_ms_array.get_height()	6.13.9	270	uint		const	macOS 2.0 / iOS 2.3
+texture2d_ms_array.get_num_samples()	6.13.9	270	uint		const	macOS 2.0 / iOS 2.3
+texture2d_ms_array.get_array_size()	6.13.9	270	uint		const	macOS 2.0 / iOS 2.3
+texture2d_ms_array.sparse_read(ushort2,ushort,ushort)	6.13.9	270	sparse<vec4<T>>	coord:ushort2, array:ushort, sample:ushort	const	macOS 2.3 / iOS 2.3 (receiver floor)
+texture2d_ms_array.sparse_read(uint2,uint,uint)	6.13.9	270	sparse<vec4<T>>	coord:uint2, array:uint, sample:uint	const	macOS 2.3 / iOS 2.3 (receiver floor)
+texture2d_ms_array.sparse_read(sampler,int2,uint,uint)	6.13.9	270	sparse<vec4<T>>	s:sampler, coord:int2, array:uint, sample:uint	const	4.1
+depth2d.sample(sampler,float2,int2)	6.13.10	271	T	s:sampler, coord:float2, offset:int2=0	const	base
+depth2d.sample(sampler,float2,bias,int2)	6.13.10	271	T	s:sampler, coord:float2, options:bias, offset:int2=0	const	base
+depth2d.sample(sampler,float2,level,int2)	6.13.10	271	T	s:sampler, coord:float2, options:level, offset:int2=0	const	base
+depth2d.sample(sampler,float2,gradient2d,int2)	6.13.10	271	T	s:sampler, coord:float2, options:gradient2d, offset:int2=0	const	base
+depth2d.sample(sampler,float2,min_lod_clamp,int2)	6.13.10	271	T	s:sampler, coord:float2, options:min_lod_clamp, offset:int2=0	const	2.2
+depth2d.sample(sampler,float2,bias,min_lod_clamp,int2)	6.13.10	271	T	s:sampler, coord:float2, bias_options:bias, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	2.2
+depth2d.sample(sampler,float2,gradient2d,min_lod_clamp,int2)	6.13.10	271	T	s:sampler, coord:float2, grad_options:gradient2d, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	2.2
+depth2d.sample_compare(sampler,float2,float,int2)	6.13.10	271	T	s:sampler, coord:float2, compare_value:float, offset:int2=0	const	base
+depth2d.sample_compare(sampler,float2,float,bias,int2)	6.13.10	271	T	s:sampler, coord:float2, compare_value:float, options:bias, offset:int2=0	const	base
+depth2d.sample_compare(sampler,float2,float,level,int2)	6.13.10	271	T	s:sampler, coord:float2, compare_value:float, options:level, offset:int2=0	const	base
+depth2d.sample_compare(sampler,float2,float,gradient2d,int2)	6.13.10	271	T	s:sampler, coord:float2, compare_value:float, options:gradient2d, offset:int2=0	const	base
+depth2d.sample_compare(sampler,float2,float,min_lod_clamp,int2)	6.13.10	271	T	s:sampler, coord:float2, compare_value:float, options:min_lod_clamp, offset:int2=0	const	2.2
+depth2d.read(uint2,uint)	6.13.10	271	T	coord:uint2, lod:uint=0	const	base
+depth2d.read(ushort2,ushort)	6.13.10	271	T	coord:ushort2, lod:ushort=0	const	1.2
+depth2d.read(sampler,int2,int2,uint)	6.13.10	271	T	s:sampler, coord:int2, offset:int2=0, lod:uint=0	const	4.1
+depth2d.gather(sampler,float2,int2)	6.13.10	271	vec4<T>	s:sampler, coord:float2, offset:int2=0	const	base
+depth2d.gather_compare(sampler,float2,float,int2)	6.13.10	272	vec4<T>	s:sampler, coord:float2, compare_value:float, offset:int2=0	const	base
+depth2d.get_width(uint)	6.13.10	272	uint	lod:uint=0	const	base
+depth2d.get_height(uint)	6.13.10	272	uint	lod:uint=0	const	base
+depth2d.get_num_mip_levels()	6.13.10	272	uint		const	base
+depth2d.sparse_sample(sampler,float2,int2)	6.13.10	272	sparse<T>	s:sampler, coord:float2, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_sample(sampler,float2,bias,int2)	6.13.10	272	sparse<T>	s:sampler, coord:float2, options:bias, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_sample(sampler,float2,level,int2)	6.13.10	272	sparse<T>	s:sampler, coord:float2, options:level, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_sample(sampler,float2,min_lod_clamp,int2)	6.13.10	272	sparse<T>	s:sampler, coord:float2, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_sample(sampler,float2,bias,min_lod_clamp,int2)	6.13.10	272	sparse<T>	s:sampler, coord:float2, bias_options:bias, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_sample(sampler,float2,gradient2d,int2)	6.13.10	272	sparse<T>	s:sampler, coord:float2, grad_options:gradient2d, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_sample(sampler,float2,gradient2d,min_lod_clamp,int2)	6.13.10	272	sparse<T>	s:sampler, coord:float2, grad_options:gradient2d, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_sample_compare(sampler,float2,float,int2)	6.13.10	273	sparse<T>	s:sampler, coord:float2, compare_value:float, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_sample_compare(sampler,float2,float,bias,int2)	6.13.10	273	sparse<T>	s:sampler, coord:float2, compare_value:float, options:bias, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_sample_compare(sampler,float2,float,level,int2)	6.13.10	273	sparse<T>	s:sampler, coord:float2, compare_value:float, options:level, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_sample_compare(sampler,float2,float,min_lod_clamp,int2)	6.13.10	273	sparse<T>	s:sampler, coord:float2, compare_value:float, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_sample_compare(sampler,float2,float,bias,min_lod_clamp,int2)	6.13.10	273	sparse<T>	s:sampler, coord:float2, compare_value:float, bias_options:bias, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_sample_compare(sampler,float2,float,gradient2d,int2)	6.13.10	273	sparse<T>	s:sampler, coord:float2, compare_value:float, grad_options:gradient2d, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_sample_compare(sampler,float2,float,gradient2d,min_lod_clamp,int2)	6.13.10	273	sparse<T>	s:sampler, coord:float2, compare_value:float, grad_options:gradient2d, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_read(ushort2,ushort)	6.13.10	273	sparse<T>	coord:ushort2, lod:ushort=0	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_read(uint2,uint)	6.13.10	273	sparse<T>	coord:uint2, lod:uint=0	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_read(sampler,int2,int2,uint)	6.13.10	273	sparse<T>	s:sampler, coord:int2, offset:int2=0, lod:uint=0	const	4.1
+depth2d.sparse_gather(sampler,float2,int2,component)	6.13.10	273	sparse<vec4<T>>	s:sampler, coord:float2, offset:int2=0, c:component=component::x	const	macOS 2.3 / iOS 2.2
+depth2d.sparse_gather_compare(sampler,float2,float,int2)	6.13.10	274	sparse<vec4<T>>	s:sampler, coord:float2, compare_value:float, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d.calculate_clamped_lod(sampler,float2)	6.13.10	274	float	s:sampler, coord:float2		macOS 2.2 / iOS 2.3
+depth2d.calculate_unclamped_lod(sampler,float2)	6.13.10	274	float	s:sampler, coord:float2		macOS 2.2 / iOS 2.3
+depth2d.block_read(sampler,int2,int2,uint)	6.13.10	274	block_color<T,W,H>	s:sampler, coord:int2, offset:int2=0, lod:uint=0	<int W, int H> const	4.1
+depth2d.sparse_block_read(sampler,int2,int2,uint)	6.13.10	274	sparse_block_color<T,W,H>	s:sampler, coord:int2, offset:int2=0, lod:uint=0	<int W, int H> const	4.1
+depth2d_array.sample(sampler,float2,uint,int2)	6.13.11	274	T	s:sampler, coord:float2, array:uint, offset:int2=0	const	base
+depth2d_array.sample(sampler,float2,uint,bias,int2)	6.13.11	274	T	s:sampler, coord:float2, array:uint, options:bias, offset:int2=0	const	base
+depth2d_array.sample(sampler,float2,uint,level,int2)	6.13.11	274	T	s:sampler, coord:float2, array:uint, options:level, offset:int2=0	const	base
+depth2d_array.sample(sampler,float2,uint,gradient2d,int2)	6.13.11	274	T	s:sampler, coord:float2, array:uint, options:gradient2d, offset:int2=0	const	base
+depth2d_array.sample(sampler,float2,uint,min_lod_clamp,int2)	6.13.11	274	T	s:sampler, coord:float2, array:uint, options:min_lod_clamp, offset:int2=0	const	2.2
+depth2d_array.sample(sampler,float2,uint,bias,min_lod_clamp,int2)	6.13.11	274	T	s:sampler, coord:float2, array:uint, bias_options:bias, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	2.2
+depth2d_array.sample(sampler,float2,uint,gradient2d,min_lod_clamp,int2)	6.13.11	275	T	s:sampler, coord:float2, array:uint, grad_options:gradient2d, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	2.2
+depth2d_array.sample_compare(sampler,float2,uint,float,int2)	6.13.11	275	T	s:sampler, coord:float2, array:uint, compare_value:float, offset:int2=0	const	base
+depth2d_array.sample_compare(sampler,float2,uint,float,bias,int2)	6.13.11	275	T	s:sampler, coord:float2, array:uint, compare_value:float, options:bias, offset:int2=0	const	base
+depth2d_array.sample_compare(sampler,float2,uint,float,level,int2)	6.13.11	275	T	s:sampler, coord:float2, array:uint, compare_value:float, options:level, offset:int2=0	const	base
+depth2d_array.sample_compare(sampler,float2,uint,float,gradient2d,int2)	6.13.11	275	T	s:sampler, coord:float2, array:uint, compare_value:float, options:gradient2d, offset:int2=0	const	base
+depth2d_array.sample_compare(sampler,float2,uint,float,min_lod_clamp,int2)	6.13.11	275	T	s:sampler, coord:float2, array:uint, compare_value:float, options:min_lod_clamp, offset:int2=0	const	2.2
+depth2d_array.read(uint2,uint,uint)	6.13.11	275	T	coord:uint2, array:uint, lod:uint=0	const	base
+depth2d_array.read(ushort2,ushort,ushort)	6.13.11	275	T	coord:ushort2, array:ushort, lod:ushort=0	const	1.2
+depth2d_array.read(sampler,int2,uint,int2,uint)	6.13.11	275	T	s:sampler, coord:int2, array:uint, offset:int2=0, lod:uint=0	const	4.1
+depth2d_array.gather(sampler,float2,uint,int2)	6.13.11	275	vec4<T>	s:sampler, coord:float2, array:uint, offset:int2=0	const	base
+depth2d_array.gather_compare(sampler,float2,uint,float,int2)	6.13.11	275	vec4<T>	s:sampler, coord:float2, array:uint, compare_value:float, offset:int2=0	const	base
+depth2d_array.get_width(uint)	6.13.11	276	uint	lod:uint=0	const	base
+depth2d_array.get_height(uint)	6.13.11	276	uint	lod:uint=0	const	base
+depth2d_array.get_array_size()	6.13.11	276	uint		const	base
+depth2d_array.get_num_mip_levels()	6.13.11	276	uint		const	base
+depth2d_array.sparse_sample(sampler,float2,uint,int2)	6.13.11	276	sparse<T>	s:sampler, coord:float2, array:uint, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_sample(sampler,float2,uint,bias,int2)	6.13.11	276	sparse<T>	s:sampler, coord:float2, array:uint, options:bias, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_sample(sampler,float2,uint,level,int2)	6.13.11	276	sparse<T>	s:sampler, coord:float2, array:uint, options:level, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_sample(sampler,float2,uint,min_lod_clamp,int2)	6.13.11	276	sparse<T>	s:sampler, coord:float2, array:uint, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_sample(sampler,float2,uint,bias,min_lod_clamp,int2)	6.13.11	276	sparse<T>	s:sampler, coord:float2, array:uint, bias_options:bias, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_sample(sampler,float2,uint,gradient2d,int2)	6.13.11	276	sparse<T>	s:sampler, coord:float2, array:uint, grad_options:gradient2d, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_sample(sampler,float2,uint,gradient2d,min_lod_clamp,int2)	6.13.11	276	sparse<T>	s:sampler, coord:float2, array:uint, grad_options:gradient2d, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_sample_compare(sampler,float2,uint,float,int2)	6.13.11	276	sparse<T>	s:sampler, coord:float2, array:uint, compare_value:float, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_sample_compare(sampler,float2,uint,float,bias,int2)	6.13.11	276	sparse<T>	s:sampler, coord:float2, array:uint, compare_value:float, options:bias, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_sample_compare(sampler,float2,uint,float,level,int2)	6.13.11	277	sparse<T>	s:sampler, coord:float2, array:uint, compare_value:float, options:level, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_sample_compare(sampler,float2,uint,float,min_lod_clamp,int2)	6.13.11	277	sparse<T>	s:sampler, coord:float2, array:uint, compare_value:float, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_sample_compare(sampler,float2,uint,float,bias,min_lod_clamp,int2)	6.13.11	277	sparse<T>	s:sampler, coord:float2, array:uint, compare_value:float, bias_options:bias, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_sample_compare(sampler,float2,uint,float,gradient2d,int2)	6.13.11	277	sparse<T>	s:sampler, coord:float2, array:uint, compare_value:float, grad_options:gradient2d, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_sample_compare(sampler,float2,uint,float,gradient2d,min_lod_clamp,int2)	6.13.11	277	sparse<T>	s:sampler, coord:float2, array:uint, compare_value:float, grad_options:gradient2d, min_lod_clamp_options:min_lod_clamp, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_read(ushort2,uint,ushort)	6.13.11	277	sparse<T>	coord:ushort2, array:uint, lod:ushort=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_read(uint2,uint,uint)	6.13.11	277	sparse<T>	coord:uint2, array:uint, lod:uint=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_gather(sampler,float2,uint,int2,component)	6.13.11	277	sparse<vec4<T>>	s:sampler, coord:float2, array:uint, offset:int2=0, c:component=component::x	const	macOS 2.3 / iOS 2.2
+depth2d_array.sparse_gather_compare(sampler,float2,uint,float,int2)	6.13.11	277	sparse<vec4<T>>	s:sampler, coord:float2, array:uint, compare_value:float, offset:int2=0	const	macOS 2.3 / iOS 2.2
+depth2d_array.calculate_clamped_lod(sampler,float2)	6.13.11	278	float	s:sampler, coord:float2		macOS 2.2 / iOS 2.3
+depth2d_array.calculate_unclamped_lod(sampler,float2)	6.13.11	278	float	s:sampler, coord:float2		macOS 2.2 / iOS 2.3
+depth2d_array.block_read(sampler,int2,uint,int2,uint)	6.13.11	278	block_color<T,W,H>	s:sampler, coord:int2, array:uint, offset:int2=0, lod:uint=0	<int W, int H> const	4.1
+depth2d_array.sparse_block_read(sampler,int2,uint,int2,uint)	6.13.11	278	sparse_block_color<T,W,H>	s:sampler, coord:int2, array:uint, offset:int2=0, lod:uint=0	<int W, int H> const	4.1
+depth2d_ms.read(uint2,uint)	6.13.12	278	T	coord:uint2, sample:uint	const	base
+depth2d_ms.read(ushort2,ushort)	6.13.12	278	T	coord:ushort2, sample:ushort	const	1.2
+depth2d_ms.read(sampler,int2,uint)	6.13.12	278	T	s:sampler, coord:int2, sample:uint	const	4.1
+depth2d_ms.get_width()	6.13.12	278	uint		const	base
+depth2d_ms.get_height()	6.13.12	278	uint		const	base
+depth2d_ms.get_num_samples()	6.13.12	278	uint		const	base
+depth2d_ms.sparse_read(ushort2,ushort)	6.13.12	279	sparse<T>	coord:ushort2, sample:ushort	const	macOS 2.3 / iOS 2.2
+depth2d_ms.sparse_read(uint2,uint)	6.13.12	279	sparse<T>	coord:uint2, sample:uint	const	macOS 2.3 / iOS 2.2
+depth2d_ms.sparse_read(sampler,int2,uint)	6.13.12	279	sparse<T>	s:sampler, coord:int2, sample:uint	const	4.1
+depth2d_ms_array.read(uint2,uint,uint)	6.13.13	279	T	coord:uint2, array:uint, sample:uint	const	macOS 2.0 / iOS 2.3
+depth2d_ms_array.read(ushort2,ushort,ushort)	6.13.13	279	T	coord:ushort2, array:ushort, sample:ushort	const	macOS 2.0 / iOS 2.3
+depth2d_ms_array.read(sampler,int2,uint,uint)	6.13.13	279	T	s:sampler, coord:int2, array:uint, sample:uint	const	4.1
+depth2d_ms_array.get_width(uint)	6.13.13	279	uint	lod:uint=0	const	macOS 2.0 / iOS 2.3
+depth2d_ms_array.get_height(uint)	6.13.13	279	uint	lod:uint=0	const	macOS 2.0 / iOS 2.3
+depth2d_ms_array.get_array_size()	6.13.13	279	uint		const	macOS 2.0 / iOS 2.3
+depth2d_ms_array.sparse_read(ushort2,ushort,ushort)	6.13.13	279	sparse<T>	coord:ushort2, array:ushort, sample:ushort	const	macOS 2.3 / iOS 2.3 (receiver floor)
+depth2d_ms_array.sparse_read(uint2,uint,uint)	6.13.13	279	sparse<T>	coord:uint2, array:uint, sample:uint	const	macOS 2.3 / iOS 2.3 (receiver floor)
+depth2d_ms_array.sparse_read(sampler,int2,uint,uint)	6.13.13	279	sparse<T>	s:sampler, coord:int2, array:uint, sample:uint	const	4.1
+depthcube.sample(sampler,float3)	6.13.14	280	T	s:sampler, coord:float3	const	base
+depthcube.sample(sampler,float3,bias)	6.13.14	280	T	s:sampler, coord:float3, options:bias	const	base
+depthcube.sample(sampler,float3,level)	6.13.14	280	T	s:sampler, coord:float3, options:level	const	base
+depthcube.sample(sampler,float3,gradientcube)	6.13.14	280	T	s:sampler, coord:float3, options:gradientcube	const	base
+depthcube.sample(sampler,float3,min_lod_clamp)	6.13.14	280	T	s:sampler, coord:float3, options:min_lod_clamp	const	2.2
+depthcube.sample(sampler,float3,bias,min_lod_clamp)	6.13.14	280	T	s:sampler, coord:float3, bias_options:bias, min_lod_clamp_options:min_lod_clamp	const	2.2
+depthcube.sample(sampler,float3,gradientcube,min_lod_clamp)	6.13.14	280	T	s:sampler, coord:float3, grad_options:gradientcube, min_lod_clamp_options:min_lod_clamp	const	2.2
+depthcube.sample_compare(sampler,float3,float)	6.13.14	280	T	s:sampler, coord:float3, compare_value:float	const	base
+depthcube.sample_compare(sampler,float3,float,bias)	6.13.14	280	T	s:sampler, coord:float3, compare_value:float, options:bias	const	base
+depthcube.sample_compare(sampler,float3,float,level)	6.13.14	280	T	s:sampler, coord:float3, compare_value:float, options:level	const	base
+depthcube.sample_compare(sampler,float3,float,gradientcube)	6.13.14	280	T	s:sampler, coord:float3, compare_value:float, options:gradientcube	const	base
+depthcube.sample_compare(sampler,float3,float,min_lod_clamp)	6.13.14	280	T	s:sampler, coord:float3, compare_value:float, options:min_lod_clamp	const	2.2
+depthcube.read(uint2,uint,uint)	6.13.14	280	T	coord:uint2, face:uint, lod:uint=0	const	base
+depthcube.read(ushort2,ushort,ushort)	6.13.14	280	T	coord:ushort2, face:ushort, lod:ushort=0	const	1.2
+depthcube.read(sampler,int2,uint,uint)	6.13.14	280	T	s:sampler, coord:int2, face:uint, lod:uint=0	const	4.1
+depthcube.gather(sampler,float3)	6.13.14	280	vec4<T>	s:sampler, coord:float3	const	base
+depthcube.gather_compare(sampler,float3,float)	6.13.14	281	vec4<T>	s:sampler, coord:float3, compare_value:float	const	base
+depthcube.get_width(uint)	6.13.14	281	uint	lod:uint=0	const	base
+depthcube.get_height(uint)	6.13.14	281	uint	lod:uint=0	const	base
+depthcube.get_num_mip_levels()	6.13.14	281	uint		const	base
+depthcube.sparse_sample(sampler,float3)	6.13.14	281	sparse<T>	s:sampler, coord:float3	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_sample(sampler,float3,bias)	6.13.14	281	sparse<T>	s:sampler, coord:float3, options:bias	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_sample(sampler,float3,level)	6.13.14	281	sparse<T>	s:sampler, coord:float3, options:level	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_sample(sampler,float3,min_lod_clamp)	6.13.14	281	sparse<T>	s:sampler, coord:float3, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_sample(sampler,float3,bias,min_lod_clamp)	6.13.14	281	sparse<T>	s:sampler, coord:float3, bias_options:bias, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_sample(sampler,float3,gradientcube)	6.13.14	281	sparse<T>	s:sampler, coord:float3, grad_options:gradientcube	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_sample(sampler,float3,gradientcube,min_lod_clamp)	6.13.14	281	sparse<T>	s:sampler, coord:float3, grad_options:gradientcube, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_sample_compare(sampler,float3,float)	6.13.14	281	sparse<T>	s:sampler, coord:float3, compare_value:float	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_sample_compare(sampler,float3,float,bias)	6.13.14	281	sparse<T>	s:sampler, coord:float3, compare_value:float, options:bias	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_sample_compare(sampler,float3,float,level)	6.13.14	281	sparse<T>	s:sampler, coord:float3, compare_value:float, options:level	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_sample_compare(sampler,float3,float,min_lod_clamp)	6.13.14	281	sparse<T>	s:sampler, coord:float3, compare_value:float, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_sample_compare(sampler,float3,float,bias,min_lod_clamp)	6.13.14	282	sparse<T>	s:sampler, coord:float3, compare_value:float, bias_options:bias, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_sample_compare(sampler,float3,float,gradient2d)	6.13.14	282	sparse<T>	s:sampler, coord:float3, compare_value:float, grad_options:gradient2d	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_sample_compare(sampler,float3,float,gradient2d,min_lod_clamp)	6.13.14	282	sparse<T>	s:sampler, coord:float3, compare_value:float, grad_options:gradient2d, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_read(ushort2,ushort,ushort)	6.13.14	282	sparse<T>	coord:ushort2, face:ushort, lod:ushort=0	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_read(uint2,uint,uint)	6.13.14	282	sparse<T>	coord:uint2, face:uint, lod:uint=0	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_read(sampler,int2,uint,uint)	6.13.14	282	sparse<T>	s:sampler, coord:int2, face:uint, lod:uint=0	const	4.1
+depthcube.sparse_gather(sampler,float3)	6.13.14	282	sparse<vec4<T>>	s:sampler, coord:float3	const	macOS 2.3 / iOS 2.2
+depthcube.sparse_gather_compare(sampler,float3,float)	6.13.14	282	sparse<vec4<T>>	s:sampler, coord:float3, compare_value:float	const	macOS 2.3 / iOS 2.2
+depthcube.calculate_clamped_lod(sampler,float3)	6.13.14	282	float	s:sampler, coord:float3		macOS 2.2 / iOS 2.3
+depthcube.calculate_unclamped_lod(sampler,float3)	6.13.14	282	float	s:sampler, coord:float3		macOS 2.2 / iOS 2.3
+depthcube.block_read(sampler,int2,uint,uint)	6.13.14	283	block_color<T,W,H>	s:sampler, coord:int2, face:uint, lod:uint=0	<int W, int H> const	4.1
+depthcube.sparse_block_read(sampler,int2,uint,uint)	6.13.14	283	sparse_block_color<T,W,H>	s:sampler, coord:int2, face:uint, lod:uint=0	<int W, int H> const	4.1
+depthcube_array.sample(sampler,float3,uint)	6.13.15	283	T	s:sampler, coord:float3, array:uint	const	base
+depthcube_array.sample(sampler,float3,uint,bias)	6.13.15	283	T	s:sampler, coord:float3, array:uint, options:bias	const	base
+depthcube_array.sample(sampler,float3,uint,level)	6.13.15	283	T	s:sampler, coord:float3, array:uint, options:level	const	base
+depthcube_array.sample(sampler,float3,uint,gradientcube)	6.13.15	283	T	s:sampler, coord:float3, array:uint, options:gradientcube	const	base
+depthcube_array.sample(sampler,float3,uint,min_lod_clamp)	6.13.15	283	T	s:sampler, coord:float3, array:uint, options:min_lod_clamp	const	2.2
+depthcube_array.sample(sampler,float3,uint,bias,min_lod_clamp)	6.13.15	283	T	s:sampler, coord:float3, array:uint, bias_options:bias, min_lod_clamp_options:min_lod_clamp	const	2.2
+depthcube_array.sample(sampler,float3,uint,gradientcube,min_lod_clamp)	6.13.15	283	T	s:sampler, coord:float3, array:uint, grad_options:gradientcube, min_lod_clamp_options:min_lod_clamp	const	2.2
+depthcube_array.sample_compare(sampler,float3,uint,float)	6.13.15	283	T	s:sampler, coord:float3, array:uint, compare_value:float	const	base
+depthcube_array.sample_compare(sampler,float3,uint,float,bias)	6.13.15	283	T	s:sampler, coord:float3, array:uint, compare_value:float, options:bias	const	base
+depthcube_array.sample_compare(sampler,float3,uint,float,level)	6.13.15	283	T	s:sampler, coord:float3, array:uint, compare_value:float, options:level	const	base
+depthcube_array.sample_compare(sampler,float3,uint,float,gradientcube)	6.13.15	283	T	s:sampler, coord:float3, array:uint, compare_value:float, options:gradientcube	const	base
+depthcube_array.sample_compare(sampler,float3,uint,float,min_lod_clamp)	6.13.15	283	T	s:sampler, coord:float3, array:uint, compare_value:float, options:min_lod_clamp	const	2.2
+depthcube_array.read(uint2,uint,uint,uint)	6.13.15	284	T	coord:uint2, face:uint, array:uint, lod:uint=0	const	base
+depthcube_array.read(ushort2,ushort,ushort,ushort)	6.13.15	284	T	coord:ushort2, face:ushort, array:ushort, lod:ushort=0	const	1.2
+depthcube_array.read(sampler,int2,uint,uint,uint)	6.13.15	284	T	s:sampler, coord:int2, face:uint, array:uint, lod:uint=0	const	4.1
+depthcube_array.gather(sampler,float3,uint)	6.13.15	284	vec4<T>	s:sampler, coord:float3, array:uint	const	base
+depthcube_array.gather_compare(sampler,float3,uint,float)	6.13.15	284	vec4<T>	s:sampler, coord:float3, array:uint, compare_value:float	const	base
+depthcube_array.get_width(uint)	6.13.15	284	uint	lod:uint=0	const	base
+depthcube_array.get_height(uint)	6.13.15	284	uint	lod:uint=0	const	base
+depthcube_array.get_array_size()	6.13.15	284	uint		const	base
+depthcube_array.get_num_mip_levels()	6.13.15	284	uint		const	base
+depthcube_array.sparse_sample(sampler,float3,uint)	6.13.15	284	sparse<T>	s:sampler, coord:float3, array:uint	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_sample(sampler,float3,uint,bias)	6.13.15	284	sparse<T>	s:sampler, coord:float3, array:uint, options:bias	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_sample(sampler,float3,uint,level)	6.13.15	284	sparse<T>	s:sampler, coord:float3, array:uint, options:level	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_sample(sampler,float3,uint,min_lod_clamp)	6.13.15	284	sparse<T>	s:sampler, coord:float3, array:uint, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_sample(sampler,float3,uint,bias,min_lod_clamp)	6.13.15	284	sparse<T>	s:sampler, coord:float3, array:uint, bias_options:bias, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_sample(sampler,float3,uint,gradientcube)	6.13.15	285	sparse<T>	s:sampler, coord:float3, array:uint, grad_options:gradientcube	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_sample(sampler,float3,uint,gradientcube,min_lod_clamp)	6.13.15	285	sparse<T>	s:sampler, coord:float3, array:uint, grad_options:gradientcube, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_sample_compare(sampler,float3,uint,float)	6.13.15	285	sparse<T>	s:sampler, coord:float3, array:uint, compare_value:float	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_sample_compare(sampler,float3,uint,float,bias)	6.13.15	285	sparse<T>	s:sampler, coord:float3, array:uint, compare_value:float, options:bias	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_sample_compare(sampler,float3,uint,float,level)	6.13.15	285	sparse<T>	s:sampler, coord:float3, array:uint, compare_value:float, options:level	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_sample_compare(sampler,float3,uint,float,min_lod_clamp)	6.13.15	285	sparse<T>	s:sampler, coord:float3, array:uint, compare_value:float, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_sample_compare(sampler,float3,uint,float,bias,min_lod_clamp)	6.13.15	285	sparse<T>	s:sampler, coord:float3, array:uint, compare_value:float, bias_options:bias, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_sample_compare(sampler,float3,uint,float,gradient2d)	6.13.15	285	sparse<T>	s:sampler, coord:float3, array:uint, compare_value:float, grad_options:gradient2d	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_sample_compare(sampler,float3,uint,float,gradient2d,min_lod_clamp)	6.13.15	285	sparse<T>	s:sampler, coord:float3, array:uint, compare_value:float, grad_options:gradient2d, min_lod_clamp_options:min_lod_clamp	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_read(ushort2,ushort,ushort,ushort)	6.13.15	285	sparse<T>	coord:ushort2, face:ushort, array:ushort, lod:ushort=0	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_read(uint2,uint,uint,uint)	6.13.15	285	sparse<T>	coord:uint2, face:uint, array:uint, lod:uint=0	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_read(sampler,int2,uint,uint,uint)	6.13.15	286	sparse<T>	s:sampler, coord:int2, face:uint, array:uint, lod:uint=0	const	4.1
+depthcube_array.sparse_gather(sampler,float3,uint)	6.13.15	286	sparse<vec4<T>>	s:sampler, coord:float3, array:uint	const	macOS 2.3 / iOS 2.2
+depthcube_array.sparse_gather_compare(sampler,float3,uint,float)	6.13.15	286	sparse<vec4<T>>	s:sampler, coord:float3, array:uint, compare_value:float	const	macOS 2.3 / iOS 2.2
+depthcube_array.calculate_clamped_lod(sampler,float3)	6.13.15	286	float	s:sampler, coord:float3		macOS 2.2 / iOS 2.3
+depthcube_array.calculate_unclamped_lod(sampler,float3)	6.13.15	286	float	s:sampler, coord:float3		macOS 2.2 / iOS 2.3
+depthcube_array.block_read(sampler,int2,uint,uint,uint)	6.13.15	286	block_color<T,W,H>	s:sampler, coord:int2, face:uint, array:uint, lod:uint=0	<int W, int H> const	4.1
+depthcube_array.sparse_block_read(sampler,int2,uint,uint,uint)	6.13.15	286	sparse_block_color<T,W,H>	s:sampler, coord:int2, face:uint, array:uint, lod:uint=0	<int W, int H> const	4.1
+texture_buffer.read(uint)	6.13.16	287	vec4<T>	coord:uint	const	2.1
+texture_buffer.write(vec4<T>,uint)	6.13.16	287	void	color:vec4<T>, coord:uint		2.1
+texture_buffer.read(sampler,int)	6.13.16	287	vec4<T>	s:sampler, coord:int	const	4.1
+texture_buffer.atomic_load(uint)	6.13.16	287	vec4<T>	coord:uint	const	3.1
+texture_buffer.atomic_load(ushort)	6.13.16	287	vec4<T>	coord:ushort	const	3.1
+texture_buffer.atomic_store(vec4<T>,uint)	6.13.16	287	void	color:vec4<T>, coord:uint	const	3.1
+texture_buffer.atomic_store(vec4<T>,ushort)	6.13.16	287	void	color:vec4<T>, coord:ushort	const	3.1
+texture_buffer.atomic_compare_exchange_weak(uint,thread:vec4<T>*,vec4<T>)	6.13.16	287	bool	coord:uint, expected:thread:vec4<T>*, desired:vec4<T>	const	3.1
+texture_buffer.atomic_compare_exchange_weak(ushort,thread:vec4<T>*,vec4<T>)	6.13.16	287	bool	coord:ushort, expected:thread:vec4<T>*, desired:vec4<T>	const	3.1
+texture_buffer.atomic_exchange(uint,vec4<T>)	6.13.16	287	vec4<T>	coord:uint, desired:vec4<T>	const	3.1
+texture_buffer.atomic_exchange(ushort,vec4<T>)	6.13.16	287	vec4<T>	coord:ushort, desired:vec4<T>	const	3.1
+texture_buffer.atomic_fetch_add(uint,vec4<T>)	6.13.16	287	vec4<T>	coord:uint, operand:vec4<T>		3.1
+texture_buffer.atomic_fetch_and(uint,vec4<T>)	6.13.16	287	vec4<T>	coord:uint, operand:vec4<T>		3.1
+texture_buffer.atomic_fetch_max(uint,vec4<T>)	6.13.16	287	vec4<T>	coord:uint, operand:vec4<T>		3.1
+texture_buffer.atomic_fetch_min(uint,vec4<T>)	6.13.16	287	vec4<T>	coord:uint, operand:vec4<T>		3.1
+texture_buffer.atomic_fetch_or(uint,vec4<T>)	6.13.16	287	vec4<T>	coord:uint, operand:vec4<T>		3.1
+texture_buffer.atomic_fetch_sub(uint,vec4<T>)	6.13.16	287	vec4<T>	coord:uint, operand:vec4<T>		3.1
+texture_buffer.atomic_fetch_xor(uint,vec4<T>)	6.13.16	287	vec4<T>	coord:uint, operand:vec4<T>		3.1
+texture_buffer.atomic_fetch_add(ushort,vec4<T>)	6.13.16	287	vec4<T>	coord:ushort, operand:vec4<T>	const	3.1
+texture_buffer.atomic_fetch_and(ushort,vec4<T>)	6.13.16	287	vec4<T>	coord:ushort, operand:vec4<T>	const	3.1
+texture_buffer.atomic_fetch_max(ushort,vec4<T>)	6.13.16	287	vec4<T>	coord:ushort, operand:vec4<T>	const	3.1
+texture_buffer.atomic_fetch_min(ushort,vec4<T>)	6.13.16	287	vec4<T>	coord:ushort, operand:vec4<T>	const	3.1
+texture_buffer.atomic_fetch_or(ushort,vec4<T>)	6.13.16	287	vec4<T>	coord:ushort, operand:vec4<T>	const	3.1
+texture_buffer.atomic_fetch_sub(ushort,vec4<T>)	6.13.16	287	vec4<T>	coord:ushort, operand:vec4<T>	const	3.1
+texture_buffer.atomic_fetch_xor(ushort,vec4<T>)	6.13.16	287	vec4<T>	coord:ushort, operand:vec4<T>	const	3.1
+texture_buffer.atomic_min(uint,ulong4)	6.13.16	287	void	coord:uint, operand:ulong4		3.1
+texture_buffer.atomic_min(ushort,ulong4)	6.13.16	287	void	coord:ushort, operand:ulong4		3.1
+texture_buffer.atomic_max(uint,ulong4)	6.13.16	287	void	coord:uint, operand:ulong4		3.1
+texture_buffer.atomic_max(ushort,ulong4)	6.13.16	287	void	coord:ushort, operand:ulong4		3.1
+texture_buffer.get_width()	6.13.16	288	uint		const	2.1
+read_write texture.fence()	6.13.17	288	void			1.2
+free function.is_null_texture(texture1d<T,access>)	6.13.18	289	bool	texture:texture1d<T,access>		1.2
+free function.is_null_texture(texture1d_array<T,access>)	6.13.18	289	bool	texture:texture1d_array<T,access>		1.2
+free function.is_null_texture(texture2d<T,access>)	6.13.18	289	bool	texture:texture2d<T,access>		1.2
+free function.is_null_texture(texture2d_array<T,access>)	6.13.18	289	bool	texture:texture2d_array<T,access>		1.2
+free function.is_null_texture(texture3d<T,access>)	6.13.18	289	bool	texture:texture3d<T,access>		1.2
+free function.is_null_texture(texturecube<T,access>)	6.13.18	289	bool	texture:texturecube<T,access>		1.2
+free function.is_null_texture(texturecube_array<T,access>)	6.13.18	289	bool	texture:texturecube_array<T,access>		1.2
+free function.is_null_texture(texture2d_ms<T,access>)	6.13.18	289	bool	texture:texture2d_ms<T,access>		1.2
+free function.is_null_texture(texture2d_ms_array<T,access>)	6.13.18	289	bool	texture:texture2d_ms_array<T,access>		macOS 2.0 / iOS 2.3
+free function.is_null_texture(depth2d<T,access>)	6.13.18	289	bool	texture:depth2d<T,access>		1.2
+free function.is_null_texture(depth2d_array<T,access>)	6.13.18	289	bool	texture:depth2d_array<T,access>		1.2
+free function.is_null_texture(depthcube<T,access>)	6.13.18	289	bool	texture:depthcube<T,access>		1.2
+free function.is_null_texture(depthcube_array<T,access>)	6.13.18	289	bool	texture:depthcube_array<T,access>		1.2
+free function.is_null_texture(depth2d_ms<T,access>)	6.13.18	289	bool	texture:depth2d_ms<T,access>		1.2
+free function.is_null_texture(depth2d_ms_array<T,access>)	6.13.18	289	bool	texture:depth2d_ms_array<T,access>		macOS 2.0 (see null-depth-ms-array-platform)
