@@ -18,7 +18,7 @@ from library import Module, TARGET, library, unresolved_symbols, wrapped
 from msl import ATTR, attributes, parse, split, stdlib
 from numerics import aggregates, functions
 from resources import texture_library, texture_intrinsics
-from stages import GPU_TYPES, LAYOUT, Metadata, Stage, integer, string
+from stages import GPU_TYPES, LAYOUT, Metadata, Stage, integer, interpolants, string
 
 
 MODES = [(2, 4), (3, 0), (3, 1), (3, 2), (4, 0), (4, 1)]
@@ -179,6 +179,12 @@ def compile_air(args, work):
         "flat",
         "center_perspective",
         "center_no_perspective",
+        "centroid_perspective",
+        "centroid_no_perspective",
+        "sample_perspective",
+        "sample_no_perspective",
+        "post_depth_coverage",
+        "invariant",
         "color",
         "raster_order_group",
         "buffer",
@@ -218,6 +224,7 @@ def compile_air(args, work):
     implementation = (
         functions(pre, args.fmetal_math_fp32_functions == "fast")
         + GPU_TYPES
+        + interpolants(pre)
         + textures
         + atomic.declarations(pre, language)
         + threadgroup.barriers(language)

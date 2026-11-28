@@ -121,6 +121,10 @@ KHRONOS_RUNTIME = {
     "asm/comp/relaxed-block-layout.asm.comp": "khronos-packed-store",
     "comp/rmw-matrix.comp": "khronos-matrix-product",
     "comp/force-recompile-hooks.swizzle.comp": "khronos-swizzle",
+    "frag/interpolation-qualifiers.frag": "khronos-interpolation",
+    "frag/barycentric-nv.msl22.frag": "khronos-barycentric",
+    "frag/barycentric-nv-nopersp.msl22.frag": "khronos-barycentric-linear",
+    "asm/frag/interpolate-at-chained-access-chain.msl23.asm.frag": "khronos-pull",
 }
 EXPECTED.update(
     {
@@ -140,6 +144,18 @@ EXPECTED.update(
         "khronos-packed-store": [28, 4, 16, 17, 22],
         "khronos-matrix-product": [192, 6, 21, 5, 1, 4],
         "khronos-swizzle": [13, 47, 89, 175, 175, 89, 47, 13, 13, 0, 255, 175],
+        "khronos-barycentric": [
+            0x0b9f, 0x20b5, 0, 0, 0x0b75, 0x208a, 0x359f, 0,
+            0x0b4a, 0x2060, 0x3575, 0x4a8a, 0x0b20, 0x2035, 0x354a, 0x4a60],
+        "khronos-barycentric-linear": [
+            0x1595, 0x4095, 0, 0, 0x156a, 0x406a, 0x6a6a, 0,
+            0x1540, 0x4040, 0x6a40, 0x9540, 0x1515, 0x4015, 0x6a15, 0x9515],
+        "khronos-interpolation": [
+            0x27261300, 0x4a5b2d05, 0x3a442207, 0, 0x1f1b0d00, 0x3e442202, 0x62733a0d, 0x46592d0c,
+            0x17130900, 0x35341a01, 0x555f2f08, 0x788d4714, 0x110d0700, 0x2d291400, 0x4a4b2505, 0x6a753b0f],
+        "khronos-pull": [
+            0x4068852b, 0x475f703a, 0x2f1f3421, 0, 0x4262812e, 0x49577339, 0x52485f47, 0x3216262a,
+            0x435e7f30, 0x48557239, 0x4f496345, 0x59394e53, 0x445a7d31, 0x49537239, 0x4e496543, 0x553c554f],
     }
 )
 

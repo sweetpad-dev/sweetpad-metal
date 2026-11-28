@@ -1,8 +1,13 @@
 {
   "additionalMatchingSources": {
-    "2.4": [],
-    "3.0": [],
+    "2.4": [
+      "asm/frag/pull-model-interpolation.asm.msl23.frag"
+    ],
+    "3.0": [
+      "asm/frag/pull-model-interpolation.asm.msl23.frag"
+    ],
     "3.1": [
+      "asm/frag/pull-model-interpolation.asm.msl23.frag",
       "comp/atomic-image.msl31.comp",
       "comp/coherent-image-atomic.msl31.argument.comp",
       "comp/coherent-image-atomic.msl31.comp",
@@ -12,6 +17,7 @@
       "frag/pixel-interlock-ordered.msl31.frag"
     ],
     "3.2": [
+      "asm/frag/pull-model-interpolation.asm.msl23.frag",
       "comp/atomic-image.msl31.comp",
       "comp/barriers.msl32.comp",
       "comp/coherent-image-atomic.msl31.argument.comp",
@@ -22,6 +28,7 @@
       "frag/pixel-interlock-ordered.msl31.frag"
     ],
     "4.0": [
+      "asm/frag/pull-model-interpolation.asm.msl23.frag",
       "comp/atomic-image.msl31.comp",
       "comp/barriers.msl32.comp",
       "comp/coherent-image-atomic.msl31.argument.comp",
@@ -98,6 +105,8 @@
     "asm/frag/image-extract-reuse.asm.frag",
     "asm/frag/implicit-read-dep-phi.asm.frag",
     "asm/frag/inf-nan-constant.asm.frag",
+    "asm/frag/interpolate-at-chained-access-chain.msl23.asm.frag",
+    "asm/frag/interpolation-qualifiers-struct.asm.frag",
     "asm/frag/line-directive.line.asm.frag",
     "asm/frag/locations-components.asm.frag",
     "asm/frag/lut-promotion-initializer.asm.frag",
@@ -125,6 +134,7 @@
     "asm/vert/copy-memory-interface.asm.vert",
     "asm/vert/extract-transposed-matrix-from-struct.asm.vert",
     "asm/vert/fake-builtin-input.asm.vert",
+    "asm/vert/invariant.msl21.asm.vert",
     "asm/vert/packed-bool-to-uint.asm.vert",
     "asm/vert/packed-bool2-to-packed_uint2.asm.vert",
     "asm/vert/packing-test.asm.vert",
@@ -209,12 +219,15 @@
     "flatten/swizzle.flatten.vert",
     "flatten/types.flatten.frag",
     "frag/argument-buffers.msl2.argument.frag",
+    "frag/array-component-io.invalid.frag",
     "frag/array-lut-no-loop-variable.frag",
     "frag/array-of-array-lut.frag",
     "frag/array-of-texture-swizzle-nonconstant-uniform.msl2.argument.discrete.swizzle.frag",
     "frag/array-of-texture-swizzle-nonconstant-uniform.msl2.swizzle.frag",
     "frag/array-of-texture-swizzle.msl2.argument.discrete.swizzle.frag",
     "frag/array-of-texture-swizzle.msl2.swizzle.frag",
+    "frag/barycentric-nv-nopersp.msl22.frag",
+    "frag/barycentric-nv.msl22.frag",
     "frag/basic.force-sample.frag",
     "frag/basic.frag",
     "frag/binary-func-unpack-pack-arguments.frag",
@@ -268,6 +281,8 @@
     "frag/int64-inputs.msl22.frag",
     "frag/interface-block-member-component-array.frag",
     "frag/interface-block-member-locations.frag",
+    "frag/interpolation-qualifiers-block.frag",
+    "frag/interpolation-qualifiers.frag",
     "frag/lut-promotion.frag",
     "frag/mrt-array.frag",
     "frag/mtce4-struct.shader-inputs.frag",
@@ -277,6 +292,7 @@
     "frag/pixel-interlock-ordered.msl2.argument.frag",
     "frag/pixel-interlock-ordered.msl2.frag",
     "frag/pls.frag",
+    "frag/post-depth-coverage.ios.msl2.frag",
     "frag/private-variable-prototype-declaration.frag",
     "frag/read-cull-clip-distance-in-function.frag",
     "frag/readonly-ssbo.frag",
@@ -292,6 +308,7 @@
     "frag/sample-position-func.frag",
     "frag/sample-position.frag",
     "frag/sample-rate-frag-coord-sample-id.frag",
+    "frag/sample-rate-frag-coord-sample-input.frag",
     "frag/sample-rate-frag-coord-sample-pos.frag",
     "frag/sample-rate-frag-coord.force-sample.frag",
     "frag/sampler-compare-bias.msl23.1d-as-2d.frag",
@@ -344,6 +361,7 @@
     "vert/interface-block-single-element-array.vert",
     "vert/interpolation-qualifiers-block.vert",
     "vert/interpolation-qualifiers.vert",
+    "vert/invariant.msl21.vert",
     "vert/multiview-view-instance-index.for-tess.multiview.vert",
     "vert/no-contraction.msl32.vert",
     "vert/no-contraction.vert",
@@ -386,12 +404,12 @@
     "vulkan/vert/vulkan-vertex.vk.vert"
   ],
   "publicInterfaceSha256": {
-    "2.4": "e013433271a9621087b49efbfa930ecaa07ab592b903b06d40ab988d929a3761",
-    "3.0": "b903d6312b73612004fc838e6cfda02672f1233a25f0c95f5f76c13c26ba4401",
-    "3.1": "dca0c176904d872f52c60255a7a3df67eccd6a68e13d98db40d142fc210d56df",
-    "3.2": "93ef43c0ec5740c04145e1ff31011b56080d9502eb520cfa5922595636815a87",
-    "4.0": "6ff55ba755491a0518dc33520d99cf793fa23631611a01b8473642f371d3ee46",
-    "4.1": "40632cc287dc3627413ea00bad0458acc4f63754711b170c821de689d2d0faa3"
+    "2.4": "fd2069e12b4be8bc625bc6e1745df4c128db2c9710f690d5e9e9a49fc637a6c9",
+    "3.0": "40744f7801bb32179698e6387184d1c6a9a4f12adc462d461bd51b1dee877a39",
+    "3.1": "f0a6088496f8bed253041c95d0117bbf7391c6571aeb7449ba306710e1794c4c",
+    "3.2": "5ac63d3569962403fddfaffef1cc45703177e5ea7877c1e7b5b838b5fef4d04f",
+    "4.0": "3cc8785a9b22ef3c44aa548607fdec15cb7294ffecb681bbb8d36857a24303c9",
+    "4.1": "ab5102fc442a47ae71bca3fe6284c29b758373a75fca5122ce6cc65ee2dc809f"
   },
   "revision": "78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4",
   "target": "air64-apple-macosx27.0",

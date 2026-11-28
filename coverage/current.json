@@ -1,34 +1,34 @@
 {
   "bindings": {
     "2.4": {
-      "functions": 441,
-      "matchingFunctions": 441,
-      "resources": 649
+      "functions": 453,
+      "matchingFunctions": 453,
+      "resources": 653
     },
     "3.0": {
-      "functions": 443,
-      "matchingFunctions": 443,
-      "resources": 649
+      "functions": 455,
+      "matchingFunctions": 455,
+      "resources": 653
     },
     "3.1": {
-      "functions": 450,
-      "matchingFunctions": 450,
-      "resources": 667
+      "functions": 462,
+      "matchingFunctions": 462,
+      "resources": 671
     },
     "3.2": {
-      "functions": 451,
-      "matchingFunctions": 451,
-      "resources": 667
+      "functions": 463,
+      "matchingFunctions": 463,
+      "resources": 671
     },
     "4.0": {
-      "functions": 452,
-      "matchingFunctions": 452,
-      "resources": 668
+      "functions": 464,
+      "matchingFunctions": 464,
+      "resources": 672
     },
     "4.1": {
-      "functions": 452,
-      "matchingFunctions": 452,
-      "resources": 668
+      "functions": 463,
+      "matchingFunctions": 463,
+      "resources": 672
     }
   },
   "comaps": {
@@ -134,31 +134,31 @@
   "modes": {
     "2.4": {
       "both-rejected": 11,
-      "candidate-rejected": 105,
-      "matching-interface": 327
+      "candidate-rejected": 93,
+      "matching-interface": 339
     },
     "3.0": {
       "both-rejected": 10,
-      "candidate-rejected": 106,
-      "matching-interface": 327
+      "candidate-rejected": 94,
+      "matching-interface": 339
     },
     "3.1": {
       "both-rejected": 3,
-      "candidate-rejected": 106,
-      "matching-interface": 334
+      "candidate-rejected": 94,
+      "matching-interface": 346
     },
     "3.2": {
-      "candidate-rejected": 108,
-      "matching-interface": 335
+      "candidate-rejected": 96,
+      "matching-interface": 347
     },
     "4.0": {
-      "candidate-rejected": 107,
-      "matching-interface": 336
+      "candidate-rejected": 95,
+      "matching-interface": 348
     },
     "4.1": {
       "both-rejected": 1,
-      "candidate-rejected": 106,
-      "matching-interface": 336
+      "candidate-rejected": 95,
+      "matching-interface": 347
     }
   },
   "oracle": {
@@ -174,6 +174,6 @@
     "revision": "867b0a622d53cdd6454298c774ed87cc20d65817",
     "upstream": "https://github.com/Swift-Education/UsingARenderPipelineToRenderPrimitives"
   },
-  "runtimeAndGatingCases": 252,
+  "runtimeAndGatingCases": 276,
   "sourceCount": 443
 }

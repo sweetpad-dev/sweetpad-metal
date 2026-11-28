@@ -19,6 +19,33 @@ vertex KhronosVertex khronosVertices(uint i [[vertex_id]]) {
 struct CopiedVertex { float4 color [[user(locn1)]]; };
 fragment float4 copiedColor(CopiedVertex in [[stage_in]]) { return in.color; }
 
+struct InterpolationVertex {
+    float4 p [[position]];
+    float2 v0 [[user(locn0)]];
+    float2 v1 [[user(locn1)]];
+    float3 v2 [[user(locn2)]];
+    float4 v3 [[user(locn3)]];
+    float v4 [[user(locn4)]];
+    float v5 [[user(locn5)]];
+    float v6 [[user(locn6)]];
+};
+static float4 interpolationPosition(uint i) {
+    const float2 xy[] = {float2(-1,-1), float2(2,-1), float2(-1,2)};
+    const float w[] = {1,2,4};
+    return float4(xy[i] * w[i], 0, w[i]);
+}
+vertex InterpolationVertex interpolationVertices(uint i [[vertex_id]]) {
+    const float varying[] = {0,1,0.25};
+    float t = varying[i];
+    return {interpolationPosition(i), float2(t * 0.25,0), float2(0,t * 0.5),
+            float3(t,t * 0.5,0), float4(0,0,0,0.25 + t * 0.25), t * 0.25, t * 0.125, 0.0625};
+}
+struct PullVertex { float4 p [[position]]; float4 first [[user(locn0)]]; float4 second [[user(locn1)]]; };
+vertex PullVertex pullVertices(uint i [[vertex_id]]) {
+    const float4 data[] = {float4(0,1,0,0.5),float4(1,0,0.25,0),float4(0,0.5,1,0.25)};
+    return {interpolationPosition(i), data[i] * 0.375, data[i].wzyx * 0.25};
+}
+
 // Callbacks are supplied by the library under test. Only these consumers use Xcode.
 using Transform = uint(uint);
 kernel void apply(visible_function_table<Transform> table [[buffer(0)]],
