@@ -918,6 +918,122 @@ static NSArray *indirectTextureWrite(void) {
     return values;
 }
 
+static id<MTLTexture> storageImage(MTLPixelFormat format, unsigned width, unsigned height) {
+    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format
+        width:width height:height mipmapped:NO];
+    td.storageMode = MTLStorageModeShared;
+    td.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
+    return [gpu newTextureWithDescriptor:td];
+}
+
+static NSArray *coherentMemory(void) {
+    id<MTLTexture> image = storageImage(MTLPixelFormatRGBA32Float,5,5);
+    float pixels[5*5*4];
+    for (unsigned i = 0; i < 100; ++i) pixels[i] = 0.25f;
+    [image replaceRegion:MTLRegionMake2D(0,0,5,5) mipmapLevel:0 withBytes:pixels bytesPerRow:80];
+    NSMutableArray *values = [NSMutableArray new];
+    if ([kind isEqual:@"coherent-memory"]) {
+        const float initial[] = {2,4,8,777,-1,-1,-1,777};
+        const uint8_t flags[] = {1,91};
+        id<MTLBuffer> vectors = [gpu newBufferWithBytes:initial length:sizeof(initial) options:MTLResourceStorageModeShared];
+        id<MTLBuffer> flag = [gpu newBufferWithBytes:flags length:sizeof(flags) options:MTLResourceStorageModeShared];
+        id<MTLBuffer> out = words((uint32_t[]){999,777},2);
+        id<MTLCommandBuffer> cmd = [queue commandBuffer];
+        id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+        [enc setComputePipelineState:computePipeline(function(candidate,@"coherentTransfer"),nil)];
+        [enc setBuffer:out offset:0 atIndex:0];
+        [enc setBuffer:vectors offset:0 atIndex:2];
+        [enc setBuffer:flag offset:0 atIndex:3];
+        [enc setTexture:image atIndex:1];
+        [enc dispatchThreads:MTLSizeMake(1,1,1) threadsPerThreadgroup:MTLSizeMake(1,1,1)];
+        [enc endEncoding];
+        finish(cmd);
+        const float *stored = vectors.contents;
+        const uint8_t *bits = flag.contents;
+        [values addObjectsFromArray:readWords(out,2)];
+        [values addObjectsFromArray:@[@(bits[0]), @(bits[1])]];
+        for (unsigned i=0; i<8; ++i) [values addObject:@(stored[i])];
+        [values addObjectsFromArray:floatTexel(image,1,0,0)];
+    } else {
+        BOOL indirect = [kind isEqual:@"khronos-coherent-indirect"];
+        id<MTLBuffer> first = words((uint32_t[]){7,777},2), unused = words((uint32_t[]){41},1);
+        const float floats[] = {1.5f,777};
+        id<MTLBuffer> bda = [gpu newBufferWithBytes:floats length:sizeof(floats) options:MTLResourceStorageModeShared];
+        id<MTLBuffer> registers = addressTable(@[bda]);
+        struct { uint64_t pointers[4]; MTLResourceID image; } descriptor = {
+            {first.gpuAddress,unused.gpuAddress,unused.gpuAddress,unused.gpuAddress},image.gpuResourceID
+        };
+        id<MTLBuffer> set = [gpu newBufferWithBytes:&descriptor length:sizeof(descriptor) options:MTLResourceStorageModeShared];
+        dispatchAddresses(@"main0", @[indirect ? set : first,registers], @[unused], @[first,bda,image],
+                          indirect ? nil : image,1);
+        [values addObjectsFromArray:readWords(first,2)];
+        [values addObjectsFromArray:readWords(unused,1)];
+        [values addObjectsFromArray:@[@(((float *)bda.contents)[0]), @(((float *)bda.contents)[1])]];
+        for (unsigned i=0; i<5; ++i) [values addObjectsFromArray:floatTexel(image,i,i,0)];
+    }
+    return values;
+}
+
+static NSArray *argumentAtomic(void) {
+    id<MTLTexture> image = storageImage(MTLPixelFormatR32Uint,4,1);
+    id<MTLBuffer> counts = words((uint32_t[]){13,777},2);
+    struct { MTLResourceID texture; uint64_t address; } fields = {image.gpuResourceID, counts.gpuAddress};
+    id<MTLBuffer> table = [gpu newBufferWithBytes:&fields length:sizeof(fields) options:MTLResourceStorageModeShared];
+    id<MTLCommandBuffer> cmd = [queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    [enc setComputePipelineState:computePipeline(function(candidate,@"main0"),nil)];
+    [enc setBuffer:table offset:0 atIndex:1];
+    [enc useResource:image usage:MTLResourceUsageRead];
+    [enc useResource:counts usage:(MTLResourceUsageRead | MTLResourceUsageWrite)];
+    [enc dispatchThreads:MTLSizeMake(8,1,1) threadsPerThreadgroup:MTLSizeMake(4,1,1)];
+    [enc endEncoding];
+    finish(cmd);
+    return readWords(counts,2);
+}
+
+static NSArray *bindingViews(void) {
+    id<MTLBuffer> left = words((uint32_t[]){13,17},2), right = words((uint32_t[]){31,37},2);
+    NSMutableArray *values = [NSMutableArray new];
+    for (unsigned view=0; view<2; ++view) {
+        id<MTLTexture> image = storageImage(view ? MTLPixelFormatRGBA32Uint : MTLPixelFormatRGBA32Float,1,1);
+        const float floats[] = {2.25f,3,4,5};
+        const uint32_t integers[] = {43,47,53,59};
+        [image replaceRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0
+            withBytes:view ? (const void *)integers : (const void *)floats bytesPerRow:16];
+        struct { MTLResourceID image; uint64_t records[2]; } table = {image.gpuResourceID,{left.gpuAddress,right.gpuAddress}};
+        id<MTLBuffer> set = [gpu newBufferWithBytes:&table length:sizeof(table) options:MTLResourceStorageModeShared];
+        id<MTLBuffer> out = words((uint32_t[]){0,0,0,777},4);
+        dispatchAddresses(@"readViews",@[set,out,words(&view,1)],@[image,left,right],@[],nil,1);
+        [values addObjectsFromArray:readWords(out,4)];
+    }
+    return values;
+}
+
+static NSArray *aliasedRecordTypes(void) {
+    const float left[] = {1,2,3,4}, right[] = {10,20,30,40}, initial[] = {0,0,0,0,777};
+    id<MTLBuffer> a = [gpu newBufferWithBytes:left length:sizeof(left) options:MTLResourceStorageModeShared];
+    id<MTLBuffer> b = [gpu newBufferWithBytes:right length:sizeof(right) options:MTLResourceStorageModeShared];
+    id<MTLBuffer> out = [gpu newBufferWithBytes:initial length:sizeof(initial) options:MTLResourceStorageModeShared];
+    dispatchLanes(computePipeline(function(candidate,@"main0"),nil),@[a,b,out],1);
+    const float *v = out.contents;
+    return @[@(v[0]),@(v[1]),@(v[2]),@(v[3]),@(v[4])];
+}
+
+static NSArray *overlappingPipeline(void) {
+    if ([kind isEqual:@"khronos-overlap-compute"]) {
+        computePipeline(function(candidate,@"main0"),nil);
+    } else {
+        MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new];
+        pd.vertexFunction = function(consumer,@"arrayGatherVertex");
+        pd.fragmentFunction = function(candidate,@"main0");
+        pd.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA32Float;
+        NSError *error = nil;
+        id<MTLRenderPipelineState> state = [gpu newRenderPipelineStateWithDescriptor:pd error:&error];
+        require(state != nil,error.description);
+    }
+    return @[@"pipeline-created"];
+}
+
 static NSArray *comparisonPixels(void) {
     if (![kind hasPrefix:@"khronos-rel-unordered"])
         return arrayFragmentPixel(@"comparisonVertices", nil);
@@ -2861,6 +2977,11 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     else if ([kind isEqual:@"khronos-composite-array"]) values = compositeArray();
     else if ([kind isEqual:@"ray-query"]) values = rayQueryValues();
     else if ([kind isEqual:@"float-atomics"] || [kind isEqual:@"khronos-atomic-float"]) values = floatAtomics();
+    else if ([kind isEqual:@"coherent-memory"] || [kind hasPrefix:@"khronos-coherent-"]) values = coherentMemory();
+    else if ([kind isEqual:@"binding-views"]) values = bindingViews();
+    else if ([kind isEqual:@"khronos-argument-atomic"]) values = argumentAtomic();
+    else if ([kind isEqual:@"khronos-type-alias"]) values = aliasedRecordTypes();
+    else if ([kind hasPrefix:@"khronos-overlap-"]) values = overlappingPipeline();
     else if ([kind isEqual:@"raster-outputs"] || [kind isEqual:@"khronos-dual-source"] ||
              [kind isEqual:@"khronos-stencil"]) values = rasterOutputs();
     else if ([kind isEqual:@"khronos-ray-fragment"]) values = rayQueryPixels();

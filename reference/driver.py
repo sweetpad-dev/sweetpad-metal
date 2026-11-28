@@ -13,6 +13,7 @@ from pathlib import Path
 
 from air import constant_tables, specialize_memory_copies, argument_activity, validate_derivatives
 import atomic
+import coherence
 import constants
 import layouts
 import raytracing
@@ -175,6 +176,7 @@ def compile_air(args, work):
     ).decode()
     texture_header_only = "#pragma sweetpad_header metal_texture" in pre and "#pragma sweetpad_header metal_stdlib" not in pre
     pre = resolve_binding_indices(pre, base)
+    pre = coherence.qualifiers(pre, language)
     if re.search(r"\bdouble\b", pre):
         raise ValueError("double is not a supported Metal value type")
     for expr in re.finditer(r"\bnew\b", pre):
@@ -309,11 +311,21 @@ def compile_air(args, work):
         + "\n".join(s.cpp() for s in stages)
     )
     def frontend(qualified, storage_copies, constant_copies):
+        program = implementation
+        if qualified and "reinterpret_cast" in body_source and "constant" in body_source:
+            # Every constant-address layer is read-only, including each pointer
+            # in a cast to a reference to an array. A method address qualifier
+            # describes its receiver and retains the method's own cv-qualifiers.
+            body = re.sub(r"(\)\s*(?:const\s+)?)constant\b(?=\s*(?:\{|;|noexcept))",
+                          r"\1__constant", body_source)
+            body = re.sub(r"\b(?:const\s+constant|constant\s+const)\b", "const __constant", body)
+            body = re.sub(r"\bconstant\b", "const __constant", body)
+            program = implementation.replace(body_source, body, 1)
         src.write_text(
             stdlib(language, qualified, storage_copies, constant_copies=constant_copies, math_available=not texture_header_only,
                    bool_vectors=comparison_scopes is not None or bool(re.search(r"\bbool[234]\b|\bvec\s*<\s*bool\s*,", pre)))
             + aggregates(pre + (" float4x3" if ray_header else ""), storage_copies)
-            + implementation
+            + program
         )
         compiler = (
             [clang, "-x", "cl", "-target", "spir64", "-cl-std=clc++", "-cl-no-stdinc", "-nostdinc",
@@ -333,6 +345,7 @@ def compile_air(args, work):
             "-Xclang",
             "-cl-single-precision-constant",
             "-O1",
+            *(["-Xclang", "-fpreserve-vec3-type"] if "__sp_device_coherent" in pre else []),
             "-fno-exceptions",
             "-fno-rtti",
             "-fno-strict-aliasing",
@@ -390,6 +403,7 @@ def compile_air(args, work):
 
 
 def finalize_air(ir, md, args, work, triple, level, language, entries, qualified_methods):
+    ir = coherence.memory_operations(ir)
     ir = raytracing.transform_columns(ir)
     md.add("version", integer(2), integer(level), integer(0))
     md.add("language_version", string("Metal"), integer(language[0]), integer(language[1]), integer(0))

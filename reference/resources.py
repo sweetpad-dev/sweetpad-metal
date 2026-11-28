@@ -30,7 +30,8 @@ def array_element(name):
 
 
 def texture_type(name):
-    match = re.fullmatch(r"(\w+)\s*<\s*(\w+)\s*(?:,\s*access::(\w+)\s*)?>", name)
+    match = re.fullmatch(r"(\w+)\s*<\s*(\w+)\s*(?:,\s*access::(\w+)\s*"
+                         r"(?:,\s*(?:metal::)?memory_coherence_(threadgroup|device)\s*)?)?>", name)
     if (
         not match
         or match[1] not in KINDS
@@ -74,7 +75,7 @@ def texture_atomics(kind, air_type, scalar):
     return declarations, methods
 
 
-def declarations(kind, air_type):
+def declarations(kind, air_type, coherence=False):
     layered = kind.endswith("_array")
     cube = kind.startswith("texturecube")
     one_d = kind.startswith("texture1d")
@@ -91,11 +92,12 @@ def declarations(kind, air_type):
     io_args = ", ".join(["p", *indices])
     lod_check = (' __attribute__((diagnose_if(!__builtin_constant_p(lod) || lod != 0, '
                  '"1D texture LOD must be a constant zero", "error")))' if one_d else "")
+    coherence_param = ", memory_coherence C = memory_coherence_threadgroup" if coherence else ""
     lines = [
         f"struct _{air_type}_t;",
         f"using {handle} = _{air_type}_t __attribute__((address_space(1))) *;",
         f'void sp_fence({handle}) asm("air.fence_{air_type}");',
-        f"namespace metal {{template<class T, access A = access::sample> struct {kind};}}",
+        f"namespace metal {{template<class T, access A = access::sample{coherence_param}> struct {kind};}}",
     ]
     dims = ["width"] + ([] if one_d else ["height"]) + (["depth"] if kind == "texture3d" else [])
     queries = [(name, True) for name in dims] + [("num_mip_levels", False)]
@@ -134,12 +136,22 @@ def declarations(kind, air_type):
                 f'void sp_write{tag}_{key}({handle}, {io_types}, {vec}, {index}, uint) '
                 f'asm("air.write_{air_type}{abi}.{suffix}");',
             ]
+            if coherence:
+                lines += [
+                    f'extern "C" {vec} sp_read{tag}_coherent_{key}({handle}, sp_sampler, {io_types}{read_offset}, {index}, uint);',
+                    f'void sp_write{tag}_coherent_{key}({handle}, {io_types}, {vec}, {index}, uint) '
+                    f'asm("air.write_{air_type}.device_coherent{abi}.{suffix}");',
+                ]
         if not one_d:
             lines.append(f'extern "C" {vec} sp_sample_grad_{key}({handle}, sp_sampler, {uv}, {slice_type}'
                          f'{uv}, {uv}{", " + offset if has_offset else ""}, float);')
-        for code, access in enumerate(ACCESS):
+        variants = [(code, access, coherent) for code, access in enumerate(ACCESS)
+                    for coherent in ((False, True) if coherence else (False,))]
+        for code, access, coherent in variants:
+            qualifier = ", memory_coherence_device" if coherent else ""
+            io_key = "coherent_" + key if coherent else key
             lines += [
-                f"namespace metal {{ template<> struct {kind}<{scalar}, access::{access}> {{",
+                f"namespace metal {{ template<> struct {kind}<{scalar}, access::{access}{qualifier}> {{",
                 f"{handle} handle;",
                 "void fence() const { sp_fence(handle); }",
             ]
@@ -149,7 +161,7 @@ def declarations(kind, air_type):
                 lines.append(
                     f"uint get_{query}({param}) const{lod_check if takes_lod else ''} {{ return sp_{query}(handle{arg}); }}"
                 )
-            if access == "sample":
+            if access == "sample" and not coherent:
                 params = f"sampler s, {uv} uv" + (", uint slice" if layered else "")
                 prefix = f"handle, s.handle, uv, {slice_arg}"
                 offset_param = f", {offset} offset={{}}" if has_offset else ""
@@ -182,10 +194,10 @@ def declarations(kind, air_type):
                 zero = ",{}" if has_offset else ""
                 if access != "write":
                     lines.append(f"{vec} read({params}) const{lod_check} {{ "
-                                 f"return sp_read{tag}_{key}(handle,sp_get_read_sampler(),{io_args}{zero},lod,{code}); }}")
+                                 f"return sp_read{tag}_{io_key}(handle,sp_get_read_sampler(),{io_args}{zero},lod,{code}); }}")
                 if access in ("write", "read_write"):
                     lines.append(f"void write({vec} v, {params}) const{lod_check} {{ "
-                                 f"sp_write{tag}_{key}(handle,{io_args},v,lod,{code}); }}")
+                                 f"sp_write{tag}_{io_key}(handle,{io_args},v,lod,{code}); }}")
             if access != "write":
                 signed = coord.replace("uint", "int")
                 params = [signed + " p", *("uint " + i for i in indices)]
@@ -194,9 +206,9 @@ def declarations(kind, air_type):
                 args = ", ".join([f"({coord})p", *indices, *(["offset"] if has_offset else [])])
                 lines += ["#if __METAL_VERSION__ >= 410",
                           f"{vec} read(sampler s, {', '.join(params)}, uint lod=0) const{lod_check} {{ "
-                          f"return sp_read_{key}(handle,s.handle,{args},lod,{code}); }}",
+                          f"return sp_read_{io_key}(handle,s.handle,{args},lod,{code}); }}",
                           "#endif"]
-            if access == "read_write" and methods:
+            if access == "read_write" and methods and not coherent:
                 lines += ["#if __METAL_VERSION__ >= 310", *methods, "#endif"]
             lines.append("}; }")
     return "\n".join(lines) + "\n"
@@ -337,13 +349,21 @@ def buffer_declarations():
 CONST_ARG = '#define METAL_CONST_ARG(c) __attribute__((enable_if(__builtin_constant_p(c), "argument must be known at compile time")))\n'
 
 TEXTURE_TYPES = CONST_ARG + """
+#ifdef __OPENCL_CPP_VERSION__
+#define SP_RESOURCE_CTORS(T,H) T() = default; T(H raw) : handle(raw) {} T(const T&) = default; T(const __constant T&) = default;
+#else
+#define SP_RESOURCE_CTORS(T,H)
+#endif
 struct _sampler_t;
 using sp_sampler = _sampler_t __attribute__((address_space(2))) *;
 sp_sampler sp_get_read_sampler() asm("air.get_read_sampler") __attribute__((const));
 namespace metal {
 enum class access { sample, read, write, read_write };
+#if __METAL_VERSION__ >= 320
+enum memory_coherence { memory_coherence_threadgroup = 0, memory_coherence_device = 1 };
+#endif
 enum class component { x, y, z, w };
-struct sampler { sp_sampler handle; };
+struct sampler { sp_sampler handle; SP_RESOURCE_CTORS(sampler,sp_sampler) };
 struct level { float value; explicit level(float v) : value(v) {} };
 struct bias { float value; explicit bias(float v) : value(v) {} };
 struct min_lod_clamp { float value; explicit min_lod_clamp(float v) : value(v) {} };
@@ -388,7 +408,8 @@ def texture_library(source):
         elif kind == "texture_buffer":
             header = buffer_declarations()
         else:
-            header = declarations(kind, native)
+            header = declarations(kind, native, "memory_coherence_" in source)
+        header = header.replace(f"sp_{kind} handle;", f"sp_{kind} handle; SP_RESOURCE_CTORS({kind},sp_{kind})")
         # OpenCL's generic address space excludes constant memory. A handle
         # stored in a constant argument buffer supports the same operations.
         if re.search(r"\b(?:__)?constant\b", source):
@@ -401,7 +422,7 @@ def texture_library(source):
     return "\n".join(headers), wrappers
 
 
-def texel_wrapper(operation, symbol, kind, scalar):
+def texel_wrapper(operation, symbol, kind, scalar, coherent=False):
     # AIR returns a texel and a residency byte, while the MSL methods return the texel alone.
     element, suffix = TEXELS[scalar]
     vec = f"<4 x {element}>"
@@ -449,8 +470,13 @@ def texel_wrapper(operation, symbol, kind, scalar):
         SAMPLER + " nocapture readonly",
         *(s.rsplit(" ", 1)[0] for s in operands),
     ]
-    intrinsic = (f"@air.sample_{air_type}_grad.{suffix}" if operation == "sample_grad"
-                 else f"@air.read_{air_type}.i16.{suffix}" if short else f"@air.{operation}_{air_type}.{suffix}")
+    if operation in ("read", "read_short"):
+        qualifier = ".device_coherent" if coherent else ""
+        intrinsic = f"@air.read_{air_type}{qualifier}{'.i16' if short else ''}.{suffix}"
+    elif operation == "sample_grad":
+        intrinsic = f"@air.sample_{air_type}_grad.{suffix}"
+    else:
+        intrinsic = f"@air.{operation}_{air_type}.{suffix}"
     args = ", ".join([tex + " %t", SAMPLER + " %s", *operands])
     return f"""
 declare {result} {intrinsic}({", ".join(params)}) argmemonly convergent nounwind readonly willreturn
@@ -464,9 +490,9 @@ define internal {vec} {symbol}({", ".join(signature)}) alwaysinline {{
 
 def texture_intrinsics(ir, depth_wrappers):
     pattern = (
-        r"^declare [^\n@]*(@sp_(sample_grad|sample|gather|read_short|read)_(texture(?:_buffer|(?:1d|2d|3d|cube)(?:_ms)?(?:_array)?))_(float|half|int|uint))\([^\n]*$"
+        r"^declare [^\n@]*(@sp_(sample_grad|sample|gather|read_short|read)_(coherent_)?(texture(?:_buffer|(?:1d|2d|3d|cube)(?:_ms)?(?:_array)?))_(float|half|int|uint))\([^\n]*$"
     )
-    ir = re.sub(pattern, lambda m: texel_wrapper(m[2], m[1], m[3], m[4]), ir, flags=re.M)
+    ir = re.sub(pattern, lambda m: texel_wrapper(m[2], m[1], m[4], m[5], bool(m[3])), ir, flags=re.M)
     ir = re.sub(
         r"^declare [^\n@]*@(sp_(?:sample|sample_compare|gather_compare)_depth_(?:2d|cube)(?:_array)?(?:_grad)?)\([^\n]*$",
         lambda m: depth_wrappers[m[1]],

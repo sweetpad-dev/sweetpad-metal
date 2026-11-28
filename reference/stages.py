@@ -357,8 +357,8 @@ class Stage:
                 exact(f.attrs, {"id"})
                 tags = [string("air.sampler"), *loc]
             elif typ.endswith("*"):
-                pointer = re.fullmatch(r"((?:(?:const|volatile|constant|device)\s+)+)([\w:]+)\s*\*", typ)
-                if not pointer or not {"device", "constant"}.intersection(pointer[1].split()):
+                pointer = re.fullmatch(r"((?:(?:const|volatile|constant|device|__sp_device_coherent)\s+)+)([\w:]+)\s*\*", typ)
+                if not pointer or not {"device", "constant", "__sp_device_coherent"}.intersection(pointer[1].split()):
                     raise ValueError(f"unsupported argument-buffer pointer '{typ}'")
                 qualifiers, reflected = pointer.groups()
                 space = 2 if "constant" in qualifiers.split() else 1
@@ -510,7 +510,7 @@ class Stage:
                 arg = self.input("%struct._instance_acceleration_structure_t addrspace(1)*",
                                  "_instance_acceleration_structure_t device *", tags)
                 return "metal::raytracing::instance_acceleration_structure{" + arg + "}"
-            m = re.fullmatch(r"((?:(?:const|volatile|device|object_data|constant)\s+)+)(\w+)\s*([*&])(?:\s*__restrict(?:__)?)?", typ)
+            m = re.fullmatch(r"((?:(?:const|volatile|device|object_data|constant|__sp_device_coherent)\s+)+)(\w+)\s*([*&])(?:\s*__restrict(?:__)?)?", typ)
             if not m:
                 raise ValueError(f"unsupported Metal address-space parameter '{typ}'")
             quals, name, ptr = m.groups()
@@ -536,6 +536,8 @@ class Stage:
             atomic_buffer = name in {"atomic_uint", "atomic_int", "atomic_float"}
             scalar = name[7:] if atomic_buffer else name
             ir = "%struct." + name if name in self.structs else primitive(scalar)[0]
+            if scalar == "bool":
+                ir = "i8"
             tags = (
                 [string("air.payload")]
                 if payload

@@ -4415,11 +4415,28 @@
         "4.1"
       ]
     },
+    "stages/binding-views": {
+      "886e63f11700725fcb3e921941b48040975695c95ec1f530ca824877f94f9a83": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
     "stages/bool-vectors": {
       "e740444c0a432430f2bdbdc6d4e94cce4b7e0c80feae4926ac27b15d31d9a179": [
         "2.4",
         "3.0",
         "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/coherent-memory": {
+      "0d32408dcdc928b97f332ccf74c4c268aa478d251fdf636e206a59306c21e047": [
         "3.2",
         "4.0",
         "4.1"
@@ -4885,7 +4902,9 @@
     "xcode": "Xcode 27.2\nBuild version 27B5019j"
   },
   "probeInputs": {
+    "stages/binding-views": "981b33852454b868460452ebe219efea1d7e74472ba4019c23bfaa04e2e953dc",
     "stages/bool-vectors": "33d6a742ac7b06b3ccf82b0e03ad2fba8c86a554fc0e9be6642beed26640cb92",
+    "stages/coherent-memory": "7e636d39e83bad78bf3031f1673212dc52b1187d0e167dbb1e08972d79a5f382",
     "stages/compute": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/constant-dimensions": "54f4d845be2b60fcd02056967100bba11d1a9163df9343e3e28f3750fa3de237",
     "stages/depth-cube": "22b96cd9ec615ea53e03223aee0549e0951ad017995f7910c4856288c8ef995e",
@@ -9349,11 +9368,28 @@
         "4.1"
       ]
     },
+    "stages/binding-views": {
+      "4c22337ace12080c83735004776a45747daa08daca907228792d122706b8ad38": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
     "stages/bool-vectors": {
       "54da1663f85aad90d5db983ce9023dc86fa481581f1925488384124f711e8b2e": [
         "2.4",
         "3.0",
         "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/coherent-memory": {
+      "f699f28c4ebfbd9c5c6ab9d48bb8506ab2f30155b04ed81dd9820098060ad15d": [
         "3.2",
         "4.0",
         "4.1"

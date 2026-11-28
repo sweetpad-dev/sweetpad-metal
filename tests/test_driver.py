@@ -31,6 +31,30 @@ class DriverTests(unittest.TestCase):
     def compile(self, source, *opts, target="air64-apple-macosx27.0", out="test.air", success=True):
         return self.invoke("metal", "-c", "-target", target, *opts, source, "-o", out, success=success)
 
+    def test_coherent_device_operations_and_version_gates(self):
+        src = self.work / "coherent.metal"
+        prefix = "#include <metal_stdlib>\nusing namespace metal;\n"
+        for typ, suffix in (("bool","i8"), ("ushort","i16"), ("uint","i32"), ("ulong","i64"),
+                            ("half","f16"), ("float3","v3f32"), ("uint2","v2i32"), ("half4","v4f16")):
+            with self.subTest(typ=typ):
+                src.write_text(prefix + f"kernel void k(coherent device {typ} *p [[buffer(0)]]) {{p[1]=p[0];}}")
+                self.assertIn("coheren", self.compile(src,"-std=metal3.1",success=False).stderr)
+                self.compile(src,"-std=metal3.2")
+                ir = self.air_ir()
+                for operation in ("load","store"):
+                    self.assertIn(f"@air.{operation}.device_coherent.{suffix}.p1{suffix}(",ir)
+        src.write_text(prefix + "kernel void k(texture2d<float,access::sample,memory_coherence_device> t [[texture(0)]],"
+                       " sampler s [[sampler(0)]], device float4 *out [[buffer(0)]]) {*out=t.sample(s,float2(0));}")
+        self.assertIn("sample",self.compile(src,"-std=metal4.1",success=False).stderr)
+
+    def test_argument_id_binds_to_field_before_array_bounds(self):
+        src = self.work / "binding.metal"
+        for field, valid in (("p [[id(1)]][2]", True), ("p[2] [[id(1)]]", False)):
+            src.write_text("#include <metal_stdlib>\nusing namespace metal;\nstruct B { constant uint *" +
+                           field + "; }; kernel void k(constant B &b [[buffer(0)]], device uint *o [[buffer(1)]])"
+                           "{ *o = *b.p[1]; }")
+            self.compile(src, "-std=metal4.1", success=valid)
+
     def test_fragment_color_indices_and_stencil_types(self):
         source = self.work / "outputs.metal"
         prefix = "#include <metal_stdlib>\nusing namespace metal;\n"

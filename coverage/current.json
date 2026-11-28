@@ -1,34 +1,34 @@
 {
   "bindings": {
     "2.4": {
-      "functions": 563,
-      "matchingFunctions": 563,
-      "resources": 872
+      "functions": 566,
+      "matchingFunctions": 566,
+      "resources": 881
     },
     "3.0": {
-      "functions": 567,
-      "matchingFunctions": 567,
-      "resources": 875
+      "functions": 570,
+      "matchingFunctions": 570,
+      "resources": 884
     },
     "3.1": {
-      "functions": 574,
-      "matchingFunctions": 574,
-      "resources": 893
+      "functions": 577,
+      "matchingFunctions": 577,
+      "resources": 902
     },
     "3.2": {
-      "functions": 575,
-      "matchingFunctions": 575,
-      "resources": 893
+      "functions": 581,
+      "matchingFunctions": 581,
+      "resources": 911
     },
     "4.0": {
-      "functions": 575,
-      "matchingFunctions": 575,
-      "resources": 893
+      "functions": 581,
+      "matchingFunctions": 581,
+      "resources": 911
     },
     "4.1": {
-      "functions": 575,
-      "matchingFunctions": 575,
-      "resources": 898
+      "functions": 581,
+      "matchingFunctions": 581,
+      "resources": 916
     }
   },
   "comaps": {
@@ -134,31 +134,25 @@
   "modes": {
     "2.4": {
       "both-rejected": 11,
-      "candidate-rejected": 2,
-      "matching-interface": 430
+      "matching-interface": 432
     },
     "3.0": {
       "both-rejected": 10,
-      "candidate-rejected": 2,
-      "matching-interface": 431
+      "matching-interface": 433
     },
     "3.1": {
       "both-rejected": 3,
-      "candidate-rejected": 2,
-      "matching-interface": 438
+      "matching-interface": 440
     },
     "3.2": {
-      "candidate-rejected": 4,
-      "matching-interface": 439
+      "matching-interface": 443
     },
     "4.0": {
-      "candidate-rejected": 4,
-      "matching-interface": 439
+      "matching-interface": 443
     },
     "4.1": {
       "both-rejected": 1,
-      "candidate-rejected": 4,
-      "matching-interface": 438
+      "matching-interface": 442
     }
   },
   "oracle": {
@@ -174,6 +168,6 @@
     "revision": "867b0a622d53cdd6454298c774ed87cc20d65817",
     "upstream": "https://github.com/Swift-Education/UsingARenderPipelineToRenderPrimitives"
   },
-  "runtimeAndGatingCases": 864,
+  "runtimeAndGatingCases": 912,
   "sourceCount": 443
 }

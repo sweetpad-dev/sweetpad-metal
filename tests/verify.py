@@ -67,6 +67,8 @@ ENTRIES = {
     "ray-query": ("traceInstances", 2),
     "raster-outputs": ("rasterOutputs", 1),
     "float-atomics": ("floatAtomics", 2),
+    "coherent-memory": ("coherentTransfer", 2),
+    "binding-views": ("readViews", 2),
     "vector-construct": ("convertVectors", 2),
     "dispatch-region": ("dispatchRegion", 2),
     "texture-shapes": ("textureShapes", 2),
@@ -106,6 +108,8 @@ PROBES = {
     "ray-query": "RayQuery.metal",
     "raster-outputs": "RasterOutputs.metal",
     "float-atomics": "FloatAtomics.metal",
+    "coherent-memory": "CoherentMemory.metal",
+    "binding-views": "BindingViews.metal",
     "vector-construct": "VectorConstruct.metal",
     "dispatch-region": "DispatchRegion.metal",
     "texture-shapes": "TextureShapes.metal",
@@ -173,9 +177,17 @@ EXPECTED = {
     "ray-query": RAY_TRIANGLE + RAY_BOX + RAY_MISSES + RAY_TRIANGLE,
     "raster-outputs": [0.625,0.375,2.5,1.25,0.25,0.5,0.75,1,42,19],
     "float-atomics": [0,0,10,16,30,22,6,9,14,24,777],
+    "coherent-memory": [1,777,0,91,2,4,8,777,3,6,11,777,3,6,11,0.25],
+    "binding-views": [9,13,17,777,47,31,37,777],
 }
 KHRONOS_RUNTIME = {
+    "comp/type-alias.comp": "khronos-type-alias",
+    "comp/coherent.msl32.comp": "khronos-coherent-direct",
+    "comp/coherent.msl32.argument.comp": "khronos-coherent-indirect",
+    "frag/overlapping-combined-image-samplers.msl3.argument.resource-binding.frag": "khronos-overlap-fragment",
+    "comp/overlapping-bindings.msl31.argument.argument-tier-1.decoration-binding.device-argument-buffer.texture-buffer-native.comp": "khronos-overlap-compute",
     "comp/atomic-float.msl3.comp": "khronos-atomic-float",
+    "comp/coherent-image-atomic.msl2.argument.comp": "khronos-argument-atomic",
     "frag/dual-source-blending.frag": "khronos-dual-source",
     "frag/stencil-export.msl21.frag": "khronos-stencil",
     "asm/vert/copy-memory-interface.asm.vert": "khronos-vertex",
@@ -293,6 +305,12 @@ EXPECTED.update(
         "khronos-ray-pipeline": ["pipeline-created"],
         "khronos-dual-source": [1.5,2,2.5,3,0.25,0.5,0.75,1],
         "khronos-atomic-float": [19.5,777],
+        "khronos-argument-atomic": [21,777],
+        "khronos-type-alias": [11,22,33,44,777],
+        "khronos-coherent-direct": [19,777,41,11.5,777] + [0.25]*4 + [1]*4 + [4]*4 + [0.25]*4 + [8]*4,
+        "khronos-coherent-indirect": [19,777,41,11.5,777] + [0.25]*4 + [1]*4 + [4]*4 + [0.25]*4 + [8]*4,
+        "khronos-overlap-fragment": ["pipeline-created"],
+        "khronos-overlap-compute": ["pipeline-created"],
         "khronos-stencil": [1,1,1,1,0.25,0.5,0.75,1,1,0,1,1,0.25,0.5,0.75,1,110,19],
         "khronos-ray-fragment": [1.0625,0.5625,0.25,1,-1,-1,-1,-1],
         "khronos-ray-descriptors": [1,0],
@@ -576,6 +594,8 @@ def check_baseline(report, root):
 
 def gated_probe(kind, version):
     return (version == "2.4" and kind in {"mesh", "object", "float-atomics", "khronos-atomic-float"}
+            or version in ("2.4", "3.0", "3.1") and kind in
+            {"coherent-memory", "khronos-coherent-direct", "khronos-coherent-indirect"}
             or version != "4.1" and kind == "multisample-sampler")
 
 
@@ -797,7 +817,9 @@ def compare(args):
         equal = left == right == "built" and candidate["exports"] == source["exports"]
         if shader in ENTRIES or shader == "specialization":
             if gated_probe(shader, v):
-                if shader in {"float-atomics", "multisample-sampler"}:
+                if shader == "coherent-memory":
+                    diagnosed = all("coheren" in row.get("diagnostic", "") for row in (candidate, source))
+                elif shader in {"float-atomics", "multisample-sampler"}:
                     marker = "atomic_float" if shader == "float-atomics" else "read"
                     diagnosed = all(marker in row.get("diagnostic", "") for row in (candidate, source))
                 else:
@@ -839,6 +861,10 @@ def compare(args):
                         continue
                     if probe == "khronos-ray-pipeline":
                         row["pipelineOnly"] = "The original aborts a query before reset and commits without a valid candidate."
+                    elif probe == "khronos-overlap-fragment":
+                        row["pipelineOnly"] = "One ID is sampled as simultaneous color 2D, depth 2D and cube textures."
+                    elif probe == "khronos-overlap-compute":
+                        row["pipelineOnly"] = "Set 4 uses one ID as a buffer address, sampler, 2D texture and writable texture buffer."
                     row["match"] = equal and all(
                         row[n].get("values") == EXPECTED[probe] for n in ("xcode", host)
                     )

@@ -111,6 +111,7 @@ typedef unsigned long ulong;
 typedef __SIZE_TYPE__ size_t;
 #define object_data __attribute__((address_space(6)))
 #define SP_INLINE static inline __attribute__((always_inline))
+#define __sp_device_coherent volatile __attribute__((address_space(201)))
 namespace metal {
     namespace raytracing {}
     template<class T, int N> using vec = T __attribute__((ext_vector_type(N)));
@@ -242,6 +243,9 @@ class Field:
     @classmethod
     def parse(cls, text, dimensions_for=None):
         attrs = attributes(text)
+        if "id" in attrs and any("id" in attributes(group[0]) and re.search(r"(?<!\])\]\s*$", text[:group.start()])
+                                 for group in ATTR.finditer(text)):
+            raise ValueError("id applies to the argument-buffer field before its array bounds")
         decl = ATTR.sub("", text).strip()
         shape = re.search(r"\b(" + NAME + r")\s*(\[.*\])$", decl, re.S)
         dimensions = ()

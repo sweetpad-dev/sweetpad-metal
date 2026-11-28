@@ -152,15 +152,6 @@ def load_constant_fields(head, body, structs):
         if typ not in structs:
             continue
         access = re.escape(var) + (r"\s*\.\s*" if ref == "&" else r"\s*->\s*")
-        for resource, field in re.findall(
-            r"\b((?:metal::)?(?:texture2d(?:_array)?\s*<[^>]+>|sampler))\s+(\w+)\s*\[\[", structs[typ]
-        ):
-            target = r"\b" + access + re.escape(field) + r"\b"
-            if re.search(r"&\s*" + target, body):
-                raise ValueError(
-                    "address-taking of constant argument-buffer resource fields is not implemented"
-                )
-            body = re.sub(target, lambda m: resource + "{" + m[0] + ".handle}", body)
         for packed, field in re.findall(
             r"\b(packed_\w+|(?:float|half)[234]x[234])\s+(\w+)\s*;", structs[typ]
         ):
