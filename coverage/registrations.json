@@ -4595,6 +4595,16 @@
         "4.1"
       ]
     },
+    "stages/matrix-scale": {
+      "4e00a9e64396e87be99ed9489e83095599ba260c9f8d1758ceb28bf11d3d6896": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
     "stages/mesh": {
       "9d783a5b06830f8ee07e48b8de3195a69d2d59c3db66bfb4366c52c1d809bee1": [
         "3.0",
@@ -4804,6 +4814,7 @@
     "stages/initializer-list": "bf1e53f8318b92738d311710005c9267a1ddf506c13212a056a9dd636a391522",
     "stages/intersection": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/language": "47b21a3d9e346ff99fa349f09caf8a3c1b914ef432bdf0cfc4da9be9cc8687c4",
+    "stages/matrix-scale": "310ecf1d30339c8cb2d52e862a9ee74b4b171d55ba2a89916d8fa5ad67c3aa53",
     "stages/mesh": "56a301a98b69aab6473177934c7d927e817714d27fe79c684f36614eed558363",
     "stages/multisample": "8e444bc88ea8543626d289bf9ced9be36f1b92b05ebd073c79b2991d7dc74123",
     "stages/multisample-sampler": "7c9e22e7feb7f932762c77683ffb9ca71a5c60ac311d8e38d4d83cd19667b92d",
@@ -9412,6 +9423,16 @@
     },
     "stages/language": {
       "0137d8ca91e59f7eca357c33d4c2a0004afa9531fce70d912d71171472e4cc81": [
+        "2.4",
+        "3.0",
+        "3.1",
+        "3.2",
+        "4.0",
+        "4.1"
+      ]
+    },
+    "stages/matrix-scale": {
+      "a777984700a997a135cbcc4379843e4258af2c501c89a21ec81c71bc66f87e9c": [
         "2.4",
         "3.0",
         "3.1",

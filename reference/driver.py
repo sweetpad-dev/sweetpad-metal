@@ -18,7 +18,7 @@ import layouts
 import relations
 import threadgroup
 from library import Module, TARGET, library, unresolved_symbols, wrapped
-from msl import ATTR, attributes, parse, split, stdlib
+from msl import ATTR, attributes, materialize_conditional_records, parse, split, stdlib
 from numerics import aggregates, functions
 from resources import texture_library, texture_intrinsics
 from stages import GPU_TYPES, LAYOUT, Metadata, Stage, integer, interpolants, string
@@ -313,29 +313,34 @@ def compile_air(args, work):
         if comparison_scopes:
             relations.lower(src, [*compiler, f"-D__METAL_VERSION__={version}",
                                   "-Xclang", "-cl-single-precision-constant"], comparison_scopes, run)
-        return run(
-            [
-                *compiler,
-                f"-D__METAL_VERSION__={version}",
-                "-S",
-                "-emit-llvm",
-                "-Xclang",
-                "-cl-single-precision-constant",
-                "-O1",
-                "-fno-exceptions",
-                "-fno-rtti",
-                "-fno-strict-aliasing",
-                *math,
-                *diag,
-                "-fno-ident",
-                "-Werror=unknown-attributes",
-                "-Werror=undefined-inline",
-                "-ferror-limit=2",
-                src,
-                "-o",
-                "-",
-            ]
-        ).decode()
+        record_conditional = qualified and "?" in pre
+        command = [
+            *compiler,
+            f"-D__METAL_VERSION__={version}",
+            "-S",
+            "-emit-llvm",
+            "-Xclang",
+            "-cl-single-precision-constant",
+            "-O1",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-strict-aliasing",
+            *math,
+            *diag,
+            "-fno-ident",
+            "-Werror=unknown-attributes",
+            "-Werror=undefined-inline",
+            *(["-fdiagnostics-print-source-range-info", "-ferror-limit=0"] if record_conditional else ["-ferror-limit=2"]),
+            src,
+            "-o",
+            "-",
+        ]
+        try:
+            return run(command).decode()
+        except ValueError as error:
+            if not record_conditional or not materialize_conditional_records(src, str(error)):
+                raise
+            return run(command).decode()
 
     storage_copies = constant_copies = False
     while True:

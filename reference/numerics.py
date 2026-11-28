@@ -19,6 +19,7 @@ MATRIX = r"""
 namespace metal {
 template<class T, int N> using sp_vec = T __attribute__((ext_vector_type(N)));
 template<class T, int C, int R> struct matrix {
+    using scalar = T;
     using column = sp_vec<T,R>;
     using row = sp_vec<T,C>;
     column columns[C];
@@ -28,6 +29,16 @@ template<class T, int C, int R> struct matrix {
 """
 
 MATRIX_VECTOR = r"""
+template<class T,int C,int R>
+SP_INLINE matrix<T,C,R> operator*(SP_OPERAND m, typename matrix<T,C,R>::scalar scale) {
+    matrix<T,C,R> result;
+    for(int c=0;c<C;++c) result.columns[c]=m.columns[c]*scale;
+    return result;
+}
+template<class T,int C,int R>
+SP_INLINE matrix<T,C,R> operator*(typename matrix<T,C,R>::scalar scale, SP_OPERAND m) {
+    return m*scale;
+}
 template<class T,int C,int R>
 SP_INLINE typename matrix<T,C,R>::row operator*(typename matrix<T,C,R>::column v, SP_OPERAND m) {
     typename matrix<T,C,R>::row result{};

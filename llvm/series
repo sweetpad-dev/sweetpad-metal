@@ -10,3 +10,4 @@
 0010-metal-kernel-resource-abi.patch
 0011-metal-simdgroup-inputs.patch
 0012-metal-buffer-record-layouts.patch
+0013-metal-operator-temporaries.patch

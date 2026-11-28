@@ -1,0 +1,33 @@
+diff --git a/clang/lib/AST/ExprCXX.cpp b/clang/lib/AST/ExprCXX.cpp
+--- a/clang/lib/AST/ExprCXX.cpp
++++ b/clang/lib/AST/ExprCXX.cpp
+@@ -560,6 +560,11 @@
+                             ArrayRef<Expr *> Args, QualType Ty,
+                             ExprValueKind VK, SourceLocation OperatorLoc,
+                             FPOptionsOverride FPFeatures, ADLCallKind UsesADL) {
++  // Overloaded operators return Metal record values in thread storage, as
++  // ordinary function calls do. A reference result keeps its original space.
++  if (Ctx.getLangOpts().Metal && Ctx.getLangOpts().OpenCLCPlusPlus &&
++      VK == VK_PRValue && Ty->isRecordType() && !Ty.hasAddressSpace())
++    Ty = Ctx.getAddrSpaceQualType(Ty, LangAS::opencl_private);
+   // Allocate storage for the trailing objects of CallExpr.
+   unsigned NumArgs = Args.size();
+   unsigned SizeOfTrailingObjects = CallExpr::sizeOfTrailingObjects(
+diff --git a/clang/test/CodeGen/sweetpad-metal-operator-temporaries.cl b/clang/test/CodeGen/sweetpad-metal-operator-temporaries.cl
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-operator-temporaries.cl
+@@ -0,0 +1,13 @@
++// RUN: %clang_cc1 -triple spir64 -cl-std=clc++ -fmetal-language -O1 -emit-llvm -o - %s | FileCheck %s
++struct Value { float x; };
++Value operator*(const __private Value &v, float s) { return {v.x*s}; }
++__global Value &operator+=(__global Value &v, Value other) {
++  v.x += other.x;
++  return v;
++}
++extern "C" float choose(Value v, float s) { return (s ? v*s : v).x; }
++extern "C" __global Value *address(__global Value *p, Value v) { return &(*p += v); }
++// CHECK-LABEL: @choose(
++// CHECK: fmul
++// CHECK-LABEL: @address(
++// CHECK: ret %struct.Value addrspace(1)*

@@ -38,6 +38,14 @@ vertex WideComparisonVertex wideComparisonVertices(uint i [[vertex_id]]) {
 }
 fragment float4 addressColor(KhronosVertex in [[stage_in]]) { return in.accum; }
 struct ScalarVertex { float value [[user(locn0)]]; };
+struct InverseOutput {
+    float3 normal [[user(locn0)]], degrees [[user(locn1)]], radians [[user(locn2)]];
+    int2 lsb [[user(locn3), flat]], msb [[user(locn4), flat]];
+};
+fragment uint4 inverseVaryings(InverseOutput in [[stage_in]]) {
+    return uint4(round(in.normal.z*8), round(in.degrees.x), round(in.radians.y*100),
+                 8*in.lsb.x + in.msb.y);
+}
 fragment float4 addressScalarColor(ScalarVertex in [[stage_in]]) { return float4(in.value, 0, 0, 1); }
 struct ArrayIndexVertex { float4 position [[position]]; int index [[user(locn0), flat]]; };
 vertex ArrayIndexVertex arrayIndexVertex(uint i [[vertex_id]]) {

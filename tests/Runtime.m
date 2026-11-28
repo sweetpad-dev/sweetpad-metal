@@ -919,6 +919,97 @@ static NSArray *wordProbe(NSString *name, const void *input, NSUInteger size, NS
     return readWords(result, outputs + 1);
 }
 
+static NSArray *matrixScale(void) {
+    struct { float f[8]; uint16_t h[6]; float factor; } input = {
+        {1,2,3,71,4,5,6,73}, {0x3c00,0x4000,0x4200,0x4400,0x4500,0x4600}, 2
+    };
+    return wordProbe(@"scaleMatrices", &input, sizeof(input), 12);
+}
+
+static NSArray *inverseMatrices(void) {
+    const unsigned offsets[] = {0,4,16}, strides[] = {2,4,4};
+    const float diagonal[] = {2,4,8,2};
+    id<MTLComputePipelineState> state = computePipeline(function(candidate, @"main0"), nil);
+    NSMutableArray *values = [NSMutableArray new];
+    for (unsigned singular=0; singular<2; ++singular) {
+        float mats[32] = {0};
+        for (unsigned k=0; k<3; ++k) {
+            unsigned n=k+2, stride=strides[k];
+            for (unsigned c=0; c<n; ++c)
+                for (unsigned r=0; r<n; ++r)
+                    mats[offsets[k]+stride*c+r] = c==r ? (singular && c==0 ? 0 : diagonal[c]) : c==r+1 ? 1 : 0;
+        }
+        uint32_t initial[33];
+        for (unsigned i=0; i<33; ++i) initial[i]=777;
+        id<MTLBuffer> out=words(initial,33);
+        id<MTLBuffer> input=[gpu newBufferWithBytes:mats length:sizeof(mats) options:MTLResourceStorageModeShared];
+        dispatchLanes(state, @[out,input], 1);
+        const float *actual=out.contents;
+        for (unsigned k=0; k<3; ++k) {
+            unsigned n=k+2, stride=strides[k], base=offsets[k];
+            for (unsigned c=0; c<n; ++c) for (unsigned r=0; r<n; ++r) {
+                float x=actual[base+stride*c+r];
+                if (singular) require(x==mats[base+stride*c+r], @"singular matrix was changed");
+                else {
+                    float product=0;
+                    for (unsigned j=0; j<n; ++j) product+=mats[base+stride*j+r]*actual[base+stride*c+j];
+                    require(fabsf(product-(c==r))<1.0e-5f, @"matrix times its inverse differed from identity");
+                }
+                [values addObject:@(x)];
+            }
+        }
+        [values addObject:@(((uint32_t *)out.contents)[32])];
+    }
+    return values;
+}
+
+// The original vertex reads its uniform buffer at slot zero and both attributes at slot four.
+static NSArray *numericVertexPixels(NSString *fragment, const void *uniforms, NSUInteger size) {
+    const float xy[][2] = {{-1,-2},{1,-2},{-1,2},{-1,2},{1,-2},{1,2}};
+    float vertices[6][8] = {0};
+    for (unsigned i=0; i<6; ++i) {
+        vertices[i][0]=xy[i][0]; vertices[i][1]=xy[i][1]; vertices[i][3]=1;
+        vertices[i][4]=0.25f; vertices[i][5]=0.5f; vertices[i][6]=0.75f;
+    }
+    MTLTextureDescriptor *td=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA32Uint
+        width:4 height:1 mipmapped:NO];
+    td.usage=MTLTextureUsageRenderTarget; td.storageMode=MTLStorageModeShared;
+    id<MTLTexture> target=[gpu newTextureWithDescriptor:td];
+    MTLRenderPipelineDescriptor *pd=[MTLRenderPipelineDescriptor new];
+    pd.vertexFunction=function(candidate,@"main0"); pd.fragmentFunction=function(consumer,fragment);
+    pd.colorAttachments[0].pixelFormat=td.pixelFormat;
+    MTLVertexDescriptor *vd=[MTLVertexDescriptor vertexDescriptor];
+    vd.attributes[0].format=MTLVertexFormatFloat4; vd.attributes[0].bufferIndex=4;
+    vd.attributes[1].format=MTLVertexFormatFloat3; vd.attributes[1].bufferIndex=4; vd.attributes[1].offset=16;
+    vd.layouts[4].stride=32; pd.vertexDescriptor=vd;
+    NSError *error=nil;
+    id<MTLRenderPipelineState> state=[gpu newRenderPipelineStateWithDescriptor:pd error:&error];
+    require(state!=nil,error.description);
+    MTLRenderPassDescriptor *pass=[MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture=target; pass.colorAttachments[0].loadAction=MTLLoadActionClear;
+    pass.colorAttachments[0].clearColor=MTLClearColorMake(0,0,0,0);
+    pass.colorAttachments[0].storeAction=MTLStoreActionStore;
+    id<MTLCommandBuffer> cmd=[queue commandBuffer];
+    id<MTLRenderCommandEncoder> enc=[cmd renderCommandEncoderWithDescriptor:pass];
+    [enc setRenderPipelineState:state]; [enc setVertexBytes:uniforms length:size atIndex:0];
+    [enc setVertexBytes:vertices length:sizeof(vertices) atIndex:4];
+    [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6]; [enc endEncoding]; finish(cmd);
+    uint32_t pixels[16];
+    [target getBytes:pixels bytesPerRow:sizeof(pixels) fromRegion:MTLRegionMake2D(0,0,4,1) mipmapLevel:0];
+    NSMutableArray *values=[NSMutableArray new];
+    for (unsigned i=0; i<16; ++i) [values addObject:@(pixels[i])];
+    return values;
+}
+
+static NSArray *inverseVertex(void) {
+    float uniforms[28]={0};
+    uniforms[0]=2; uniforms[5]=2; uniforms[10]=1; uniforms[15]=1;
+    uniforms[17]=90; uniforms[20]=1.57079632679f;
+    const int32_t bits[]={8,-4};
+    memcpy(uniforms+24,bits,sizeof(bits));
+    return numericVertexPixels(@"inverseVaryings",uniforms,sizeof(uniforms));
+}
+
 static NSArray *fastMath(void) {
     float input[] = {3, 4, 0, 0.5f};
     return wordProbe(@"fastFunctions", input, sizeof(input), 8);
@@ -2136,6 +2227,9 @@ static NSDictionary *observe(NSArray<NSString *> *arguments) {
     }
     else if ([kind isEqual:@"packed-vectors"]) values = packedVectors();
     else if ([kind isEqual:@"fast-math"]) values = fastMath();
+    else if ([kind isEqual:@"matrix-scale"]) values = matrixScale();
+    else if ([kind isEqual:@"khronos-inverse-compute"]) values = inverseMatrices();
+    else if ([kind isEqual:@"khronos-inverse-vertex"]) values = inverseVertex();
     else if ([kind isEqual:@"high-multiply"]) values = highMultiply();
     else if ([kind isEqual:@"relations"]) {
         const uint32_t input[] = {0x3f800000,0x7fc12345,0x7f800000,0x80000000,0x40000000,0x3f800000,0x7fc00001,0,

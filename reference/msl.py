@@ -94,6 +94,8 @@ def boolean_vectors(scalars):
             values = ", ".join(base + "(a." + c + ")" for c in fields)
             for space in ("thread", "device", "constant"):
                 lines.append(f"SP_INLINE {base}{n} __sp_make_{base}{n}(const {space} {name} &a) {{ return {{{values}}}; }}")
+            # Stock CLC++ leaves a returned record prvalue in the default space.
+            lines.append(f"SP_INLINE {base}{n} __sp_make_{base}{n}(const {name} &&a) {{ return {{{values}}}; }}")
     return "\n".join(lines)
 
 
@@ -315,6 +317,34 @@ def vector_components():
                          f"template<class A, class B, class... R> static inline {vec} make(A a, B b, R... r) "
                          f"{{ return __sp_make_{vec}(a,b,r...); }} }};")
     return "\n".join(parts) + "\n"
+
+
+def materialize_conditional_records(path, diagnostic):
+    """Give an unqualified record prvalue the thread space of the other arm."""
+    pos = r"\{(\d+):(\d+)-(\d+):(\d+)\}"
+    message = (r"^" + re.escape(str(path)) + r":\d+:\d+:" + pos + pos
+               + r": error: incompatible operand types \('([^']+)' and '([^']+)'\)")
+    source = path.read_bytes()
+    starts = [0, *(m.end() for m in re.finditer(b"\n", source))]
+    edits = set()
+    for error in re.finditer(message, diagnostic, re.M):
+        left, right = error.group(9, 10)
+        if right == "__private " + left:
+            extent = error.group(1, 2, 3, 4)
+        elif left == "__private " + right:
+            extent = error.group(5, 6, 7, 8)
+        else:
+            continue
+        a, b, c, d = map(int, extent)
+        start, end = starts[a-1]+b-1, starts[c-1]+d-1
+        edits.add((start, end))
+    for start, end in sorted(edits, reverse=True):
+        value = source[start:end]
+        cast = b"static_cast<typename __sp_call_result<decltype((" + value + b"))>::type>(" + value + b")"
+        source = source[:start] + cast + source[end:]
+    if edits:
+        path.write_bytes(source)
+    return bool(edits)
 
 
 def value_parameter_spaces(head, language):

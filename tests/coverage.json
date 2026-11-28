@@ -196,6 +196,7 @@
     "comp/image-cube-array-load-store.comp",
     "comp/image.comp",
     "comp/insert.comp",
+    "comp/inverse.comp",
     "comp/local-invocation-id.comp",
     "comp/local-invocation-index.comp",
     "comp/local-size-duplicate-spec-id.comp",
@@ -405,6 +406,7 @@
     "vert/dynamic.flatten.vert",
     "vert/float-math.invariant-float-math.vert",
     "vert/float-math.vert",
+    "vert/functions.vert",
     "vert/implicit-position-1.vert",
     "vert/implicit-position-2.vert",
     "vert/in_out_array_mat.vert",
@@ -468,12 +470,12 @@
     "vulkan/vert/vulkan-vertex.vk.vert"
   ],
   "publicInterfaceSha256": {
-    "2.4": "251b78c8861f9453872de5e6e87fbe399839abfafed1dbbc76d6a596f81b9a37",
-    "3.0": "f24ea187e8607d2f76955a3fdad22b179332fd62c62c6f76b70e28f41391e409",
-    "3.1": "5de59876bc17956b3e76f5ec63f4157cda15ee137c3494f05956d0b35a976780",
-    "3.2": "363d6a73b3ef7c5afe51db1dee80805d2c4e3c71456eddf2b8375d7394322ed8",
-    "4.0": "560608cc79ce655e53fec12b52fb7813f528b9f3421a9607c60935646eec6db9",
-    "4.1": "348531f06b23bc49780febdd6eb32dadadd7c9f4b5e9aa034465fa31fd211525"
+    "2.4": "309b97a9cd24881f17908476bb217d86d155addbe37449b887841bf5d6df328a",
+    "3.0": "eb7981aab52a0722f2b0bb00faa6529af6fbf6943e68b2a5615895d438e68719",
+    "3.1": "b6165ce6c0c4132d2c4e36be17dea4899b172d81443ccfbe120bb85e6d26bb55",
+    "3.2": "c65159fd8a4431213e6edabc2071cfefe5d45e3ca9da5855f64d4c5b5af61608",
+    "4.0": "1013d4f38c0822021b2582cbc5fcac43dda703e5b29ef553c5f073309d37d3df",
+    "4.1": "ec991be7a870e123a814ea290e12cf69def8ff3bd322436e63b61d89bb3a17aa"
   },
   "revision": "78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4",
   "target": "air64-apple-macosx27.0",

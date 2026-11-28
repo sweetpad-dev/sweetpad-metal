@@ -105,3 +105,5 @@ jobs:
           grep -F 'store i32 7' build/record-temporaries.ll
           grep -E 'add nsw i32 .*, 3' build/record-temporaries.ll
           grep -F '@list_storage(' build/record-temporaries.ll
+          build/toolchain/clang -cc1 -triple spir64 -cl-std=clc++ -fmetal-language -O1 -emit-llvm build/upstream/clang/test/CodeGen/sweetpad-metal-operator-temporaries.cl -o build/operator-temporaries.ll
+          grep -F 'ret %struct.Value addrspace(1)*' build/operator-temporaries.ll
