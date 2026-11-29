@@ -210,6 +210,42 @@ class DriverTests(unittest.TestCase):
         self.assertIn("target", result.stderr)
         self.assertFalse((self.work / "wrong").exists())
 
+    def test_deployment_buffer_registrations(self):
+        # Fingerprints of the complete public buffer descriptions in Xcode 27.2 (27B5019j).
+        from bindings import registration, signature
+        legacy = "06b93368d0dc549d0b1d4be69e6686431d59a9b64b283fb6d9dbb40708617050"
+        modern = "9daa493fe02fadc5c54b9626f92e329c47cbe8268c71621cc7b03f5000ed07bc"
+        for platform, oldest, floors, suffix, old_standard in (
+            ("macosx", "12.0", ("13.0", "14.0", "15.0", "26.0", "27.0"), "", "macos-metal2.4"),
+            ("ios", "15.6", ("16.0", "17.0", "18.0", "26.0", "27.0"), "-simulator", "ios-metal2.4"),
+        ):
+            raised = zip(("metal3.0", "metal3.1", "metal3.2", "metal4.0", "metal4.1"), floors, range(5, 10))
+            for target, standard, effective, air, expected in (
+                (oldest, None, oldest, 4, legacy),
+                (oldest, old_standard, oldest, 4, legacy),
+                *((oldest, mode, minimum, level, modern) for mode, minimum, level in raised),
+                (floors[-1], old_standard, floors[-1], 9, modern),
+            ):
+                with self.subTest(platform=platform, target=target, standard=standard):
+                    requested = f"air64-apple-{platform}{target}{suffix}"
+                    flags = [f"-std={standard}"] if standard else ["-gline-tables-only", "-frecord-sources"]
+                    self.compile(HERE / "DeploymentBuffers.metal", *flags, target=requested)
+                    ir = self.air_ir()
+                    triple = f"air64_v2{air}-apple-{platform}{effective}.0{suffix}"
+                    self.assertIn(f'target triple = "{triple}"', ir)
+                    functions = {name: registration(ir, name) for name in ("direct_buf", "indirect_buf")}
+                    self.assertEqual(signature(functions), expected)
+                    self.invoke("metal", "-target", requested, *flags, "test.air", "-o", "test.metallib")
+                    self.assertEqual(set(exports(self.work / "test.metallib")), set(functions))
+
+    def test_xcode_language_mode_spellings(self):
+        # Xcode accepts both historical 2.4 spellings on either platform.
+        source = HERE / "DeploymentBuffers.metal"
+        self.compile(source, "-std=ios-metal2.4")
+        for spelling in ("metal2.4", "ios-metal3.0", "macos-metal4.1", "metal3.00"):
+            with self.subTest(spelling=spelling):
+                self.assertIn(spelling, self.compile(source, "-std=" + spelling, success=False).stderr)
+
     def test_multi_entry_multiple_modules_and_duplicate_exports(self):
         self.compile(HERE / "Kinds.metal", "-DVERTEX", "-DFRAGMENT", out="render.air")
         self.compile(HERE / "Kinds.metal", "-DCOMPUTE", out="compute.air")

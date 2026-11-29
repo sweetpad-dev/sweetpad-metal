@@ -74,3 +74,15 @@ The six MSL modes are 2.4, 3.0, 3.1, 3.2, 4.0 and 4.1. The SPIRV-Cross snapshot 
 MSL 2.4 must reject object and mesh functions. Dedicated tests exercise version macros, placement construction, function specialization, textures and depth sampling, fragment lanes, typed and untyped buffers, and inactive arguments. Selected original Khronos shaders run with distinct inputs and independent expected results. The other Khronos shaders receive the compilation, linking, export and binding checks above.
 
 CoMaps uses its unmodified Xcode target's 12 translation units. All 89 exported functions and 59 program-table rows are checked in each language mode. The GPU suite compares frames byte for byte, including the preserved clear color of the depth-only pass. The HelloTriangle adoption test builds the same upstream macOS project in two clean DerivedData directories and verifies the actual compile and link commands before comparing the application's buffers and 32×32 framebuffer. [CoMaps target](https://github.com/comaps/comaps/tree/27ea5a9b92b266abe6d1b690e02ad5c89bf95217/xcode/shaders) · [HelloTriangle project](https://github.com/Swift-Education/UsingARenderPipelineToRenderPrimitives/tree/867b0a622d53cdd6454298c774ed87cc20d65817)
+
+## Deployment targets and buffer reflection
+
+The deployment regression compares a kernel with direct constant and device buffers and a kernel with a pointer inside an argument buffer. Xcode 27.2 build `27B5019j` omits `air.address_space` in AIR 2.4 and records it for both kinds of buffer starting at AIR 2.5. On macOS 12 and iOS 15.6 the default is AIR 2.4. An explicit newer MSL standard raises the minimum deployment target. Selecting MSL 2.4 on macOS 27 or iOS 27 retains AIR 2.9 and its address-space metadata. [Probe source](DeploymentBuffers.metal) · [Portable regression](test_driver.py)
+
+To inspect the iOS 15.6 control with the pinned Xcode, run these commands from the repository root. Add `-std=metal3.0` to the compile command to inspect the promoted iOS 16 target and AIR 2.5 registration.
+
+```sh
+xcrun --sdk iphonesimulator metal -c -target air64-apple-ios15.6-simulator tests/DeploymentBuffers.metal -o /tmp/deployment-buffers.air
+xcrun --sdk iphonesimulator metallib /tmp/deployment-buffers.air -o /tmp/deployment-buffers.metallib
+xcrun --sdk iphonesimulator metal-objdump -d /tmp/deployment-buffers.metallib
+```

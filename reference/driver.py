@@ -27,6 +27,8 @@ from stages import GPU_TYPES, LAYOUT, Metadata, Stage, integer, interpolants, st
 
 
 MODES = [(2, 4), (3, 0), (3, 1), (3, 2), (4, 0), (4, 1)]
+STANDARDS = {f"metal{major}.{minor}": (major, minor) for major, minor in MODES if major >= 3}
+STANDARDS.update({"ios-metal2.4": (2, 4), "macos-metal2.4": (2, 4)})
 # SPIR's CPU-independent vectorizers introduce wide vectors and LLVM reduction
 # intrinsics that the Apple pipeline compiler cannot lower. Keep source vectors.
 AIR_OPT_FLAGS = ["-vectorize-slp=false", "-vectorize-loops=false"]
@@ -59,19 +61,26 @@ def run(command, **options):
     return result.stdout
 
 
-def target_info(target):
+def target_info(target, standard=None):
     target = re.sub(r"-apple-macos(?=\d)", "-apple-macosx", target)
     match = TARGET.fullmatch(target)
     if not match:
         raise ValueError(f"unsupported Metal target '{target}'")
     osname, major, minor, sim = match.groups()
-    version = int(major)
-    floors = [12, 13, 14, 15, 26, 27] if osname == "macosx" else [15, 16, 17, 18, 26, 27]
-    if version not in floors:
+    floors = (12, 13, 14, 15, 26, 27) if osname == "macosx" else (15, 16, 17, 18, 26, 27)
+    if int(major) not in floors:
         raise ValueError(f"unsupported Metal deployment target {target}")
-    level = sum(version >= v for v in floors) + 3
+    target_index = floors.index(int(major))
+    language = MODES[target_index] if standard is None else STANDARDS.get(standard)
+    if language is None:
+        raise ValueError(f"unsupported Metal language mode '{standard}'")
+    language_index = MODES.index(language)
+    if language_index > target_index:
+        major, minor = str(floors[language_index]), "0"
+        target_index = language_index
+    level = target_index + 4
     triple = f"air64_v2{level}-apple-{osname}{major}.{minor or '0'}.0{sim or ''}"
-    return triple, level
+    return triple, level, language
 
 
 def resolve_binding_indices(source, compiler):
@@ -126,18 +135,7 @@ def native_kernel_ir(entries, compiler, headers, source, flags):
 
 
 def compile_air(args, work):
-    triple, level = target_info(args.target)
-    if args.std is None:
-        default = MODES[level - 4]
-        args.std = f"metal{default[0]}.{default[1]}"
-    std = re.fullmatch(r"(?:(ios|macos)-)?metal(\d+)\.(\d+)", args.std)
-    if not std:
-        raise ValueError(f"unsupported Metal language mode '{args.std}'")
-    language = int(std[2]), int(std[3])
-    if language not in MODES:
-        raise ValueError(f"unsupported Metal language mode '{args.std}'")
-    if std[1] and (std[1] == "macos") != ("macosx" in triple):
-        raise ValueError("Metal standard and deployment platform disagree")
+    triple, level, language = target_info(args.target, args.std)
     source = args.inputs[0]
     for name in ("metal_stdlib", "metal_texture", "metal_simdgroup", "metal_integer", "metal_type_traits", "metal_atomic", "metal_raytracing", "simd/simd.h"):
         header = work / name
@@ -421,7 +419,15 @@ def finalize_air(ir, md, args, work, triple, level, language, entries, qualified
     if args.math_mode == "fast":
         md.add("compile_options", string("air.compile.fast_math_enable"))
     merged = work / "merged.ll"
-    merged.write_text(ir + "\n" + md.emit() + "\n")
+    module_ir = ir + "\n" + md.emit() + "\n"
+    if level == 4:
+        # AIR 2.4 encodes the address space in the pointer type only. This
+        # applies to both stage parameters and pointers inside argument buffers.
+        module_ir = re.sub(
+            r'^(!\d+ = !\{i32 \d+, !"air\.(?:indirect_)?buffer", [^\n]*?), !"air\.address_space", i32 \d+',
+            r"\1", module_ir, flags=re.M,
+        )
+    merged.write_text(module_ir)
     optimized = run([tool("opt"), "-S", *AIR_OPT_FLAGS, "-O2", merged, "-o", "-"]).decode()
     if qualified_methods and "addrspace(4)" in optimized:
         concrete = specialize_memory_copies(optimized)
@@ -597,7 +603,7 @@ def main(argv):
             if any(p.suffix != ".air" for p in args.inputs):
                 raise ValueError("linking requires .air inputs; compile .metal sources with -c")
             data = link(
-                args.inputs, Path(tmp), target_info(args.target)[0] if argv[0] == "metal" else None
+                args.inputs, Path(tmp), target_info(args.target, args.std)[0] if argv[0] == "metal" else None
             )
         atomic_write(args.o, data)
 
