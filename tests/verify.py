@@ -413,10 +413,16 @@ def check(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
-def record_tags(data, pos, limit):
+def record_tags(data, pos, limit, *, public_metadata=False):
+    if not 0 <= pos <= limit - 4 or limit > len(data):
+        raise ValueError("invalid Metal library record bounds")
     (length,) = struct.unpack_from("<I", data, pos)
     end = pos + length
-    if length < 8 or end > limit or data[end - 4 : end] != b"ENDT":
+    # Apple's standalone metallib omits the size field from public-record
+    # lengths. Its metal link driver includes it in the same section.
+    if public_metadata and data[end - 4 : end] != b"ENDT" and data[end : end + 4] == b"ENDT":
+        end += 4
+    if end < pos + 8 or end > limit or data[end - 4 : end] != b"ENDT":
         raise ValueError("invalid Metal library record bounds")
     tags = {}
     pos += 4
@@ -470,7 +476,7 @@ def exports(path, public=False):
         entry = {"type": tags[b"TYPE"][0], "version": list(struct.unpack("<4H", tags[b"VERS"]))}
         if public:
             (offset,) = struct.unpack_from("<Q", tags[b"OFFT"])
-            fields, _ = record_tags(data, public_start + offset, public_start + public_size)
+            fields, _ = record_tags(data, public_start + offset, public_start + public_size, public_metadata=True)
             entry.update(public_fields(fields))
         entries[name] = entry
     if pos != end:

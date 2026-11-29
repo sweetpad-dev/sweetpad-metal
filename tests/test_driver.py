@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -237,6 +238,42 @@ class DriverTests(unittest.TestCase):
                     self.assertEqual(signature(functions), expected)
                     self.invoke("metal", "-target", requested, *flags, "test.air", "-o", "test.metallib")
                     self.assertEqual(set(exports(self.work / "test.metallib")), set(functions))
+
+    def test_apple_linker_public_record_lengths(self):
+        shader = self.work / "public.metal"
+        shader.write_text(
+            "#include <metal_stdlib>\nusing namespace metal;\n"
+            "constant uint variant [[function_constant(0)]];\n"
+            "struct Input { float2 xy [[attribute(0)]]; float weight [[attribute(1)]]; };\n"
+            "vertex float4 public_vertex(Input in [[stage_in]]) "
+            "{ return float4(in.xy, in.weight, float(variant)); }\n"
+            "fragment float4 empty_fragment() { return float4(1); }\n"
+        )
+        self.compile(shader)
+        self.invoke("metallib", "test.air", "-o", "public.metallib")
+        lib = self.work / "public.metallib"
+        expected = exports(lib, public=True)
+        self.assertEqual(set(expected["public_vertex"]["attributes"]), {"xy", "weight"})
+        self.assertIn("variant", expected["public_vertex"]["constants"])
+        self.assertFalse(expected["empty_fragment"]["attributes"])
+
+        # Xcode's standalone metallib excludes the four-byte size field.
+        # Its metal link driver includes it. Offsets and tag payloads agree.
+        data = bytearray(lib.read_bytes())
+        _, _, start, size = struct.unpack_from("<4Q", data, 24)
+        pos = start
+        while pos < start + size:
+            length, = struct.unpack_from("<I", data, pos)
+            self.assertGreaterEqual(length, 8)
+            struct.pack_into("<I", data, pos, length - 4)
+            pos += length
+        self.assertEqual(pos, start + size)
+        lib.write_bytes(data)
+        self.assertEqual(exports(lib, public=True), expected)
+        struct.pack_into("<I", data, start, size + 4)
+        lib.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, "record bounds"):
+            exports(lib, public=True)
 
     def test_xcode_language_mode_spellings(self):
         # Xcode accepts both historical 2.4 spellings on either platform.
