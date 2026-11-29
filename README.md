@@ -1,6 +1,6 @@
 # sweetpad-metal
 
-Offline Metal compiler and library linker for Linux and macOS. Each binary distribution includes patched Clang, LLVM 14 and the Python runtime. Clang lowers supported kernels directly. The Python frontend lowers the remaining source forms, and the linker produces `.metallib` files.
+Offline Metal compiler and library linker for Linux and macOS. Each binary distribution includes patched Clang, LLVM 14 and the Python runtime. The default driver uses native Clang and the Python reference frontend to produce `.metallib` files. Use `--native-only` on both `metal` and `metallib` to select patched Clang, the native AIR finalizer and the native library linker. The pinned suite exercises all nine Metal function kinds. [Native compiler coverage](coverage/native.md)
 
 Extract the archive for your host and add its `bin` directory to `PATH`. Both commands work with the tools in that archive. [Linux and macOS downloads](https://github.com/sweetpad-dev/sweetpad-metal/releases)
 

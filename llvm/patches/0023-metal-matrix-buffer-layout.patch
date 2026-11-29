@@ -1,0 +1,153 @@
+diff --git a/clang/lib/CodeGen/CGMetal.cpp b/clang/lib/CodeGen/CGMetal.cpp
+--- a/clang/lib/CodeGen/CGMetal.cpp
++++ b/clang/lib/CodeGen/CGMetal.cpp
+@@ -63,6 +63,37 @@
+     return RD ? RD->getDefinition() : nullptr;
+   }
+ 
++  static const ClassTemplateSpecializationDecl *matrixType(QualType T) {
++    const auto *RD = record(T);
++    const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(RD);
++    if (!Spec || !Spec->getIdentifier() || Spec->getName() != "matrix")
++      return nullptr;
++    const auto *NS = dyn_cast<NamespaceDecl>(Spec->getDeclContext());
++    if (!NS || !NS->getParent()->isTranslationUnit() || NS->getName() != "metal")
++      return nullptr;
++    const auto &Args = Spec->getTemplateArgs();
++    if (Args.size() != 3 || Args[0].getKind() != TemplateArgument::Type ||
++        Args[1].getKind() != TemplateArgument::Integral || Args[2].getKind() != TemplateArgument::Integral)
++      return nullptr;
++    auto Fields = Spec->fields();
++    if (Fields.empty() || std::next(Fields.begin()) != Fields.end())
++      return nullptr;
++    const FieldDecl *Columns = *Fields.begin();
++    const auto *Array = Spec->getASTContext().getAsConstantArrayType(Columns->getType());
++    const auto *Vector = Array ? Array->getElementType()->getAs<VectorType>() : nullptr;
++    if (!Vector || Columns->getName() != "columns" ||
++        Args[1].getAsIntegral().getLimitedValue() != Array->getSize().getLimitedValue() ||
++        Args[2].getAsIntegral().getLimitedValue() != Vector->getNumElements() ||
++        !Spec->getASTContext().hasSameUnqualifiedType(Args[0].getAsType(), Vector->getElementType()))
++      return nullptr;
++    return Spec;
++  }
++
++  // Matrix columns are one numeric AIR field, even inside a nested buffer record.
++  static const CXXRecordDecl *storageRecord(QualType T) {
++    return matrixType(T) ? nullptr : record(T);
++  }
++
+   static bool isMetalAtomic(const CXXRecordDecl *RD) {
+     const auto *NS = dyn_cast<NamespaceDecl>(RD->getDeclContext());
+     return NS && NS->getParent()->isTranslationUnit() && NS->getName() == "metal" &&
+@@ -70,6 +101,11 @@
+   }
+ 
+   std::string typeName(QualType T) const {
++    if (const auto *Matrix = matrixType(T)) {
++      const auto &Args = Matrix->getTemplateArgs();
++      return typeName(Args[0].getAsType()) + std::to_string(Args[1].getAsIntegral().getZExtValue()) +
++             "x" + std::to_string(Args[2].getAsIntegral().getZExtValue());
++    }
+     if (const auto *RD = record(T)) {
+       if (RD->getIdentifier()) {
+         if (isMetalAtomic(RD))
+@@ -125,7 +161,7 @@
+       unsigned AS = AST.getTargetAddressSpace(E);
+       return (AS == 1 || AS == 2) && !E->isPointerType() && supported(E, Seen);
+     }
+-    const auto *RD = record(T);
++    const auto *RD = storageRecord(T);
+     if (typeName(T).empty() || T->isIncompleteType())
+       return false;
+     if (!RD || !Seen.insert(RD).second)
+@@ -148,7 +184,7 @@
+     for (const auto *F : RD->fields()) {
+       uint64_t Count;
+       QualType E = arrayElement(F->getType(), Count);
+-      if (E->isPointerType() || (record(E) && isIndirect(record(E))))
++      if (E->isPointerType() || (storageRecord(E) && isIndirect(storageRecord(E))))
+         return true;
+     }
+     return false;
+@@ -161,7 +197,7 @@
+     for (const auto *F : RD->fields()) {
+       uint64_t Count;
+       QualType E = arrayElement(F->getType(), Count);
+-      Span += (Count ? Count : 1) * (record(E) ? idSpan(record(E)) : 1);
++      Span += (Count ? Count : 1) * (storageRecord(E) ? idSpan(storageRecord(E)) : 1);
+     }
+     return Span;
+   }
+@@ -174,7 +210,7 @@
+     unsigned AS = AST.getTargetAddressSpace(E);
+     Out.append({text(AS == 2 || E.isConstQualified() ? "air.read" : "air.read_write"),
+                 text("air.address_space"), number(AS)});
+-    if (const auto *RD = record(E))
++    if (const auto *RD = storageRecord(E))
+       Out.append({text("air.struct_type_info"), layout(RD, isIndirect(RD))});
+     Out.append({text("air.arg_type_size"), number(AST.getTypeSizeInChars(E).getQuantity()),
+                 text("air.arg_type_align_size"), number(AST.getTypeAlignInChars(E).getQuantity())});
+@@ -193,7 +229,7 @@
+     for (const auto *F : RD->fields()) {
+       uint64_t Count;
+       QualType E = arrayElement(F->getType(), Count);
+-      const auto *Nested = record(E);
++      const auto *Nested = storageRecord(E);
+       QualType Value = E->isPointerType() ? E->getPointeeType() : E;
+       auto *Type = text(typeName(Value));
+       auto *Name = text(F->getName());
+@@ -209,7 +245,7 @@
+       } else {
+         SmallVector<llvm::Metadata *, 16> Arg{number(F->getFieldIndex())};
+         if (E->isPointerType()) {
+-          const auto *Target = record(Value);
++          const auto *Target = storageRecord(Value);
+           Arg.push_back(text(Target && isIndirect(Target) ? "air.indirect_buffer" : "air.buffer"));
+           location(Arg, ID);
+           bufferDetails(Arg, Value);
+@@ -258,7 +294,7 @@
+     llvm::SmallPtrSet<const CXXRecordDecl *, 8> Seen;
+     if ((AS != 1 && AS != 2) || E->isPointerType() || !supported(E, Seen))
+       return false;
+-    if (const auto *RD = record(E))
++    if (const auto *RD = storageRecord(E))
+       if (isIndirect(RD))
+         Out[1] = text("air.indirect_buffer");
+     bufferDetails(Out, E);
+diff --git a/clang/lib/Frontend/InitPreprocessor.cpp b/clang/lib/Frontend/InitPreprocessor.cpp
+--- a/clang/lib/Frontend/InitPreprocessor.cpp
++++ b/clang/lib/Frontend/InitPreprocessor.cpp
+@@ -458,8 +458,10 @@
+   // OpenCL v1.0/1.1 s6.9, v1.2/2.0 s6.10: Preprocessor Directives and Macros.
+   if (LangOpts.Metal) {
+     Builder.defineMacro("__SWEETPAD_METAL__", "1");
+-    if (!LangOpts.OpenCL)
++    if (!LangOpts.OpenCL) {
+       Builder.defineMacro("__SWEETPAD_METAL_THREAD_KEYWORD__", "1");
++      Builder.defineMacro("__SWEETPAD_METAL_MATRIX__", "1");
++    }
+   }
+ 
+   if (LangOpts.OpenCL) {
+diff --git a/clang/test/CodeGen/sweetpad-metal-matrix-storage.metal b/clang/test/CodeGen/sweetpad-metal-matrix-storage.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-matrix-storage.metal
+@@ -0,0 +1,17 @@
++// RUN: %clang -target spir64 -x metal -O1 -S -emit-llvm %s -o - | FileCheck %s
++
++#define device __attribute__((address_space(1)))
++namespace metal {
++template<class T, int C, int R> struct matrix {
++  using column = T __attribute__((ext_vector_type(R)));
++  column columns[C];
++};
++}
++using float2x3 = metal::matrix<float, 2, 3>;
++struct Block { float2x3 transform; unsigned tag; };
++kernel void process(device Block &block [[buffer(0)]]) {
++  block.transform.columns[1][2] = float(block.tag);
++}
++// CHECK: !"air.buffer_size", i32 48
++// CHECK: !"air.struct_type_info", ![[LAYOUT:[0-9]+]]
++// CHECK: ![[LAYOUT]] = !{i32 0, i32 32, i32 0, !"float2x3", !"transform", i32 32, i32 4, i32 0, !"uint", !"tag"}

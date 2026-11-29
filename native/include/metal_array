@@ -1,0 +1,20 @@
+#ifndef SWEETPAD_METAL_ARRAY
+#define SWEETPAD_METAL_ARRAY
+
+#include <metal_address_spaces>
+
+namespace metal {
+template<class T, __SIZE_TYPE__ N> struct array {
+    T __elems[N ? N : 1];
+    static constexpr __SIZE_TYPE__ size() { return N; }
+
+    thread T &operator[](__SIZE_TYPE__ i) thread { return __elems[i]; }
+    const thread T &operator[](__SIZE_TYPE__ i) const thread { return __elems[i]; }
+    device T &operator[](__SIZE_TYPE__ i) device { return __elems[i]; }
+    const device T &operator[](__SIZE_TYPE__ i) const device { return __elems[i]; }
+    constant T &operator[](__SIZE_TYPE__ i) constant { return __elems[i]; }
+    threadgroup T &operator[](__SIZE_TYPE__ i) threadgroup { return __elems[i]; }
+    const threadgroup T &operator[](__SIZE_TYPE__ i) const threadgroup { return __elems[i]; }
+};
+}
+#endif

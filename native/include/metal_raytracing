@@ -3,6 +3,7 @@
 
 #ifndef SWEETPAD_TRANSLATED_RAY
 #include <metal_stdlib>
+#ifndef SWEETPAD_METAL_MATRIX
 namespace metal {
 using float3 = float __attribute__((ext_vector_type(3)));
 struct float4x3 {
@@ -11,6 +12,7 @@ struct float4x3 {
     const float3 &operator[](unsigned column) const { return columns[column]; }
 };
 }
+#endif
 #endif
 
 struct _instance_acceleration_structure_t;

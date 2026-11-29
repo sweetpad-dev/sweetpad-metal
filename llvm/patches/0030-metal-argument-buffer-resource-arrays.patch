@@ -1,0 +1,349 @@
+diff --git a/clang/include/clang/Basic/Attr.td b/clang/include/clang/Basic/Attr.td
+--- a/clang/include/clang/Basic/Attr.td
++++ b/clang/include/clang/Basic/Attr.td
+@@ -1280,6 +1280,15 @@
+   let Documentation = [Undocumented];
+ }
+ 
++def MetalArgumentID : InheritableAttr {
++  let Spellings = [CXX11<"", "id", 2>];
++  let Subjects = SubjectList<[Field], ErrorDiag>;
++  let LangOpts = [Metal];
++  let Args = [ExprArgument<"Index">];
++  let TemplateDependent = 1;
++  let Documentation = [Undocumented];
++}
++
+ def MetalFunctionConstant : InheritableAttr {
+   let Spellings = [CXX11<"", "function_constant", 2>];
+   let Subjects = SubjectList<[Var], ErrorDiag>;
+diff --git a/clang/include/clang/Basic/BuiltinsMetalTexels.def b/clang/include/clang/Basic/BuiltinsMetalTexels.def
+--- a/clang/include/clang/Basic/BuiltinsMetalTexels.def
++++ b/clang/include/clang/Basic/BuiltinsMetalTexels.def
+@@ -35,6 +35,20 @@
+ METAL_INTEGER_TEXELS(u16, "Us", "u.v4i16")
+ #undef METAL_INTEGER_TEXELS
+ 
++#define METAL_ARRAY_TEXELS(ID, TYPE, AIR) \
++  METAL_TEXEL(__builtin_metal_read_2d_array_##ID, "E4" TYPE "v*1v*2E2UiUiE2iUiUi", "struct._texture_2d_array_t", "air.read_texture_2d_array." AIR) \
++  METAL_TEXEL(__builtin_metal_read_2d_array_i16_##ID, "E4" TYPE "v*1v*2E2UsUsE2sUsUi", "struct._texture_2d_array_t", "air.read_texture_2d_array.i16." AIR) \
++  METAL_TEXEL(__builtin_metal_sample_2d_array_##ID, "E4" TYPE "v*1v*2E2fUibE2ibffUi", "struct._texture_2d_array_t", "air.sample_texture_2d_array." AIR) \
++  METAL_TEXEL(__builtin_metal_sample_grad_2d_array_##ID, "E4" TYPE "v*1v*2E2fUiE2fE2ffbE2iUi", "struct._texture_2d_array_t", "air.sample_texture_2d_array_grad." AIR) \
++  METAL_TEXEL(__builtin_metal_gather_2d_array_##ID, "E4" TYPE "v*1v*2E2fUibE2iUiUi", "struct._texture_2d_array_t", "air.gather_texture_2d_array." AIR)
++METAL_ARRAY_TEXELS(f32, "f", "v4f32")
++METAL_ARRAY_TEXELS(f16, "x", "v4f16")
++METAL_ARRAY_TEXELS(i32, "i", "s.v4i32")
++METAL_ARRAY_TEXELS(u32, "Ui", "u.v4i32")
++METAL_ARRAY_TEXELS(i16, "s", "s.v4i16")
++METAL_ARRAY_TEXELS(u16, "Us", "u.v4i16")
++#undef METAL_ARRAY_TEXELS
++
+ METAL_TEXEL(__builtin_metal_sample_depth_2d, "fv*1v*2UiE2fbE2ibffUi", "struct._depth_2d_t", "air.sample_depth_2d.f32")
+ METAL_TEXEL(__builtin_metal_sample_depth_2d_grad, "fv*1v*2UiE2fE2fE2ffbE2iUi", "struct._depth_2d_t", "air.sample_depth_2d_grad.f32")
+ METAL_TEXEL(__builtin_metal_sample_compare_depth_2d, "fv*1v*2UiE2ffbE2ibffUi", "struct._depth_2d_t", "air.sample_compare_depth_2d.f32")
+diff --git a/clang/lib/CodeGen/CGMetal.cpp b/clang/lib/CodeGen/CGMetal.cpp
+--- a/clang/lib/CodeGen/CGMetal.cpp
++++ b/clang/lib/CodeGen/CGMetal.cpp
+@@ -40,7 +40,7 @@
+     return {};
+   StringRef Name = RD->getName();
+   if (!Ray && Name != "sampler" && Name != "texture2d" &&
+-      Name != "texture2d_ms" && Name != "texture2d_ms_array" &&
++      Name != "texture2d_array" && Name != "texture2d_ms" && Name != "texture2d_ms_array" &&
+       Name != "depth2d" && Name != "depth2d_array" && Name != "depthcube" && Name != "depthcube_array")
+     return {};
+   return Field->getType();
+@@ -90,9 +90,58 @@
+     return Spec;
+   }
+ 
+-  // Matrices and packed vectors occupy one numeric field in AIR buffer metadata.
++  static const ClassTemplateSpecializationDecl *metalArray(QualType T) {
++    const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(record(T));
++    const auto *NS = Spec ? dyn_cast<NamespaceDecl>(Spec->getDeclContext()) : nullptr;
++    if (!NS || !NS->getParent()->isTranslationUnit() || NS->getName() != "metal" ||
++        !Spec->getIdentifier() || Spec->getName() != "array")
++      return nullptr;
++    const auto &Args = Spec->getTemplateArgs();
++    return Args.size() == 2 && Args[0].getKind() == TemplateArgument::Type &&
++                   Args[1].getKind() == TemplateArgument::Integral ? Spec : nullptr;
++  }
++
++  struct ResourceType {
++    StringRef Kind, Access;
++    std::string Name;
++    uint64_t Width;
++  };
++  llvm::Optional<ResourceType> resource(QualType T) const {
++    const auto *Array = metalArray(T);
++    uint64_t Width = 1;
++    if (Array) {
++      const auto &Args = Array->getTemplateArgs();
++      T = Args[0].getAsType();
++      Width = Args[1].getAsIntegral().getLimitedValue();
++    }
++    if (getMetalResourceHandle(T).isNull() || Width == 0)
++      return llvm::None;
++    const auto *RD = record(T);
++    ResourceType R{"sampler", "", "sampler", Width};
++    if (RD->getName() != "sampler") {
++      const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
++      if (!Spec || Spec->getTemplateArgs().size() != 2)
++        return llvm::None;
++      const auto &Args = Spec->getTemplateArgs();
++      if (Args[0].getKind() != TemplateArgument::Type || Args[1].getKind() != TemplateArgument::Integral)
++        return llvm::None;
++      static const StringRef Accesses[] = {"sample", "read", "write", "read_write"};
++      unsigned Access = Args[1].getAsIntegral().getLimitedValue(4);
++      if (Access >= 4)
++        return llvm::None;
++      R.Kind = "texture";
++      R.Access = Accesses[Access];
++      R.Name = (Spec->getName() + "<" + typeName(Args[0].getAsType()) + ", " + R.Access + ">").str();
++    }
++    if (Array)
++      R.Name = "array<" + R.Name + ", " + std::to_string(Width) + ">";
++    return R;
++  }
++
++  // The runtime sees these values as one field even though their C++ headers
++  // use standard-layout wrappers for their storage.
+   const CXXRecordDecl *storageRecord(QualType T) const {
+-    return matrixType(T) || !getMetalUnpackedType(AST, T).isNull() ? nullptr : record(T);
++    return matrixType(T) || !getMetalUnpackedType(AST, T).isNull() || resource(T) ? nullptr : record(T);
+   }
+ 
+   static bool isMetalAtomic(const CXXRecordDecl *RD) {
+@@ -110,6 +159,10 @@
+       return typeName(Args[0].getAsType()) + std::to_string(Args[1].getAsIntegral().getZExtValue()) +
+              "x" + std::to_string(Args[2].getAsIntegral().getZExtValue());
+     }
++    if (auto R = resource(T))
++      return R->Name;
++    if (metalArray(T))
++      return "metal::array";
+     if (const auto *RD = record(T)) {
+       if (RD->getIdentifier()) {
+         if (isMetalAtomic(RD))
+@@ -198,11 +251,12 @@
+     // Resource wrappers and foreign C++ layouts have separate AIR representations.
+     if (RD->isUnion() || !RD->isStandardLayout() || !RD->isTriviallyCopyable() ||
+         RD->getNumBases() || RD->field_empty() ||
+-        (!RD->getDeclContext()->isTranslationUnit() && !isMetalAtomic(RD)))
++        (!RD->getDeclContext()->isTranslationUnit() && !isMetalAtomic(RD) && !metalArray(T)))
+       return false;
+     for (const auto *F : RD->fields()) {
+       uint64_t Count;
+-      if (!F->getIdentifier() || F->isBitField() || F->hasAttrs() ||
++      if (!F->getIdentifier() || F->isBitField() ||
++          !llvm::all_of(F->attrs(), [](const Attr *A) { return isa<MetalArgumentIDAttr>(A); }) ||
+           !supported(arrayElement(F->getType(), Count), Seen))
+         return false;
+     }
+@@ -213,7 +267,8 @@
+     for (const auto *F : RD->fields()) {
+       uint64_t Count;
+       QualType E = arrayElement(F->getType(), Count);
+-      if (E->isPointerType() || (storageRecord(E) && isIndirect(storageRecord(E))))
++      if (F->hasAttr<MetalArgumentIDAttr>() || E->isPointerType() || resource(E) ||
++          (storageRecord(E) && isIndirect(storageRecord(E))))
+         return true;
+     }
+     return false;
+@@ -221,18 +276,37 @@
+ 
+   // A nested value consumes its members' resource IDs. A pointer consumes one
+   // even when its pointee belongs to the same recursive record.
+-  uint64_t idSpan(const CXXRecordDecl *RD) const {
+-    uint64_t Span = 0;
+-    for (const auto *F : RD->fields()) {
+-      uint64_t Count;
+-      QualType E = arrayElement(F->getType(), Count);
+-      Span += (Count ? Count : 1) * (storageRecord(E) ? idSpan(storageRecord(E)) : 1);
+-    }
+-    return Span;
+-  }
+-
+-  void location(Fields &Out, uint64_t Index) const {
+-    Out.append({text("air.location_index"), number(Index), number(1)});
++  struct SlotRange { uint64_t Begin, End; };
++  llvm::Optional<SlotRange> fieldSlots(const FieldDecl *F, uint64_t Next) const {
++    uint64_t Index = Next, Count;
++    if (const auto *Attr = F->getAttr<MetalArgumentIDAttr>()) {
++      auto I = Attr->getIndex()->getIntegerConstantExpr(AST);
++      if (!I || I->isNegative() || I->getActiveBits() > 32)
++        return llvm::None;
++      Index = I->getZExtValue();
++    }
++    if (Index < Next || Index >= (uint64_t(1) << 32))
++      return llvm::None;
++    QualType E = arrayElement(F->getType(), Count);
++    uint64_t Width = 1;
++    if (auto R = resource(E)) {
++      Width = R->Width;
++    } else if (const auto *Nested = storageRecord(E)) {
++      Width = 0;
++      for (const auto *Member : Nested->fields()) {
++        auto Range = fieldSlots(Member, Width);
++        if (!Range) return llvm::None;
++        Width = Range->End;
++      }
++    }
++    Count = Count ? Count : 1;
++    if (Width > ((uint64_t(1) << 32) - Index) / Count)
++      return llvm::None;
++    return SlotRange{Index, Index + Width * Count};
++  }
++
++  void location(Fields &Out, uint64_t Index, uint64_t Width = 1) const {
++    Out.append({text("air.location_index"), number(Index), number(Width)});
+   }
+ 
+   void bufferDetails(Fields &Out, QualType E) {
+@@ -254,7 +328,7 @@
+     Cache[RD].reset(Forward.get());
+     const ASTRecordLayout &Storage = AST.getASTRecordLayout(RD);
+     SmallVector<llvm::Metadata *, 32> Out;
+-    uint64_t ID = 0;
++    uint64_t Next = 0;
+     for (const auto *F : RD->fields()) {
+       uint64_t Count;
+       QualType E = arrayElement(F->getType(), Count);
+@@ -268,12 +342,24 @@
+                   number(AST.getTypeSizeInChars(E).getQuantity()), number(Count), Type, Name});
+       if (!IsArgument)
+         continue;
++      auto Range = fieldSlots(F, Next);
++      if (!Range) {
++        CGM.Error(F->getLocation(), "cannot assign resource locations to argument buffer");
++        continue;
++      }
++      uint64_t ID = Range->Begin;
++      Next = Range->End;
+       Out.push_back(text("air.indirect_argument"));
+       if (Nested) {
+         Out.push_back(number(ID));
+       } else {
+         SmallVector<llvm::Metadata *, 16> Arg{number(F->getFieldIndex())};
+-        if (E->isPointerType()) {
++        if (auto R = resource(E)) {
++          Arg.push_back(text(("air." + R->Kind).str()));
++          location(Arg, ID, R->Width);
++          if (!R->Access.empty())
++            Arg.push_back(text(("air." + R->Access).str()));
++        } else if (E->isPointerType()) {
+           const auto *Target = storageRecord(Value);
+           Arg.push_back(text(Target && isIndirect(Target) ? "air.indirect_buffer" : "air.buffer"));
+           location(Arg, ID);
+@@ -285,7 +371,6 @@
+         Arg.append({text("air.arg_type_name"), Type, text("air.arg_name"), Name});
+         Out.push_back(llvm::MDNode::get(C, Arg));
+       }
+-      ID += (Count ? Count : 1) * (Nested ? idSpan(Nested) : 1);
+     }
+     Forward->replaceAllUsesWith(llvm::MDNode::get(C, Out));
+     return Cache[RD].get();
+@@ -297,24 +382,17 @@
+   explicit MetalBufferLayout(CodeGenModule &CGM)
+       : CGM(CGM), AST(CGM.getContext()), C(CGM.getLLVMContext()) {}
+ 
++  uint64_t resourceWidth(QualType Ty) const {
++    auto R = resource(Ty);
++    return R ? R->Width : 1;
++  }
+   bool describeTextureOrSampler(Fields &Out, StringRef Kind, QualType Ty, std::string &Name) {
+-    if (getMetalResourceHandle(Ty).isNull())
++    auto R = resource(Ty);
++    if (!R || R->Kind != Kind)
+       return false;
+-    const auto *RD = Ty->getAsCXXRecordDecl();
+-    if (Kind == "sampler") {
+-      Name = "sampler";
+-      return RD->getName() == Name;
+-    }
+-    const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
+-    if (!Spec || Spec->getTemplateArgs().size() != 2)
+-      return false;
+-    const auto &Args = Spec->getTemplateArgs();
+-    static const StringRef Accesses[] = {"sample", "read", "write", "read_write"};
+-    unsigned Access = Args[1].getAsIntegral().getZExtValue();
+-    if (Access >= 4)
+-      return false;
+-    Out.push_back(text(("air." + Accesses[Access]).str()));
+-    Name = (Spec->getName() + "<" + typeName(Args[0].getAsType()) + ", " + Accesses[Access] + ">").str();
++    Name = R->Name;
++    if (!R->Access.empty())
++      Out.push_back(text(("air." + R->Access).str()));
+     return true;
+   }
+ 
+@@ -396,7 +474,7 @@
+       Fields.append({Text("air.buffer_size"),
+                      I32(AST.getTypeSizeInChars(Ty->getPointeeType()).getQuantity())});
+     }
+-    Fields.append({Text("air.location_index"), I32(A->getIndex()), I32(1)});
++    Fields.append({Text("air.location_index"), I32(A->getIndex()), I32(Buffers.resourceWidth(Ty))});
+     if (Kind == "texture" || Kind == "sampler") {
+       if (!Buffers.describeTextureOrSampler(Fields, Kind, Ty, TypeName))
+         return;
+@@ -625,7 +703,7 @@
+           return;
+         Fields.append({Text("air.buffer_size"), Number(AST.getTypeSizeInChars(Ty->getPointeeType()).getQuantity())});
+       }
+-      Fields.append({Text("air.location_index"), Number(A->getIndex()), Number(1)});
++      Fields.append({Text("air.location_index"), Number(A->getIndex()), Number(Buffers.resourceWidth(Ty))});
+       if (Kind == "texture" || Kind == "sampler") {
+         if (!Buffers.describeTextureOrSampler(Fields, Kind, Ty, Type))
+           return;
+diff --git a/clang/lib/Sema/SemaDeclAttr.cpp b/clang/lib/Sema/SemaDeclAttr.cpp
+--- a/clang/lib/Sema/SemaDeclAttr.cpp
++++ b/clang/lib/Sema/SemaDeclAttr.cpp
+@@ -8554,6 +8554,23 @@
+     D->addAttr(A);
+     break;
+   }
++  case ParsedAttr::AT_MetalArgumentID: {
++    Expr *Index = AL.getArgAsExpr(0);
++    if (!Index->isValueDependent() && !Index->isTypeDependent()) {
++      auto Value = Index->getIntegerConstantExpr(S.Context);
++      if (!Value) {
++        S.Diag(AL.getLoc(), diag::err_attribute_argument_type) << AL << AANT_ArgumentIntegerConstant;
++        break;
++      }
++      if (Value->isNegative() || Value->getActiveBits() > 32) {
++        S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++               "'id' attribute parameter is out of bounds: must be between 0 and 4294967295"));
++        break;
++      }
++    }
++    D->addAttr(::new (S.Context) MetalArgumentIDAttr(S.Context, AL, Index));
++    break;
++  }
+   case ParsedAttr::AT_MetalFunctionConstant: {
+     auto *Var = cast<VarDecl>(D);
+     QualType Ty = Var->getType();
+diff --git a/clang/test/CodeGen/sweetpad-metal-argument-tables.metal b/clang/test/CodeGen/sweetpad-metal-argument-tables.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-argument-tables.metal
+@@ -0,0 +1,20 @@
++// RUN: %clang -target spir64 -x metal -O1 -S -emit-llvm %s -o - | FileCheck %s
++// RUN: %clang -target spir64 -x metal -DINVALID -fsyntax-only -Xclang -verify %s
++#define constant const __attribute__((address_space(2)))
++#define device __attribute__((address_space(1)))
++using uint = unsigned;
++#ifdef INVALID
++struct Bad { uint o [[id(-1)]]; }; // expected-error {{'id' attribute parameter is out of bounds}}
++struct TooLarge { uint o [[id(4294967296ULL)]]; }; // expected-error {{'id' attribute parameter is out of bounds}}
++#else
++template<uint I> struct Pair {uint first [[id(I)]]; uint next;};
++struct Table {Pair<2> values [[id(3)]]; constant uint *offsets [[id(8)]][2]; uint last;};
++kernel void inspect(constant Table &table [[buffer(0)]], device uint &out [[buffer(1)]]) {
++  out = table.values.first + table.offsets[1][0] + table.last;
++}
++// CHECK-DAG: !"air.indirect_buffer"
++// CHECK-DAG: !"air.indirect_constant", !"air.location_index", i32 2, i32 1
++// CHECK-DAG: !"air.indirect_constant", !"air.location_index", i32 3, i32 1
++// CHECK-DAG: !"air.buffer", !"air.location_index", i32 8, i32 1
++// CHECK-DAG: !"air.indirect_constant", !"air.location_index", i32 10, i32 1
++#endif

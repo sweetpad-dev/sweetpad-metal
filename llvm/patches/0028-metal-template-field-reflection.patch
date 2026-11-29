@@ -1,0 +1,62 @@
+diff --git a/clang/lib/CodeGen/CGMetal.cpp b/clang/lib/CodeGen/CGMetal.cpp
+--- a/clang/lib/CodeGen/CGMetal.cpp
++++ b/clang/lib/CodeGen/CGMetal.cpp
+@@ -150,6 +150,31 @@
+     }
+   }
+ 
++  std::string fieldTypeName(const FieldDecl *Field, QualType Value) const {
++    // A field written with a template type parameter retains the substituted
++    // record specialization in reflection. An explicitly written record field
++    // (including a typedef) reflects the primary record name.
++    if (isa_and_nonnull<ClassTemplateSpecializationDecl>(storageRecord(Value))) {
++      const auto *Owner = dyn_cast<CXXRecordDecl>(Field->getParent());
++      const auto *Pattern = Owner ? Owner->getTemplateInstantiationPattern() : nullptr;
++      if (Pattern && Pattern->hasDefinition()) {
++        for (const auto *Original : Pattern->getDefinition()->fields()) {
++          if (Original->getIdentifier() != Field->getIdentifier()) continue;
++          QualType Written = Original->getType();
++          while (const auto *Array = AST.getAsArrayType(Written))
++            Written = Array->getElementType();
++          if (Written->isTemplateTypeParmType()) {
++            PrintingPolicy Policy(AST.getPrintingPolicy());
++            Policy.SuppressTagKeyword = true;
++            return Value.getCanonicalType().getUnqualifiedType().getAsString(Policy);
++          }
++          break;
++        }
++      }
++    }
++    return typeName(Value);
++  }
++
+   QualType arrayElement(QualType T, uint64_t &Count) const {
+     Count = 0;
+     while (const auto *A = AST.getAsConstantArrayType(T)) {
+@@ -235,7 +260,7 @@
+       QualType E = arrayElement(F->getType(), Count);
+       const auto *Nested = storageRecord(E);
+       QualType Value = E->isPointerType() ? E->getPointeeType() : E;
+-      auto *Type = text(typeName(Value));
++      auto *Type = text(fieldTypeName(F, Value));
+       auto *Name = text(F->getName());
+       if (Nested)
+         Out.append({text("air.struct_type_info"), layout(Nested, IsArgument)});
+diff --git a/clang/test/CodeGen/sweetpad-metal-dependent-field-names.metal b/clang/test/CodeGen/sweetpad-metal-dependent-field-names.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-dependent-field-names.metal
+@@ -0,0 +1,13 @@
++// RUN: %clang -target spir64 -x metal -O1 -S -emit-llvm %s -o - | FileCheck %s
++#define device __attribute__((address_space(1)))
++template<class T, unsigned N> struct Item { T v[N]; };
++using Alias = Item<unsigned,2>;
++template<class T> struct Members { T direct; T array[2]; Alias alias; Item<unsigned,2> written; };
++struct Storage { Members<Alias> outer; };
++kernel void inspect(device Storage &data [[buffer(0)]]) {
++  data.outer.direct.v[1] += data.outer.array[1].v[0] + data.outer.alias.v[0] + data.outer.written.v[1];
++}
++// CHECK: !"Item<unsigned int, 2>", !"direct"
++// CHECK-SAME: !"Item<unsigned int, 2>", !"array"
++// CHECK-SAME: !"Item", !"alias"
++// CHECK-SAME: !"Item", !"written"

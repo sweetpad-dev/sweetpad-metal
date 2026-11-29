@@ -9,6 +9,7 @@ import re
 import subprocess
 import struct
 
+import comaps
 from verify import exports, record_tags, build_evidence
 
 TOKENS = re.compile(r'!"((?:[^"\\]|\\.)*)"|!(\d+)|i\d+ (-?\d+)')
@@ -18,12 +19,55 @@ RESOURCE = {"air.buffer", "air.indirect_buffer", "air.texture", "air.sampler", "
             "air.intersection_function_table", "air.imageblock", "air.imageblock_data"}
 
 
-def registration(ir, function):
+def metadata_operands(text):
+    """Split an LLVM tuple while preserving nested types and quoted strings."""
+    depth = start = 0
+    quoted = escaped = False
+    for index, char in enumerate(text):
+        if quoted:
+            if char == '"' and not escaped:
+                quoted = False
+            escaped = char == '\\' and not escaped
+        elif char == '"':
+            quoted = True
+            escaped = False
+        elif char in '([{<':
+            depth += 1
+        elif char in ')]}>':
+            depth -= 1
+        elif char == ',' and depth == 0:
+            yield text[start:index].strip()
+            start = index + 1
+    if text[start:].strip():
+        yield text[start:].strip()
+
+
+def stage_properties(ir, nodes, operands):
+    def value(operand, ancestors):
+        if match := re.fullmatch(r'!(\d+)', operand):
+            key = match[1]
+            if key in ancestors:
+                return {"recursiveAncestor": len(ancestors) - ancestors.index(key)}
+            return [value(part, (*ancestors, key)) for part in metadata_operands(nodes[key])]
+        if match := re.fullmatch(r'(.+?) @([\w.$-]+)', operand):
+            # Stitching helpers are private. Compare the callable ABI, including
+            # whether the library contains the definition the GPU will invoke.
+            name = re.escape(match[2])
+            return {"functionType": match[1],
+                    "defined": bool(re.search(r'^define [^\n]*?@' + name + r'\(', ir, re.M))}
+        if operand.startswith('!"') and operand.endswith('"'):
+            return operand[2:-1]
+        return operand
+
+    return [value(operand, ()) for operand in operands]
+
+
+def registration(ir, function, *, full=False):
     nodes = dict(re.findall(r"^!(\d+) = !\{(.*)\}$", ir, re.M))
     groups = re.findall(r"^!air\.(" + STAGES + r") = !\{([^}]*)\}", ir, re.M)
     for stage, refs in groups:
         for entry in re.findall(r"!(\d+)", refs):
-            match = re.search(r'@' + re.escape(function) + r', !\d+, !(\d+)', nodes[entry])
+            match = re.search(r'@' + re.escape(function) + r', !(\d+), !(\d+)', nodes[entry])
             if match:
                 break
         else:
@@ -40,9 +84,19 @@ def registration(ir, function):
             elements.append(expand(ref, (*ancestors, key)) if ref else int(number) if number else text)
         return elements
 
+    inputs = expand(match[2])
+    if full:
+        interface = {"stage": stage, "outputs": expand(match[1]), "inputs": inputs}
+        trailing = nodes[entry][match.end():].lstrip()
+        if trailing:
+            interface["attributes"] = stage_properties(ir, nodes, metadata_operands(trailing.removeprefix(',')))
+        return interface
+    return resource_registration(stage, inputs)
+
+
+def resource_registration(stage, inputs):
     resources = []
-    for arg_id in re.findall(r"!(\d+)", nodes[match[1]]):
-        fields = expand(arg_id)
+    for fields in inputs:
         if len(fields) < 2 or not (fields[1] in RESOURCE or "air.location_index" in fields and
                                     fields[1] not in {"air.vertex_input", "air.fragment_input"}):
             continue
@@ -58,7 +112,7 @@ def registration(ir, function):
     return {"stage": stage, "resources": sorted(resources, key=lambda row: json.dumps(row, sort_keys=True))}
 
 
-def extract(tool, root, relative):
+def extract(tool, root, relative, *, full=False):
     result = {}
     for offset in range(0, len(relative), 24):
         batch = relative[offset:offset + 24]
@@ -66,7 +120,7 @@ def extract(tool, root, relative):
         modules = re.split(r'^(.+?):\s*file format metallib\s*$', dump, flags=re.M)
         for path, contents in zip(modules[1::2], modules[2::2]):
             records = re.split(r'^0x[0-9a-fA-F]+ -- ([^:\n]+):\s*$', contents, flags=re.M)
-            functions = {name: registration(ir, name) for name, ir in zip(records[1::2], records[2::2])}
+            functions = {name: registration(ir, name, full=full) for name, ir in zip(records[1::2], records[2::2])}
             if set(functions) != set(exports(root / path)):
                 raise ValueError(f"{path}: disassembly disagrees with the public export table")
             result[path] = functions
@@ -90,12 +144,16 @@ def signature(functions):
     return hashlib.sha256(json.dumps(functions, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def export_signature(path, version):
+def normalized_exports(path, version):
     table = exports(path, public=True)
     for fn in table.values():
         if fn["version"][2:] == list(map(int, version.split("."))):
             fn["version"] = fn["version"][:2] + ["selected MSL"]
-    return signature(table)
+    return table
+
+
+def export_signature(path, version):
+    return signature(normalized_exports(path, version))
 
 
 def index_key(name):
@@ -109,18 +167,34 @@ def write_oracle(root, output):
     if report["compiler"] != "xcode":
         raise ValueError("only the pinned Xcode build can produce a registration baseline")
     tool = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--find", "metal-objdump"], text=True).strip()
-    index, interfaces = {}, {}
-    for name, functions in extract(tool, root, sorted(inventory(report))).items():
+    index, interfaces, public_exports = {}, {}, {}
+    def record(key, version, functions, public):
+        resources = {fn: resource_registration(value["stage"], value["inputs"]) for fn, value in functions.items()}
+        index.setdefault(key, {}).setdefault(signature(resources), []).append(version)
+        interfaces.setdefault(key, {}).setdefault(signature(functions), []).append(version)
+        public_exports.setdefault(key, {}).setdefault(signature(public), []).append(version)
+
+    units = {}
+    if "comapsRevision" in report:
+        if report["comapsRevision"] != comaps.REVISION:
+            raise ValueError("CoMaps control uses a different source revision")
+        files, _ = comaps.inventory(comaps.HERE / "upstream/comaps")
+        units = {p.stem: [name for _, name in comaps.stage_declarations(p)] for p in files}
+    for name, functions in extract(tool, root, sorted(inventory(report)), full=True).items():
         key, version = index_key(name)
-        index.setdefault(key, {}).setdefault(signature(functions), []).append(version)
-        public = export_signature(root / name, version)
-        interfaces.setdefault(key, {}).setdefault(public, []).append(version)
-    output.write_text(json.dumps({"oracle": report["oracle"], "registrations": index, "exports": interfaces,
-                                  "probeInputs": report["probeInputs"]},
+        public = normalized_exports(root / name, version)
+        record(key, version, functions, public)
+        if key == "comaps/default":
+            for stem, names in units.items():
+                if names:
+                    record("comaps-units/" + stem, version, {n: functions[n] for n in names},
+                           {n: public[n] for n in names})
+    output.write_text(json.dumps({"oracle": report["oracle"], "registrations": index, "exports": public_exports,
+                                  "stageInterfaces": interfaces, "probeInputs": report["probeInputs"]},
                                  sort_keys=True, indent=2) + "\n")
 
 
-def disassemble_candidate(tool, path):
+def disassemble_candidate(tool, path, *, full=False):
     data = path.read_bytes()
     start, size, _, _, _, _, code, code_size = struct.unpack_from("<8Q", data, 24)
     pos = start + 4
@@ -134,7 +208,7 @@ def disassemble_candidate(tool, path):
             raise ValueError(f"{path}: invalid function bitcode bounds")
         command = list(tool) if isinstance(tool, (list, tuple)) else [tool]
         ir = subprocess.check_output([*command, "-", "-o", "-"], input=data[code+offset:code+offset+length]).decode()
-        functions[name] = registration(ir, name)
+        functions[name] = registration(ir, name, full=full)
     if set(functions) != set(exports(path)):
         raise ValueError(f"{path}: incomplete export registrations")
     return functions
@@ -150,8 +224,10 @@ def check_portable(tool, root, baseline, jobs):
         public = export_signature(root / name, version)
         if version not in oracle["exports"].get(key, {}).get(public, []):
             return name + " (exports)"
-        digest = signature(disassemble_candidate(tool, root / name))
-        if version not in oracle["registrations"].get(key, {}).get(digest, []):
+        full = report.get("nativeOnly", False)
+        digest = signature(disassemble_candidate(tool, root / name, full=full))
+        field = "stageInterfaces" if full else "registrations"
+        if version not in oracle[field].get(key, {}).get(digest, []):
             return name
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
         differences = sorted(filter(None, pool.map(check_one, sorted(inventory(report)))))
@@ -166,16 +242,26 @@ def compare(left, right, output, baseline=None):
     if reports[0]["oracle"] != reports[1]["oracle"] or reports[1]["compiler"] != "xcode":
         raise ValueError("different oracle or missing Xcode reference")
     shared = sorted(inventory(reports[0]) & inventory(reports[1]))
-    a, b = (extract(tool, root, shared) for root in (left, right))
+    full = reports[0].get("nativeOnly", False)
+    a, b = (extract(tool, root, shared, full=full) for root in (left, right))
     differences, fingerprints = {}, {}
     totals = collections.defaultdict(collections.Counter)
     for path in shared:
         version = Path(path).name.split("-", 1)[0]
         counts = totals[version]
+        if full:
+            actual_public, expected_public = (normalized_exports(root / path, version) for root in (left, right))
+            if actual_public != expected_public:
+                key = path + "#public-exports"
+                diff = {"candidate": actual_public, "xcode": expected_public}
+                differences[key] = diff
+                fingerprints[key] = signature(diff)
         for name in sorted(set(a[path]) | set(b[path])):
             actual, expected = a[path].get(name), b[path].get(name)
             counts["functions"] += 1
-            counts["resources"] += len(expected["resources"]) if expected else 0
+            if expected:
+                resources = resource_registration(expected["stage"], expected["inputs"]) if full else expected
+                counts["resources"] += len(resources["resources"])
             if actual != expected:
                 key = path + "#" + name
                 diff = {"candidate": actual, "xcode": expected}
@@ -188,7 +274,7 @@ def compare(left, right, output, baseline=None):
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(dict(oracle=reports[1]["oracle"], host=reports[0]["compiler"],
                                      builds={"candidate": build_evidence(reports[0]), "xcode": build_evidence(reports[1])},
-                                     totals=totals, differences=differences, fingerprints=fingerprints,
+                                     fullStageInterfaces=full, totals=totals, differences=differences, fingerprints=fingerprints,
                                      registrations={"xcode": b, "candidate": a}),
                                  sort_keys=True, indent=2) + "\n")
     if fingerprints:

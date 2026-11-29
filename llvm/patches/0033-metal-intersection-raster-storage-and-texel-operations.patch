@@ -1,0 +1,348 @@
+diff --git a/clang/include/clang/Basic/Attr.td b/clang/include/clang/Basic/Attr.td
+--- a/clang/include/clang/Basic/Attr.td
++++ b/clang/include/clang/Basic/Attr.td
+@@ -1307,7 +1307,23 @@
+ 
+ def MetalEarlyFragmentTests : InheritableAttr {
+   let Spellings = [CXX11<"", "early_fragment_tests", 2>];
++  let Subjects = SubjectList<[Function, Field, ParmVar], ErrorDiag>;
++  let LangOpts = [Metal];
++  let SimpleHandler = 1;
++  let Documentation = [Undocumented];
++}
++
++def MetalIntersection : InheritableAttr {
++  let Spellings = [CXX11<"", "intersection", 2>];
+   let Subjects = SubjectList<[Function], ErrorDiag>;
++  let LangOpts = [Metal];
++  let Args = [VariadicIdentifierArgument<"Tags">];
++  let Documentation = [Undocumented];
++}
++
++def MetalRayDistance : InheritableAttr {
++  let Spellings = [CXX11<"", "distance", 2>];
++  let Subjects = SubjectList<[ParmVar], ErrorDiag>;
+   let LangOpts = [Metal];
+   let SimpleHandler = 1;
+   let Documentation = [Undocumented];
+diff --git a/clang/include/clang/Basic/TokenKinds.def b/clang/include/clang/Basic/TokenKinds.def
+--- a/clang/include/clang/Basic/TokenKinds.def
++++ b/clang/include/clang/Basic/TokenKinds.def
+@@ -575,7 +575,7 @@
+ KEYWORD(__generic                   , KEYOPENCLC | KEYOPENCLCXX)
+ ALIAS("global", __global            , KEYOPENCLC | KEYOPENCLCXX)
+ ALIAS("local", __local              , KEYOPENCLC | KEYOPENCLCXX)
+-ALIAS("constant", __constant        , KEYOPENCLC | KEYOPENCLCXX)
++ALIAS("constant", __constant        , KEYOPENCLC | KEYOPENCLCXX | KEYMETAL)
+ ALIAS("private", __private          , KEYOPENCLC)
+ ALIAS("generic", __generic          , KEYOPENCLC | KEYOPENCLCXX)
+ // OpenCL function qualifiers
+diff --git a/clang/lib/CodeGen/CGMetal.cpp b/clang/lib/CodeGen/CGMetal.cpp
+--- a/clang/lib/CodeGen/CGMetal.cpp
++++ b/clang/lib/CodeGen/CGMetal.cpp
+@@ -521,6 +521,44 @@
+   }
+ };
+ } // namespace
++
++void clang::CodeGen::emitMetalIntersection(CodeGenModule &CGM, const FunctionDecl &D, llvm::Function &Fn) {
++  auto &C = CGM.getLLVMContext();
++  Fn.setMetadata("sweetpad.metal.unregistered", llvm::MDNode::get(C, {}));
++  const auto *Ray = D.getAttr<MetalIntersectionAttr>();
++  if (!Ray->tags_begin()[0]->isStr("triangle") || !D.getReturnType()->isBooleanType() ||
++      D.getNumParams() != Fn.arg_size())
++    return;
++  MetalBufferLayout Layout(CGM);
++  auto Text = [&](StringRef S) { return llvm::MDString::get(C, S); };
++  auto *Output = llvm::MDNode::get(C, {Text("air.accept_intersection"), Text("air.arg_type_name"), Text("bool")});
++  SmallVector<llvm::Metadata *, 8> Inputs;
++  for (const auto *P : D.parameters()) {
++    StringRef Role;
++    if (const auto *A = P->getAttr<MetalRasterBuiltinAttr>())
++      Role = A->getSpelling();
++    else if (P->hasAttr<MetalRayDistanceAttr>())
++      Role = "distance";
++    if (Role != "barycentric_coord" && Role != "primitive_id" && Role != "distance")
++      return;
++    std::string Type = Layout.valueName(P->getType());
++    if (Role == "barycentric_coord" && Type != "float2")
++      return;
++    Inputs.push_back(llvm::MDNode::get(C, {
++        llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(CGM.Int32Ty, Inputs.size())),
++        Text(("air." + Role).str()), Text("air.arg_type_name"), Text(Type),
++        Text("air.arg_name"), Text(P->getName())}));
++  }
++  SmallVector<llvm::Metadata *, 8> Entry{llvm::ValueAsMetadata::get(&Fn),
++      llvm::MDNode::get(C, {Output}), llvm::MDNode::get(C, Inputs)};
++  for (StringRef Tag : {"triangle", "instancing", "triangle_data", "world_space_data",
++                        "primitive_motion", "instance_motion"})
++    if (llvm::is_contained(Ray->tags(), &CGM.getContext().Idents.get(Tag)))
++      Entry.push_back(Text(("air." + Tag).str()));
++  Fn.setMetadata("sweetpad.metal.unregistered", nullptr);
++  Fn.setMetadata("sweetpad.metal.graphics", llvm::MDNode::get(C, {}));
++  Fn.getParent()->getOrInsertNamedMetadata("air.intersection")->addOperand(llvm::MDNode::get(C, Entry));
++}
+ 
+ void clang::CodeGen::emitMetalCallable(CodeGenModule &CGM, const FunctionDecl &D, llvm::Function &Fn) {
+   auto &C = CGM.getLLVMContext();
+@@ -782,6 +820,8 @@
+       ReturnTypes.push_back(Types.ConvertType(F->getType()));
+     }
+     ReturnType = llvm::StructType::get(C, ReturnTypes, true);
++  } else if (D.getReturnType()->isVoidType()) {
++    // A side-effect-only raster stage has an empty output tuple.
+   } else if (Vertex) {
+     if (Buffers.valueName(D.getReturnType()) != "float4")
+       return;
+@@ -828,6 +868,12 @@
+       if (Name == "barycentric_coord")
+         Interpolation(Fields, P, "center_perspective");
+       Type = Buffers.valueName(Ty);
++    } else if (const auto *Input = P->getAttr<MetalThreadInputAttr>()) {
++      StringRef Name = Input->getSpelling();
++      if (Vertex || (Name != "thread_index_in_simdgroup" && Name != "threads_per_simdgroup"))
++        return;
++      Fields.push_back(Text(("air." + Name).str()));
++      Type = Buffers.valueName(Ty);
+     } else if (P->hasAttr<MetalVertexIDAttr>()) {
+       if (!Vertex || HasVertexID || !AST.hasSameUnqualifiedType(Ty, AST.UnsignedIntTy))
+         return;
+@@ -853,7 +899,7 @@
+         return;
+       }
+     } else if (!Vertex && !P->hasAttr<MetalInterpolationAttr>() &&
+-               llvm::all_of(P->attrs(), [](const Attr *A) { return isa<MetalUserAttr>(A); }) && IsColor(Ty) && !HasImplicitColor) {
++               llvm::all_of(P->attrs(), [](const Attr *A) { return isa<MetalUserAttr, MetalEarlyFragmentTestsAttr>(A); }) && IsColor(Ty) && !HasImplicitColor) {
+       // A plain scalar or vector fragment parameter reads color attachment zero.
+       HasImplicitColor = true;
+       Fields.append({Text("air.render_target"), Number(0)});
+@@ -913,6 +959,8 @@
+       ++I;
+     }
+     B.CreateRet(Packed);
++  } else if (ReturnType->isVoidTy()) {
++    B.CreateRetVoid();
+   } else {
+     B.CreateRet(Call);
+   }
+diff --git a/clang/lib/CodeGen/CGMetal.h b/clang/lib/CodeGen/CGMetal.h
+--- a/clang/lib/CodeGen/CGMetal.h
++++ b/clang/lib/CodeGen/CGMetal.h
+@@ -19,6 +19,7 @@
+ class CodeGenModule;
+ void emitMetalFunctionConstant(CodeGenModule &CGM, const VarDecl &D, llvm::GlobalVariable &GV);
+ QualType getMetalResourceHandle(QualType T);
++void emitMetalIntersection(CodeGenModule &CGM, const FunctionDecl &D, llvm::Function &Fn);
+ void emitMetalCallable(CodeGenModule &CGM, const FunctionDecl &D, llvm::Function &Fn);
+ void emitMetalRaster(CodeGenModule &CGM, const FunctionDecl &D,
+                      llvm::Function &Body);
+diff --git a/clang/lib/CodeGen/CodeGenModule.cpp b/clang/lib/CodeGen/CodeGenModule.cpp
+--- a/clang/lib/CodeGen/CodeGenModule.cpp
++++ b/clang/lib/CodeGen/CodeGenModule.cpp
+@@ -1313,7 +1313,8 @@
+   MangleContext &MC = CGM.getCXXABI().getMangleContext();
+   if (!CGM.getModuleNameHash().empty())
+     MC.needsUniqueInternalLinkageNames();
+-  bool ShouldMangle = !ND->hasAttr<MetalCallableStageAttr>() && MC.shouldMangleDeclName(ND);
++  bool ShouldMangle = !ND->hasAttr<MetalCallableStageAttr>() && !ND->hasAttr<MetalIntersectionAttr>() &&
++                      MC.shouldMangleDeclName(ND);
+   if (ShouldMangle)
+     MC.mangleName(GD.getWithDecl(ND), Out);
+   else {
+@@ -5074,6 +5075,8 @@
+     }
+     Fn->setMetadata("sweetpad.metal.kernel", llvm::MDNode::get(Ctx, Bindings));
+     emitMetalKernelMetadata(*this, *D, *Fn);
++  } else if (getLangOpts().Metal && D->hasAttr<MetalIntersectionAttr>()) {
++    emitMetalIntersection(*this, *D, *Fn);
+   } else if (getLangOpts().Metal && D->hasAttr<MetalCallableStageAttr>()) {
+     emitMetalCallable(*this, *D, *Fn);
+   } else if (getLangOpts().Metal && D->hasAttr<MetalRasterStageAttr>()) {
+diff --git a/clang/lib/Frontend/InitPreprocessor.cpp b/clang/lib/Frontend/InitPreprocessor.cpp
+--- a/clang/lib/Frontend/InitPreprocessor.cpp
++++ b/clang/lib/Frontend/InitPreprocessor.cpp
+@@ -463,6 +463,7 @@
+       Builder.defineMacro("__SWEETPAD_METAL_MATRIX__", "1");
+       Builder.defineMacro("__SWEETPAD_METAL_BOOL_VECTORS__", "1");
+       Builder.defineMacro("__SWEETPAD_METAL_THREADGROUP_KEYWORD__", "1");
++      Builder.defineMacro("__SWEETPAD_METAL_CONSTANT_KEYWORD__", "1");
+     }
+   }
+ 
+diff --git a/clang/lib/Sema/SemaDecl.cpp b/clang/lib/Sema/SemaDecl.cpp
+--- a/clang/lib/Sema/SemaDecl.cpp
++++ b/clang/lib/Sema/SemaDecl.cpp
+@@ -9184,6 +9184,22 @@
+         Fn->setInvalidDecl();
+       }
+     }
++  if (const auto *Ray = Fn->getAttr<MetalIntersectionAttr>()) {
++    bool Triangle = Ray->tags_begin()[0]->isStr("triangle");
++    if (!Triangle && Fn->getReturnType()->isBooleanType())
++      S.Diag(Fn->getLocation(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "invalid return type 'bool' for bounding box intersection function"));
++    for (const auto *P : Fn->parameters()) {
++      if (const auto *A = P->getAttr<MetalRasterBuiltinAttr>())
++        if (StringRef(A->getSpelling()) == "barycentric_coord" &&
++            (!Triangle || !llvm::is_contained(Ray->tags(), &S.Context.Idents.get("triangle_data"))))
++          S.Diag(A->getLocation(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++                 "invalid 'barycentric_coord' attribute for this intersection function"));
++      if (P->hasAttr<MetalRayDistanceAttr>() && !S.Context.hasSameUnqualifiedType(P->getType(), S.Context.FloatTy))
++        S.Diag(P->getLocation(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++               "intersection distance must have type float"));
++    }
++  }
+   if (!Stage && !Fn->hasAttr<OpenCLKernelAttr>())
+     return;
+   StringRef Kind = Stage ? Stage->getSpelling() : "kernel";
+@@ -9228,6 +9244,8 @@
+     unsigned Slots = 0, Positions = 0;
+     bool Invalid = false;
+     for (const auto *F : RD->fields()) {
++      if (Output && F->hasAttr<MetalRasterOrderGroupAttr>())
++        Invalid = true;
+       if (const auto *Builtin = F->getAttr<MetalRasterBuiltinAttr>()) {
+         StringRef Name = Builtin->getSpelling();
+         if (Output)
+diff --git a/clang/lib/Sema/SemaDeclAttr.cpp b/clang/lib/Sema/SemaDeclAttr.cpp
+--- a/clang/lib/Sema/SemaDeclAttr.cpp
++++ b/clang/lib/Sema/SemaDeclAttr.cpp
+@@ -8702,6 +8702,39 @@
+       D->addAttr(::new (S.Context) MetalColorIndexAttr(S.Context, AL, Value));
+     break;
+   }
++  case ParsedAttr::AT_MetalIntersection: {
++    SmallVector<IdentifierInfo *, 8> Tags;
++    for (unsigned I = 0; I < AL.getNumArgs(); ++I) {
++      if (!AL.isArgIdent(I)) {
++        S.Diag(AL.getLoc(), diag::err_attribute_argument_type) << AL << AANT_ArgumentIdentifier;
++        break;
++      }
++      IdentifierInfo *Tag = AL.getArgAsIdent(I)->Ident;
++      StringRef Name = Tag->getName();
++      bool Valid = I == 0 ? Name == "triangle" || Name == "bounding_box" :
++          llvm::StringSwitch<bool>(Name).Cases("instancing", "triangle_data", "world_space_data", true)
++                                        .Cases("primitive_motion", "instance_motion", true).Default(false);
++      if (!Valid) {
++        S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++               "'intersection' attribute argument not supported: %0")) << Name;
++        break;
++      }
++      if (!llvm::is_contained(Tags, Tag))
++        Tags.push_back(Tag);
++    }
++    if (Tags.empty()) {
++      S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "'intersection' requires a geometry kind"));
++      break;
++    }
++    if (!llvm::is_contained(Tags, &S.Context.Idents.get("instancing")))
++      for (auto *Tag : Tags)
++        if (Tag->isStr("world_space_data") || Tag->isStr("instance_motion"))
++          S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++                 "intersection tag '%0' requires 'instancing'")) << Tag->getName();
++    D->addAttr(::new (S.Context) MetalIntersectionAttr(S.Context, AL, Tags.data(), Tags.size()));
++    break;
++  }
+   case ParsedAttr::AT_MetalRasterOrderGroup: {
+     uint32_t Index;
+     if (checkUInt32Argument(S, AL, AL.getArgAsExpr(0), Index, 1, true))
+diff --git a/clang/lib/Sema/SemaType.cpp b/clang/lib/Sema/SemaType.cpp
+--- a/clang/lib/Sema/SemaType.cpp
++++ b/clang/lib/Sema/SemaType.cpp
+@@ -5412,16 +5412,21 @@
+         // GNU address_space attributes following the declarator are applied later.
+         if (S.getLangOpts().Metal && !S.getLangOpts().OpenCL && FTI.MethodQualifiers)
+           for (const ParsedAttr &A : FTI.MethodQualifiers->getAttributes()) {
+-            if (A.getKind() != ParsedAttr::AT_AddressSpace)
++            bool Constant = A.getKind() == ParsedAttr::AT_OpenCLConstantAddressSpace;
++            if (!Constant && A.getKind() != ParsedAttr::AT_AddressSpace)
+               continue;
+-            LangAS AS;
+-            if (!IsClassMember() || !BuildAddressSpaceIndex(S, AS, A.getArgAsExpr(0), A.getLoc()) ||
++            LangAS AS = getLangASFromTargetAS(2);
++            if (!IsClassMember() || (!Constant && !BuildAddressSpaceIndex(S, AS, A.getArgAsExpr(0), A.getLoc())) ||
+                 DiagnoseMultipleAddrSpaceAttributes(S, EPI.TypeQuals.getAddressSpace(), AS, A.getLoc())) {
+               if (!IsClassMember())
+                 S.Diag(A.getLoc(), diag::err_attribute_address_function_type);
+               D.setInvalidType(true);
+             } else {
+               EPI.TypeQuals.addAddressSpace(AS);
++              auto NameKind = D.getName().getKind();
++              if (Constant && NameKind != UnqualifiedIdKind::IK_ConstructorName &&
++                  NameKind != UnqualifiedIdKind::IK_ConstructorTemplateId && NameKind != UnqualifiedIdKind::IK_DestructorName)
++                EPI.TypeQuals.addConst();
+             }
+           }
+ 
+@@ -6672,8 +6677,13 @@
+       return;
+     }
+     // The keyword-based type attributes imply which address space to use.
+-    ASIdx = S.getLangOpts().SYCLIsDevice ? Attr.asSYCLLangAS()
+-                                         : Attr.asOpenCLLangAS();
++    if (S.getLangOpts().Metal && !S.getLangOpts().OpenCL &&
++        Attr.getKind() == ParsedAttr::AT_OpenCLConstantAddressSpace) {
++      ASIdx = getLangASFromTargetAS(2);
++      Type.addConst();
++    } else {
++      ASIdx = S.getLangOpts().SYCLIsDevice ? Attr.asSYCLLangAS() : Attr.asOpenCLLangAS();
++    }
+ 
+     if (ASIdx == LangAS::Default)
+       llvm_unreachable("Invalid address space");
+diff --git a/clang/test/CodeGen/sweetpad-metal-intersection-and-storage.metal b/clang/test/CodeGen/sweetpad-metal-intersection-and-storage.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-intersection-and-storage.metal
+@@ -0,0 +1,30 @@
++// RUN: %clang -target spir64 -x metal -O1 -S -emit-llvm %s -o - | FileCheck %s
++// RUN: %clang -target spir64 -x metal -DINVALID -fsyntax-only -Xclang -verify %s
++using uint = unsigned;
++using float2 = float __attribute__((ext_vector_type(2)));
++#define device __attribute__((address_space(1)))
++#ifdef INVALID
++kernel void bad(constant uint *p [[buffer(0)]]) { *p = 1; } // expected-error {{read-only variable is not assignable}}
++[[intersection(triangle)]] bool wrong(float2 p [[barycentric_coord]]) { return p.x > 0; } // expected-error {{invalid 'barycentric_coord' attribute}}
++[[intersection(bounding_box)]] bool wrongResult() { return true; } // expected-error {{invalid return type 'bool'}}
++#else
++typedef void __attribute__((address_space(2))) *raw_handle;
++void passRaw(raw_handle h) { (void)h; }
++struct Cell {
++  uint value;
++  Cell(uint x) constant : value(x) {}
++  uint get() constant { return value; }
++  uint get() thread { return 0; }
++};
++kernel void read(constant Cell &cell [[buffer(0)]], device uint *dst [[buffer(1)]]) { dst[0] = cell.get(); }
++[[intersection(triangle, triangle_data, instancing)]] bool hit(float2 uv [[barycentric_coord]], float d [[distance]]) { return uv.x < d; }
++fragment void sideEffect(device uint *dst [[buffer(0)]], uint lane [[thread_index_in_simdgroup]]) { dst[lane] = 1; }
++vertex void empty() {}
++// CHECK-DAG: !air.intersection =
++// CHECK-DAG: !"air.triangle", !"air.instancing", !"air.triangle_data"
++// CHECK-DAG: !"air.accept_intersection", !"air.arg_type_name", !"bool"
++// CHECK-DAG: !"air.barycentric_coord", !"air.arg_type_name", !"float2"
++// CHECK-DAG: !"air.distance", !"air.arg_type_name", !"float"
++// CHECK-DAG: !"air.thread_index_in_simdgroup", !"air.arg_type_name", !"uint"
++// CHECK-DAG: void ()* @empty
++#endif
+diff --git a/clang/test/CodeGen/sweetpad-metal-raster.metal b/clang/test/CodeGen/sweetpad-metal-raster.metal
+--- a/clang/test/CodeGen/sweetpad-metal-raster.metal
++++ b/clang/test/CodeGen/sweetpad-metal-raster.metal
+@@ -24,13 +24,13 @@
+ }
+ fragment float4 shade(Varyings in [[stage_in]]) { return in.color; }
+ vertex float4 positionOnly() { return float4(0); }
+-// A fragment with no color output still requires native ABI lowering.
+-fragment void pending() {}
++// Fragments can have side effects without returning a color.
++fragment void withoutColor() {}
+ 
+ // CHECK-DAG: define {{.*}}@draw({{.*}}!sweetpad.metal.graphics
+ // CHECK-DAG: define {{.*}}@shade({{.*}}!sweetpad.metal.graphics
+ // CHECK-DAG: define {{.*}}@positionOnly({{.*}}!sweetpad.metal.graphics
+-// CHECK-DAG: define {{.*}}!sweetpad.metal.unregistered
++// CHECK-DAG: define {{.*}}@withoutColor({{.*}}!sweetpad.metal.graphics
+ // CHECK-DAG: !air.vertex =
+ // CHECK-DAG: !air.fragment =
+ // CHECK-DAG: !sweetpad.metal.native_stages =

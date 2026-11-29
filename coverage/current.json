@@ -129,6 +129,7 @@
       ]
     }
   },
+  "fullStageInterfaces": true,
   "gpu": "Apple M3 Pro",
   "khronosRevision": "78b75e2d99ccf038fd525ba1effad3ebe7b6aeb4",
   "modes": {
@@ -155,6 +156,7 @@
       "matching-interface": 442
     }
   },
+  "nativeOnly": true,
   "oracle": {
     "sdkBuild": "26B5086k",
     "sdkVersion": "27.2",
@@ -164,6 +166,14 @@
   "realProject": {
     "frameSha256": "22965d6365a02885ef2aec4551578508c85f97e9afdfaa604e0692f84e4d633a",
     "inputSha256": "62d411eb0abfdab4c03817a9ceb11fa588aac8c9da7381c7d3e7124370814128",
+    "matchingPixelsByMode": {
+      "2.4": 1024,
+      "3.0": 1024,
+      "3.1": 1024,
+      "3.2": 1024,
+      "4.0": 1024,
+      "4.1": 1024
+    },
     "pixels": 1024,
     "revision": "867b0a622d53cdd6454298c774ed87cc20d65817",
     "upstream": "https://github.com/Swift-Education/UsingARenderPipelineToRenderPrimitives"

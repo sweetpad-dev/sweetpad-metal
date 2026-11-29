@@ -1,0 +1,379 @@
+diff --git a/clang/include/clang/Basic/Attr.td b/clang/include/clang/Basic/Attr.td
+--- a/clang/include/clang/Basic/Attr.td
++++ b/clang/include/clang/Basic/Attr.td
+@@ -1319,6 +1319,17 @@
+   let SimpleHandler = 1;
+ }
+ 
++def MetalRasterBuiltin : InheritableAttr {
++  let Spellings = [CXX11<"", "sample_id", 2>, CXX11<"", "sample_mask", 2>,
++                   CXX11<"", "instance_id", 2>, CXX11<"", "base_instance", 2>,
++                   CXX11<"", "base_vertex", 2>, CXX11<"", "front_facing", 2>,
++                   CXX11<"", "point_coord", 2>, CXX11<"", "primitive_id", 2>,
++                   CXX11<"", "point_size", 2>, CXX11<"", "clip_distance", 2>];
++  let Subjects = SubjectList<[Field, ParmVar], ErrorDiag>;
++  let LangOpts = [Metal];
++  let Documentation = [Undocumented];
++}
++
+ def MetalVertexID : InheritableParamAttr {
+   let Spellings = [CXX11<"", "vertex_id", 2>];
+   let Subjects = SubjectList<[ParmVar], ErrorDiag>;
+@@ -1332,7 +1343,7 @@
+                    CXX11<"", "thread_position_in_threadgroup", 2>,
+                    CXX11<"", "threadgroup_position_in_grid", 2>,
+                    CXX11<"", "threadgroups_per_grid", 2>,
+-                   CXX11<"", "grid_size", 2>,
++                   CXX11<"", "grid_size", 2>, CXX11<"", "grid_origin", 2>,
+                    CXX11<"", "threads_per_threadgroup", 2>,
+                    CXX11<"", "thread_index_in_threadgroup", 2>,
+                    CXX11<"", "thread_index_in_simdgroup", 2>,
+diff --git a/clang/include/clang/Basic/BuiltinsMetalTexels.def b/clang/include/clang/Basic/BuiltinsMetalTexels.def
+--- a/clang/include/clang/Basic/BuiltinsMetalTexels.def
++++ b/clang/include/clang/Basic/BuiltinsMetalTexels.def
+@@ -22,6 +22,19 @@
+ METAL_TEXEL(__builtin_metal_sample_grad_2d_f16, "E4xv*1v*2E2fE2fE2ffbE2iUi", "struct._texture_2d_t", "air.sample_texture_2d_grad.v4f16")
+ METAL_TEXEL(__builtin_metal_gather_2d_f32, "E4fv*1v*2E2fbE2iUiUi", "struct._texture_2d_t", "air.gather_texture_2d.v4f32")
+ METAL_TEXEL(__builtin_metal_gather_2d_f16, "E4xv*1v*2E2fbE2iUiUi", "struct._texture_2d_t", "air.gather_texture_2d.v4f16")
++// Signedness selects distinct AIR intrinsics even when the LLVM value type is identical.
++#define METAL_INTEGER_TEXELS(ID, TYPE, AIR) \
++  METAL_TEXEL(__builtin_metal_read_2d_##ID, "E4" TYPE "v*1v*2E2UiE2iUiUi", "struct._texture_2d_t", "air.read_texture_2d." AIR) \
++  METAL_TEXEL(__builtin_metal_read_2d_i16_##ID, "E4" TYPE "v*1v*2E2UsE2sUsUi", "struct._texture_2d_t", "air.read_texture_2d.i16." AIR) \
++  METAL_TEXEL(__builtin_metal_sample_2d_##ID, "E4" TYPE "v*1v*2E2fbE2ibffUi", "struct._texture_2d_t", "air.sample_texture_2d." AIR) \
++  METAL_TEXEL(__builtin_metal_sample_grad_2d_##ID, "E4" TYPE "v*1v*2E2fE2fE2ffbE2iUi", "struct._texture_2d_t", "air.sample_texture_2d_grad." AIR) \
++  METAL_TEXEL(__builtin_metal_gather_2d_##ID, "E4" TYPE "v*1v*2E2fbE2iUiUi", "struct._texture_2d_t", "air.gather_texture_2d." AIR)
++METAL_INTEGER_TEXELS(i32, "i", "s.v4i32")
++METAL_INTEGER_TEXELS(u32, "Ui", "u.v4i32")
++METAL_INTEGER_TEXELS(i16, "s", "s.v4i16")
++METAL_INTEGER_TEXELS(u16, "Us", "u.v4i16")
++#undef METAL_INTEGER_TEXELS
++
+ METAL_TEXEL(__builtin_metal_sample_depth_2d, "fv*1v*2UiE2fbE2ibffUi", "struct._depth_2d_t", "air.sample_depth_2d.f32")
+ METAL_TEXEL(__builtin_metal_sample_depth_2d_grad, "fv*1v*2UiE2fE2fE2ffbE2iUi", "struct._depth_2d_t", "air.sample_depth_2d_grad.f32")
+ METAL_TEXEL(__builtin_metal_sample_compare_depth_2d, "fv*1v*2UiE2ffbE2ibffUi", "struct._depth_2d_t", "air.sample_compare_depth_2d.f32")
+diff --git a/clang/lib/CodeGen/CGMetal.cpp b/clang/lib/CodeGen/CGMetal.cpp
+--- a/clang/lib/CodeGen/CGMetal.cpp
++++ b/clang/lib/CodeGen/CGMetal.cpp
+@@ -380,7 +380,7 @@
+       }
+       ThreadInputs.push_back(Name);
+       std::string TypeName = Buffers.valueName(Ty);
+-      Inputs.push_back(llvm::MDNode::get(C, {I32(Inputs.size()), Text(Name == "grid_size" ? "air.stage_in_grid_size" : ("air." + Name).str()),
++      Inputs.push_back(llvm::MDNode::get(C, {I32(Inputs.size()), Text(((Name == "grid_size" || Name == "grid_origin" ? "air.stage_in_" : "air.") + Name).str()),
+           Text("air.arg_type_name"), Text(TypeName), Text("air.arg_name"), Text(P->getName())}));
+       continue;
+     }
+@@ -448,6 +448,23 @@
+         F->hasAttr<MetalColorIndexAttr>() || F->hasAttr<MetalStencilAttr>() || F->hasAttr<MetalDepthAttr>())
+       return nullptr;
+     QualType T = F->getType().getCanonicalType().getUnqualifiedType();
++    if (const auto *Builtin = F->getAttr<MetalRasterBuiltinAttr>()) {
++      StringRef Name = Builtin->getSpelling();
++      if (Vertex && !Output)
++        return nullptr;
++      if (!Output && (Name == "point_size" || Name == "clip_distance"))
++        return nullptr;
++      Descriptor Fields;
++      if (!Output)
++        Fields.push_back(Number(Inputs.size()));
++      Fields.push_back(Text(Name == "sample_mask" && !Output ? "air.sample_mask_in" : ("air." + Name).str()));
++      if (const auto *Array = AST.getAsConstantArrayType(T)) {
++        Fields.append({Text("air.clip_distance_array_size"), Number(Array->getSize().getZExtValue())});
++        T = Array->getElementType();
++      }
++      Fields.append({Text("air.arg_type_name"), Text(Buffers.valueName(T)), Text("air.arg_name"), Text(F->getName())});
++      return llvm::MDNode::get(C, Fields);
++    }
+     const auto *V = T->getAs<VectorType>();
+     QualType Element = V ? V->getElementType() : T;
+     StringRef Code = llvm::StringSwitch<StringRef>(Buffers.valueName(Element))
+@@ -528,6 +545,10 @@
+           const auto *Index = F->getAttr<MetalColorIndexAttr>();
+           Fields.append({Text("air.render_target"), Number(Color->getAttachment()),
+                          Number(Index ? Index->getIndex() : 0)});
++        } else if (const auto *Builtin = F->getAttr<MetalRasterBuiltinAttr>()) {
++          if (StringRef(Builtin->getSpelling()) != "sample_mask")
++            return;
++          Fields.push_back(Text("air.sample_mask"));
+         } else if (const auto *Depth = F->getAttr<MetalDepthAttr>()) {
+           Fields.append({Text("air.depth"), Text("air.depth_qualifier"),
+                          Text(("air." + Depth->getQualifier()->getName()).str())});
+@@ -586,6 +607,10 @@
+         return;
+       Fields.append({Text("air.position"), Text("air.center"), Text("air.no_perspective")});
+       Type = "float4";
++    } else if (const auto *Builtin = P->getAttr<MetalRasterBuiltinAttr>()) {
++      StringRef Name = Builtin->getSpelling();
++      Fields.push_back(Text(Name == "sample_mask" ? "air.sample_mask_in" : ("air." + Name).str()));
++      Type = Buffers.valueName(Ty);
+     } else if (P->hasAttr<MetalVertexIDAttr>()) {
+       if (!Vertex || HasVertexID || !AST.hasSameUnqualifiedType(Ty, AST.UnsignedIntTy))
+         return;
+diff --git a/clang/lib/Sema/SemaDecl.cpp b/clang/lib/Sema/SemaDecl.cpp
+--- a/clang/lib/Sema/SemaDecl.cpp
++++ b/clang/lib/Sema/SemaDecl.cpp
+@@ -9114,11 +9114,22 @@
+   if (!Fn->hasAttr<OpenCLKernelAttr>())
+     return;
+   unsigned Width = 0;
++  QualType StageGrid;
+   for (const auto *P : Fn->parameters()) {
+     const auto *Input = P->getAttr<MetalThreadInputAttr>();
+     if (!Input || P->getType()->isDependentType()) continue;
+     StringRef Name = Input->getSpelling();
+-    if (Name == "grid_size" || Name == "thread_index_in_threadgroup" || Name == "thread_index_in_simdgroup" ||
++    if (Name == "grid_size" || Name == "grid_origin") {
++      if (!StageGrid.isNull() && !S.Context.hasSameUnqualifiedType(StageGrid, P->getType())) {
++        S.Diag(Fn->getLocation(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++               "expecting input declarations with matching types"));
++        Fn->setInvalidDecl();
++        return;
++      }
++      StageGrid = P->getType();
++      continue;
++    }
++    if (Name == "thread_index_in_threadgroup" || Name == "thread_index_in_simdgroup" ||
+         Name == "threads_per_simdgroup")
+       continue;
+     const auto *V = P->getType()->getAs<VectorType>();
+@@ -9130,6 +9141,43 @@
+       return;
+     }
+     Width = N;
++  }
++}
++
++static bool isMetalVertexIDInput(StringRef Name) {
++  return Name == "instance_id" || Name == "base_instance" || Name == "base_vertex";
++}
++
++static void checkMetalBuiltinInputs(Sema &S, FunctionDecl *Fn) {
++  const auto *Stage = Fn->getAttr<MetalRasterStageAttr>();
++  if (!Stage && !Fn->hasAttr<OpenCLKernelAttr>())
++    return;
++  StringRef Kind = Stage ? Stage->getSpelling() : "kernel";
++  llvm::SmallVector<StringRef, 8> Used;
++  auto Check = [&](const ValueDecl *D, bool InRecord) {
++    const auto *A = D->getAttr<MetalRasterBuiltinAttr>();
++    if (!A)
++      return;
++    StringRef Name = A->getSpelling();
++    bool Valid = isMetalVertexIDInput(Name) ? Kind == "vertex" && !InRecord : Kind == "fragment";
++    if (!Valid) {
++      S.Diag(D->getLocation(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "invalid '%0' attribute for input declaration in a %1 function")) << Name << Kind;
++      Fn->setInvalidDecl();
++    } else if (llvm::is_contained(Used, Name)) {
++      S.Diag(D->getLocation(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "declaration with attribute '%0' already specified")) << Name;
++      Fn->setInvalidDecl();
++    }
++    Used.push_back(Name);
++  };
++  for (const auto *P : Fn->parameters()) {
++    Check(P, false);
++    if (P->hasAttr<MetalStageInAttr>())
++      if (const auto *Record = P->getType()->getAsCXXRecordDecl())
++        if (const auto *Def = Record->getDefinition())
++          for (const auto *F : Def->fields())
++            Check(F, true);
+   }
+ }
+ 
+@@ -9146,7 +9194,14 @@
+     unsigned Slots = 0, Positions = 0;
+     bool Invalid = false;
+     for (const auto *F : RD->fields()) {
+-      if (F->hasAttr<MetalDepthAttr>()) {
++      if (const auto *Builtin = F->getAttr<MetalRasterBuiltinAttr>()) {
++        StringRef Name = Builtin->getSpelling();
++        if (Output)
++          Invalid |= (Name != "clip_distance" && Name != "point_size") ||
++                     !Semantics.insert(&S.Context.Idents.get(Name)).second;
++        else if (Vertex)
++          Invalid = true;
++      } else if (F->hasAttr<MetalDepthAttr>()) {
+         Invalid = true;
+       } else if (Vertex && !Output) {
+         if (const auto *A = F->getAttr<MetalVertexAttributeAttr>()) {
+@@ -9240,11 +9295,15 @@
+   if (!Record || !(Record = Record->getDefinition()) || Return->isDependentType())
+     return;
+   QualType Attachments[8][2];
+-  bool HasStencil = false, HasDepth = false, Invalid = false;
++  bool HasStencil = false, HasDepth = false, HasMask = false, Invalid = false;
+   for (const auto *F : Record->fields()) {
+     const auto *Color = F->getAttr<MetalColorAttr>();
+     const auto *Index = F->getAttr<MetalColorIndexAttr>();
+-    if (F->hasAttr<MetalDepthAttr>()) {
++    if (const auto *Builtin = F->getAttr<MetalRasterBuiltinAttr>()) {
++      Invalid |= StringRef(Builtin->getSpelling()) != "sample_mask" || HasMask || Color || Index ||
++                 F->hasAttr<MetalDepthAttr>() || F->hasAttr<MetalStencilAttr>();
++      HasMask = true;
++    } else if (F->hasAttr<MetalDepthAttr>()) {
+       if (Color || Index || F->hasAttr<MetalStencilAttr>() || HasDepth)
+         Invalid = true;
+       HasDepth = true;
+@@ -9830,6 +9889,7 @@
+   // Handle attributes.
+   ProcessDeclAttributes(S, NewFD, D);
+   if (getLangOpts().Metal) {
++    checkMetalBuiltinInputs(*this, NewFD);
+     checkMetalGridDimensions(*this, NewFD);
+     checkMetalRasterInputs(*this, NewFD);
+     checkMetalFragmentResult(*this, NewFD);
+diff --git a/clang/lib/Sema/SemaDeclAttr.cpp b/clang/lib/Sema/SemaDeclAttr.cpp
+--- a/clang/lib/Sema/SemaDeclAttr.cpp
++++ b/clang/lib/Sema/SemaDeclAttr.cpp
+@@ -8444,6 +8444,42 @@
+   case ParsedAttr::AT_ReqdWorkGroupSize:
+     handleWorkGroupSize<ReqdWorkGroupSizeAttr>(S, D, AL);
+     break;
++  case ParsedAttr::AT_MetalRasterBuiltin: {
++    const auto *V = cast<ValueDecl>(D);
++    QualType Ty = V->getType();
++    StringRef Name = AL.getAttrName()->getName();
++    bool FieldOnly = Name == "point_size" || Name == "clip_distance";
++    if (FieldOnly && !isa<FieldDecl>(D)) {
++      S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "'%0' attribute only applies to non-static data members")) << Name;
++      break;
++    }
++    QualType Element = Ty;
++    if (Name == "clip_distance")
++      if (const auto *Array = S.Context.getAsConstantArrayType(Ty))
++        Element = Array->getElementType();
++    bool Valid;
++    if (FieldOnly)
++      Valid = S.Context.hasSameUnqualifiedType(Element, S.Context.FloatTy);
++    else if (Name == "point_coord") {
++      const auto *Vec = Ty->getAs<VectorType>();
++      Valid = Vec && Vec->getNumElements() == 2 &&
++              S.Context.hasSameUnqualifiedType(Vec->getElementType(), S.Context.FloatTy);
++    } else if (Name == "front_facing")
++      Valid = Ty->isBooleanType();
++    else {
++      Valid = S.Context.hasSameUnqualifiedType(Ty, S.Context.UnsignedIntTy);
++      if (Name == "instance_id" || Name == "base_instance" || Name == "base_vertex")
++        Valid |= S.Context.hasSameUnqualifiedType(Ty, S.Context.UnsignedShortTy);
++    }
++    if (!Valid && !Ty->isDependentType()) {
++      S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "type %0 is not valid for attribute '%1'")) << Ty << Name;
++      break;
++    }
++    D->addAttr(::new (S.Context) MetalRasterBuiltinAttr(S.Context, AL));
++    break;
++  }
+   case ParsedAttr::AT_MetalThreadInput: {
+     const auto *P = cast<ParmVarDecl>(D);
+     QualType Ty = P->getType();
+@@ -8525,6 +8561,7 @@
+         !Ty.isConstQualified()) {
+       S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
+              "argument to attribute must be a program scope constant variable"));
++      Var->setInvalidDecl();
+       break;
+     }
+     const auto *V = Ty->getAs<VectorType>();
+@@ -8534,13 +8571,18 @@
+         (V && (V->getNumElements() < 2 || V->getNumElements() > 4))) {
+       S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
+              "type %0 is not valid for attribute 'function_constant'")) << Ty;
++      Var->setInvalidDecl();
+       break;
+     }
+     uint32_t Slot;
+-    if (!checkUInt32Argument(S, AL, AL.getArgAsExpr(0), Slot)) break;
++    if (!checkUInt32Argument(S, AL, AL.getArgAsExpr(0), Slot)) {
++      Var->setInvalidDecl();
++      break;
++    }
+     if (Slot > 65535) {
+       S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
+              "'function_constant' attribute parameter is out of bounds: must be between 0 and 65535"));
++      Var->setInvalidDecl();
+       break;
+     }
+     auto &Previous = S.MetalFunctionConstants[Slot];
+@@ -8548,6 +8590,7 @@
+                      Previous->getDeclName() != Var->getDeclName())) {
+       S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
+              "'function_constant' has a duplicate index '%0'")) << Slot;
++      Var->setInvalidDecl();
+       break;
+     }
+     Previous = Var;
+diff --git a/clang/lib/Sema/SemaInit.cpp b/clang/lib/Sema/SemaInit.cpp
+--- a/clang/lib/Sema/SemaInit.cpp
++++ b/clang/lib/Sema/SemaInit.cpp
+@@ -4142,6 +4142,24 @@
+                                         /*OnlyListConstructors=*/false,
+                                         IsListInit);
+   }
++  // Metal implicitly copies trivial records between its disjoint storage
++  // address spaces. First allow an explicitly address-qualified constructor
++  // to win normal overload resolution.
++  if (Result == OR_No_Viable_Function && S.getLangOpts().Metal &&
++      UnwrappedArgs.size() == 1 && !IsListInit && !IsInitListCopy) {
++    Expr *Source = UnwrappedArgs[0];
++    QualType From = Source->getType();
++    if (From.getAddressSpace() != DestType.getAddressSpace() &&
++        S.Context.hasSameUnqualifiedType(From, DestType) &&
++        DestRecordDecl->isTriviallyCopyable() && !DestRecordDecl->hasUserDeclaredCopyConstructor()) {
++      unsigned Quals = From.getCVRQualifiers() & (Qualifiers::Const | Qualifiers::Volatile);
++      const auto *Copy = S.LookupCopyingConstructor(DestRecordDecl, Quals);
++      if (Copy && Copy->isImplicit() && Copy->isTrivial() && !Copy->isDeleted()) {
++        Sequence.AddQualificationConversionStep(DestType, VK_PRValue);
++        return;
++      }
++    }
++  }
+   if (Result) {
+     Sequence.SetOverloadFailure(
+         IsListInit ? InitializationSequence::FK_ListConstructorOverloadFailed
+diff --git a/clang/test/CodeGen/sweetpad-metal-integer-raster.metal b/clang/test/CodeGen/sweetpad-metal-integer-raster.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-integer-raster.metal
+@@ -0,0 +1,40 @@
++// RUN: %clang -target spir64 -x metal -O1 -S -emit-llvm %s -o - | FileCheck %s
++// RUN: %clang -target spir64 -x metal -DINVALID -fsyntax-only -Xclang -verify %s
++#define device __attribute__((address_space(1)))
++#define constant const __attribute__((address_space(2)))
++using uint = unsigned;
++using ushort = unsigned short;
++using uint2 = uint __attribute__((ext_vector_type(2)));
++using uint3 = uint __attribute__((ext_vector_type(3)));
++using float4 = float __attribute__((ext_vector_type(4)));
++
++#ifdef INVALID
++fragment float sampleType(ushort i [[sample_id]]) { return i; } // expected-error {{is not valid for attribute 'sample_id'}}
++vertex float4 sampleStage(uint i [[sample_id]]) { return float4(i); } // expected-error {{invalid 'sample_id' attribute for input}}
++fragment float duplicate(uint i [[sample_mask]], uint j [[sample_mask]]) { return i + j; } // expected-error {{already specified}}
++kernel void mismatched(uint3 o [[grid_origin]],uint2 n [[grid_size]]) {} // expected-error {{expecting input declarations with matching types}}
++#else
++struct VertexOut { float4 p [[position]]; float point [[point_size]]; float clip [[clip_distance]] [2]; };
++vertex VertexOut emit(ushort inst [[instance_id]], uint base [[base_vertex]]) {
++  return {float4(float(inst)), 1.f, {float(base), -float(base)}};
++}
++struct FragmentOut {float4 color [[color(0)]]; uint mask [[sample_mask]];};
++fragment FragmentOut paint(uint m [[sample_mask]], uint id [[sample_id]], bool facing [[front_facing]]) {
++  return {float4(float(id)), facing ? m : 0};
++}
++struct Values { int x; int rest[2]; };
++kernel void inspect(constant Values &input [[buffer(0)]], device uint &out [[buffer(1)]],
++                    uint2 origin [[grid_origin]], uint3 pos [[thread_position_in_grid]]) {
++  Values local = input;
++  out = local.rest[1] + local.x + pos.z + origin.y;
++}
++// CHECK-DAG: !"air.point_size"
++// CHECK-DAG: !"air.clip_distance", !"air.clip_distance_array_size", i32 2
++// CHECK-DAG: !"air.instance_id", !"air.arg_type_name", !"ushort"
++// CHECK-DAG: !"air.base_vertex"
++// CHECK-DAG: !"air.sample_mask", !"air.arg_type_name", !"uint"
++// CHECK-DAG: !"air.sample_mask_in", !"air.arg_type_name", !"uint"
++// CHECK-DAG: !"air.sample_id"
++// CHECK-DAG: !"air.front_facing"
++// CHECK-DAG: !"air.stage_in_grid_origin"
++#endif

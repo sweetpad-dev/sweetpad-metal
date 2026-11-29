@@ -22,6 +22,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("candidate", "xcode", "comparison", "bindings", "adoption"):
         p.add_argument("--" + name, type=Path, required=True)
+    p.add_argument("--project-summary", type=Path, help="six-mode native project results")
     args = p.parse_args()
     candidate, oracle = [read(root / "results.json") for root in (args.candidate, args.xcode)]
     report, bindings, adoption = (read(getattr(args, n)) for n in ("comparison", "bindings", "adoption"))
@@ -34,6 +35,21 @@ def main():
         candidate["oracle"] != bindings["oracle"] or adoption["oracle"] != oracle["oracle"] or
         candidate["versions"] != list(verify.VERSIONS) or candidate["corpus"] != oracle["corpus"]):
         sys.exit("requires the complete six-mode suite with matching runtime, registrations, and project")
+    project_modes = {}
+    if candidate.get("nativeOnly"):
+        if not args.project_summary or not bindings.get("fullStageInterfaces") or report["corpusGaps"]:
+            sys.exit("native coverage requires full stage interfaces, six app builds and zero corpus gaps")
+        project = read(args.project_summary)["modes"]
+        for row in project:
+            mode = row["languageVersion"]
+            if (mode in project_modes or row["matchingPixels"] != 1024 or
+                    row["inputsSha256"] != adoption["inputsSha256"] or
+                    row["executableSha256"] != adoption["executableSha256"] or
+                    not adoption.get("nativeToolsSha256") or row["nativeToolsSha256"] != adoption["nativeToolsSha256"]):
+                sys.exit(f"inconsistent native project evidence for MSL {mode}")
+            project_modes[mode] = row["matchingPixels"]
+        if set(project_modes) != modes:
+            sys.exit("native coverage requires a project result in each of the six modes")
     baseline_path = ROOT / "tests/coverage.json"
     baseline = read(baseline_path)
     for result in (candidate, oracle):
@@ -53,8 +69,8 @@ def main():
         output = args.comparison.parent / "xcode-registrations.json"
         registration_checks.write_oracle(args.xcode, output)
         new = read(output)
-        for table in ("registrations", "exports"):
-            for key, prior in old[table].items():
+        for table in ("registrations", "exports", "stageInterfaces"):
+            for key, prior in old.get(table, {}).items():
                 if key.startswith("stages/") and old.get("probeInputs", {}).get(key) != oracle["probeInputs"].get(key):
                     continue
                 if new[table].get(key) != prior:
@@ -72,6 +88,10 @@ def main():
               "comaps": report["comaps"], "realProject": {"upstream": adoption["source"], "revision": adoption["revision"],
               "inputSha256": adoption["inputsSha256"], "pixels": adoption["matchingPixels"],
               "frameSha256": adoption["builds"]["xcode"]["frameSha256"]}}
+    if project_modes:
+        output["nativeOnly"] = True
+        output["fullStageInterfaces"] = True
+        output["realProject"]["matchingPixelsByMode"] = project_modes
     write(ROOT / "coverage/current.json", output)
     # Store one diagnostic and upstream paths per distinct rejection across modes.
     gaps = {}

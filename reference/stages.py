@@ -692,7 +692,7 @@ class Stage:
         if e.result == "void":
             return
         ret = self.fields(e.result) if e.result in self.structs else [Field(e.result, "", {})]
-        color_outputs = set()
+        color_outputs = {}
         has_stencil = False
         for f in ret:
             if f.dimensions:
@@ -773,6 +773,10 @@ class Stage:
                     tag = [string("air.stencil")]
                 else:
                     exact(f.attrs, {"color", "index"})
+                    if f.name and "color" not in f.attrs:
+                        raise ValueError("a fragment color field requires a color attachment")
+                    if f.name and not re.fullmatch(r"(?:half|float|short|ushort|int|uint)[234]?", f.type):
+                        raise ValueError(f"type '{f.type}' is not valid for attribute 'color'")
                     color = int(f.attrs.get("color", 0))
                     index = int(f.attrs.get("index", 0))
                     if not 0 <= color < 8:
@@ -783,7 +787,10 @@ class Stage:
                         raise ValueError("index must be 0, or 1 on color attachment 0")
                     if (color, index) in color_outputs:
                         raise ValueError(f"duplicate color({color}), index({index}) output")
-                    color_outputs.add((color, index))
+                    other = color_outputs.get((color, 1 - index))
+                    if other is not None and other != f.type:
+                        raise ValueError("both sources of a color attachment must have the same type")
+                    color_outputs[color, index] = f.type
                     tag = [string("air.render_target"), integer(color), integer(index)]
             elif e.kind == "intersection" and f.type == "bool":
                 tag = [string("air.accept_intersection")]

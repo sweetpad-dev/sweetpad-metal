@@ -74,12 +74,19 @@ def boolean_vectors(scalars):
                   f"constexpr {cls}({parameters}) : {members} {{}}",
                   f"bool &operator[](uint i) {{ return {pick}; }}",
                   f"const bool &operator[](uint i) const {{ return {pick}; }}"]
+        members_from_vector = ", ".join(f"{c}(v[{i}])" for i, c in enumerate(fields))
+        lines += ["#ifdef __SWEETPAD_METAL_BOOL_VECTORS__",
+                  f"using native_mask = bool __attribute__((ext_vector_type({n})));",
+                  f"{cls}(native_mask v) : {members_from_vector} {{}}", "#endif"]
         for base in scalars:
             values = ", ".join(f"{c}(bool(v[{i}]))" for i, c in enumerate(fields))
             lanes = ", ".join(base + "(" + c + ")" for c in fields)
             lines.append(f"explicit {cls}({base}{n} v) : {values} {{}}")
             lines.append(f"explicit operator {base}{n}() const {{ return {{{lanes}}}; }}")
         lines.append("};")
+        lines += ["#ifdef __SWEETPAD_METAL_BOOL_VECTORS__",
+                  f"SP_INLINE {name} __sp_mask_value({name}::native_mask v) {{ return {name}(v); }}",
+                  "#endif"]
         for base in ("char", "short", "int", "long"):
             lines.append(f"SP_INLINE {name} __sp_mask_value({base}{n} v) {{ return {name}(v); }}")
         for op in ("==", "!=", "&", "|", "^", "&&", "||"):
@@ -218,9 +225,11 @@ namespace metal { using std::initializer_list; }
                 f"{{ return mix(a,b,({typ})t); }} }}"
             )
     if language >= (4, 1):
-        lines.append(
-            "inline void *operator new(__SIZE_TYPE__, void *storage) noexcept { return storage; }"
-        )
+        lines.extend([
+            "#ifndef SWEETPAD_METAL_NEW",
+            "inline void *operator new(__SIZE_TYPE__, void *storage) noexcept { return storage; }",
+            "#endif",
+        ])
     return "\n".join(lines) + "\n"
 
 

@@ -1,0 +1,41 @@
+#ifndef SWEETPAD_METAL_NUMERIC_TYPES
+#define SWEETPAD_METAL_NUMERIC_TYPES
+
+#include <metal_type_traits>
+
+namespace metal {
+template<class T, int N> using vec = __traits::vector<T, N>;
+using ulong = unsigned long;
+using long2 = vec<long, 2>;
+using long3 = vec<long, 3>;
+using long4 = vec<long, 4>;
+using ulong2 = vec<ulong, 2>;
+using ulong3 = vec<ulong, 3>;
+using ulong4 = vec<ulong, 4>;
+
+namespace __traits {
+template<class T> struct numeric_element { using type = T; };
+template<class T, int N> struct numeric_element<vector<T, N>> { using type = T; };
+template<class T> struct is_metal_number {
+    using element = typename numeric_element<T>::type;
+    static constexpr bool value = (__is_integral(element) && !__is_same(element, bool)) ||
+                                  __is_same(element, float) || __is_same(element, _Float16);
+};
+}
+
+template<class To, class From>
+inline typename enable_if<__traits::is_metal_number<To>::value &&
+                          __traits::is_metal_number<From>::value && sizeof(To) == sizeof(From), To>::type
+as_type(From value) {
+    return __builtin_bit_cast(To, value);
+}
+
+template<class T>
+inline typename enable_if<__traits::is_metal_number<T>::value, T>::type select(T a, T b, bool choose_b) {
+    return choose_b ? b : a;
+}
+}
+#ifdef __SWEETPAD_METAL_BOOL_VECTORS__
+#include <__metal_bool_vectors>
+#endif
+#endif

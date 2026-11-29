@@ -24,5 +24,7 @@ ln -sf clang "$stage/clang++"
 mkdir -p "$stage/resources/include"
 cp -R "$(dirname "$0")"/../native/include/. "$stage/resources/include/"
 bash "$(dirname "$0")/../native/build.sh" "$out/bin/llvm-config" "$stage/metal-air-opt"
-strip "$stage/metal-air-opt"
+bash "$(dirname "$0")/../native/build.sh" "$out/bin/llvm-config" "$stage/metal-air" metal-air
+bash "$(dirname "$0")/../native/build.sh" "$out/bin/llvm-config" "$stage/metal-lib" metal-lib
+strip "$stage/metal-air-opt" "$stage/metal-air" "$stage/metal-lib"
 cp "$src/llvm/LICENSE.TXT" "$stage/LLVM-LICENSE.txt"

@@ -53,6 +53,52 @@ python3 scripts/check-local.py --tools build/local-linux/bin \
 
 The command builds all six modes, compares every jointly built library's exports and resources, exercises the Apple GPU probes and builds HelloTriangle from the same sources twice. It writes timings and evidence paths to `build/feedback/latest.json`. `--promote` updates the versioned coverage after these checks pass. `--strict` requires the whole corpus to match. Stable output directories allow reuse of previously compiled controls. `--fresh` recompiles every unit. The cache fingerprints the compiler and its inputs, including quoted headers, target and flags, and verifies each compiled file by SHA-256 before reuse.
 
+For the native release gate, pass `--native-only --strict` to `scripts/check-local.py`. It builds the entire pinned corpus once per compiler, compares the full stage interfaces and public exports, runs the Apple GPU observers, and builds the identical-source app in every mode. A Linux executor lets the same Mac observe the outputs of a Linux build. Use a separate work directory for each host.
+
+## Native raster compilation
+
+The development tools accept `--native-only` on both `metal` and `metallib`. The Python command driver selects the target and starts four native binaries. Clang lowers shader bodies and stage interfaces, LLVM `opt` optimizes the module, `metal-air` writes AIR, and `metal-lib` links the library. A source containing an unimplemented stage interface fails the strict build as a whole. The default driver supports additional MSL forms through the reference frontend.
+
+Build a development bundle with a patched LLVM toolchain, then run these commands on a Mac with the pinned Xcode selected. Each project build uses a fresh directory. The last command also runs on Linux and writes one result per unique source and language mode. A nonzero exit indicates differences from Xcode.
+
+```sh
+python3 tests/native_comaps.py --tools build/local/bin --xcode build/feedback/xcode \
+  --work build/feedback --report build/feedback/native-comaps.json
+python3 tests/native_raster.py "$LLVM_TOOLS/llvm-dis" build/local/bin
+python3 scripts/feedback.py reduce tests/PlacementConstruction.metal --native-only \
+  --tools build/local/bin --xcode build/feedback/xcode --gpu-report "$GPU_REPORT" \
+  --runtime language --modes 2.4 3.0 3.1 3.2 4.0 4.1
+python3 tests/adoption.py --bundle build/local --native-only --msl 4.1 --compact \
+  --output build/native-triangle-4.1
+python3 scripts/feedback.py reduce tests/upstream/comaps/libs/shaders/Metal/screen_quad.metal --native-only \
+  --tools build/local/bin --xcode build/feedback/xcode --gpu-report "$GPU_REPORT" \
+  --runtime comaps-screen --modes 2.4 3.0 3.1 3.2 4.0 4.1
+python3 scripts/feedback.py reduce tests/MatrixProducts.metal --native-only \
+  --tools build/local/bin --xcode build/feedback/xcode --gpu-report "$GPU_REPORT" \
+  --runtime compute --modes 2.4 3.0 3.1 3.2 4.0 4.1
+python3 scripts/feedback.py reduce tests/AddressSpaceMethods.metal --native-only \
+  --tools build/local/bin --xcode build/feedback/xcode --gpu-report "$GPU_REPORT" \
+  --runtime compute --modes 2.4 3.0 3.1 3.2 4.0 4.1
+python3 scripts/feedback.py reduce tests/RasterOutputs.metal --native-only \
+  --tools build/local/bin --xcode build/feedback/xcode --gpu-report "$GPU_REPORT" \
+  --runtime raster-outputs --modes 2.4 3.0 3.1 3.2 4.0 4.1
+python3 scripts/feedback.py probe --native-only --tools build/local/bin \
+  --llvm-dis "$LLVM_TOOLS/llvm-dis" --path '*' --modes 2.4 3.0 3.1 3.2 4.0 4.1 \
+  --report build/native-corpus.json --failures-only
+```
+
+Set `GPU_REPORT` to the `gpu` directory from a passing local comparison and `LLVM_TOOLS` to the directory containing the bundle's LLVM tools. For a Linux-hosted compiler on a shared checkout, give the project or reduction command the same `--executor` arguments used by the local feedback loop. The strict project check compares every stage input and output, the public export records, Metal's buffer reflection and the complete framebuffer. The reduction also compares complete stage registrations.
+
+The strict CoMaps check builds all 12 translation units from the pinned checkout. It compares the linked libraries, pipeline reflection, full frames and transit scenes. Pass `--units` to reduce an individual regression. The half-texture probe uses the same GPU inputs as the float-texture gather test.
+
+```bash
+python3 tests/native_comaps.py --tools build/local/bin --xcode build/parity/xcode \
+  --work build/parity --report build/parity/native-comaps.json
+python3 scripts/feedback.py reduce tests/HalfTextureSampling.metal --native-only \
+  --tools build/local/bin --work build/parity --xcode build/parity/xcode \
+  --gpu-report build/parity/gpu --runtime texture-sampling --modes 2.4 3.0 3.1 3.2 4.0 4.1
+```
+
 ## What is measured
 
 Every rejected Khronos input has a pinned build phase and diagnostic for its language mode. The local suite checks both compilers against the rejected feature, including the texture atomic method, memory order, or address-space restriction. Updating the oracle requires reviewing any newly rejected source. [Rejection controls](rejections.json)

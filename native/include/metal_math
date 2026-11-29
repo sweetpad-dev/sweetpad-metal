@@ -1,0 +1,119 @@
+#ifndef SWEETPAD_METAL_MATH
+#define SWEETPAD_METAL_MATH
+
+#include <metal_type_traits>
+
+namespace metal {
+namespace __math {
+using f2 = __traits::vector<float, 2>;
+using f3 = __traits::vector<float, 3>;
+using f4 = __traits::vector<float, 4>;
+using h2 = __traits::vector<_Float16, 2>;
+using h3 = __traits::vector<_Float16, 3>;
+using h4 = __traits::vector<_Float16, 4>;
+}
+
+#define SWEETPAD_DERIVATIVES(T, SUFFIX) \
+    T dfdx(T) asm("air.dfdx." SUFFIX) __attribute__((const, convergent)); \
+    T dfdy(T) asm("air.dfdy." SUFFIX) __attribute__((const, convergent)); \
+    T fwidth(T) asm("air.fwidth." SUFFIX) __attribute__((const, convergent));
+SWEETPAD_DERIVATIVES(float, "f32")
+SWEETPAD_DERIVATIVES(__math::f2, "v2f32")
+SWEETPAD_DERIVATIVES(__math::f3, "v3f32")
+SWEETPAD_DERIVATIVES(__math::f4, "v4f32")
+SWEETPAD_DERIVATIVES(_Float16, "f16")
+SWEETPAD_DERIVATIVES(__math::h2, "v2f16")
+SWEETPAD_DERIVATIVES(__math::h3, "v3f16")
+SWEETPAD_DERIVATIVES(__math::h4, "v4f16")
+#undef SWEETPAD_DERIVATIVES
+
+namespace __math {
+f2 sample_position(unsigned, unsigned) asm("air.get_sample_position.v2f32") __attribute__((const));
+}
+inline __math::f2 get_sample_position(unsigned sample) { return __math::sample_position(sample, 0); }
+inline __attribute__((convergent)) bool simd_is_helper_thread() { return __builtin_metal_simd_is_helper_thread(); }
+
+#if (defined(__SWEETPAD_METAL_FAST_FP32__) && __SWEETPAD_METAL_FAST_FP32__) || \
+    (!defined(__SWEETPAD_METAL_FAST_FP32__) && defined(__FAST_MATH__))
+#define SWEETPAD_DEFAULT_REAL "air.fast_"
+#else
+#define SWEETPAD_DEFAULT_REAL "air."
+#endif
+
+#define SWEETPAD_REAL_MATH(T, SUFFIX, PREFIX) \
+    T floor(T) asm(PREFIX "floor." SUFFIX) __attribute__((const)); \
+    T ceil(T) asm(PREFIX "ceil." SUFFIX) __attribute__((const)); \
+    T trunc(T) asm(PREFIX "trunc." SUFFIX) __attribute__((const)); \
+    T sin(T) asm(PREFIX "sin." SUFFIX) __attribute__((const)); \
+    T cos(T) asm(PREFIX "cos." SUFFIX) __attribute__((const)); \
+    T exp(T) asm(PREFIX "exp." SUFFIX) __attribute__((const)); \
+    T exp10(T) asm(PREFIX "exp10." SUFFIX) __attribute__((const)); \
+    T log(T) asm(PREFIX "log." SUFFIX) __attribute__((const)); \
+    T log10(T) asm(PREFIX "log10." SUFFIX) __attribute__((const)); \
+    T rsqrt(T) asm(PREFIX "rsqrt." SUFFIX) __attribute__((const)); \
+    T fabs(T) asm(PREFIX "fabs." SUFFIX) __attribute__((const)); \
+    T exp2(T) asm(PREFIX "exp2." SUFFIX) __attribute__((const)); \
+    T log2(T) asm(PREFIX "log2." SUFFIX) __attribute__((const)); \
+    T pow(T, T) asm(PREFIX "pow." SUFFIX) __attribute__((const)); \
+    T atan(T) asm(PREFIX "atan." SUFFIX) __attribute__((const)); \
+    T tan(T) asm(PREFIX "tan." SUFFIX) __attribute__((const)); \
+    T asin(T) asm(PREFIX "asin." SUFFIX) __attribute__((const)); \
+    T acos(T) asm(PREFIX "acos." SUFFIX) __attribute__((const)); \
+    T sinh(T) asm(PREFIX "sinh." SUFFIX) __attribute__((const)); \
+    T cosh(T) asm(PREFIX "cosh." SUFFIX) __attribute__((const)); \
+    T tanh(T) asm(PREFIX "tanh." SUFFIX) __attribute__((const)); \
+    T rint(T) asm(PREFIX "rint." SUFFIX) __attribute__((const)); \
+    T fmod(T, T) asm(PREFIX "fmod." SUFFIX) __attribute__((const)); \
+    T sign(T) asm("air.sign." SUFFIX) __attribute__((const)); \
+    T asinh(T) asm(PREFIX "asinh." SUFFIX) __attribute__((const)); \
+    T acosh(T) asm(PREFIX "acosh." SUFFIX) __attribute__((const)); \
+    T atanh(T) asm(PREFIX "atanh." SUFFIX) __attribute__((const)); \
+    T powr(T, T) asm(PREFIX "powr." SUFFIX) __attribute__((const)); \
+    T min3(T, T, T) asm(PREFIX "fmin3." SUFFIX) __attribute__((const)); \
+    T max3(T, T, T) asm(PREFIX "fmax3." SUFFIX) __attribute__((const)); \
+    T median3(T, T, T) asm(PREFIX "fmedian3." SUFFIX) __attribute__((const)); \
+    T fma(T, T, T) asm("air.fma." SUFFIX) __attribute__((const));
+
+#define SWEETPAD_REAL_WIDTHS(T, F, WIDTH, PREFIX) \
+    SWEETPAD_REAL_MATH(T, "f" WIDTH, PREFIX) \
+    SWEETPAD_REAL_MATH(__math::F##2, "v2f" WIDTH, PREFIX) \
+    SWEETPAD_REAL_MATH(__math::F##3, "v3f" WIDTH, PREFIX) \
+    SWEETPAD_REAL_MATH(__math::F##4, "v4f" WIDTH, PREFIX)
+
+SWEETPAD_REAL_WIDTHS(float, f, "32", SWEETPAD_DEFAULT_REAL)
+SWEETPAD_REAL_WIDTHS(_Float16, h, "16", "air.")
+
+#define SWEETPAD_EXPLICIT_REAL(T, SUFFIX, PREFIX) \
+    T clamp(T, T, T) asm(PREFIX "clamp." SUFFIX) __attribute__((const)); \
+    T sqrt(T) asm(PREFIX "sqrt." SUFFIX) __attribute__((const)); \
+    T atan2(T, T) asm(PREFIX "atan2." SUFFIX) __attribute__((const));
+
+SWEETPAD_EXPLICIT_REAL(_Float16, "f16", "air.")
+SWEETPAD_EXPLICIT_REAL(__math::h2, "v2f16", "air.")
+SWEETPAD_EXPLICIT_REAL(__math::h3, "v3f16", "air.")
+SWEETPAD_EXPLICIT_REAL(__math::h4, "v4f16", "air.")
+
+#define SWEETPAD_EXPLICIT_WIDTHS(PREFIX) \
+    SWEETPAD_EXPLICIT_REAL(float, "f32", PREFIX) \
+    SWEETPAD_EXPLICIT_REAL(__math::f2, "v2f32", PREFIX) \
+    SWEETPAD_EXPLICIT_REAL(__math::f3, "v3f32", PREFIX) \
+    SWEETPAD_EXPLICIT_REAL(__math::f4, "v4f32", PREFIX)
+
+namespace fast {
+SWEETPAD_REAL_WIDTHS(float, f, "32", "air.fast_")
+SWEETPAD_EXPLICIT_WIDTHS("air.fast_")
+}
+namespace precise {
+SWEETPAD_REAL_WIDTHS(float, f, "32", "air.")
+SWEETPAD_EXPLICIT_WIDTHS("air.")
+}
+#undef SWEETPAD_EXPLICIT_WIDTHS
+#undef SWEETPAD_EXPLICIT_REAL
+#undef SWEETPAD_REAL_WIDTHS
+#undef SWEETPAD_REAL_MATH
+#undef SWEETPAD_DEFAULT_REAL
+}
+#ifdef __SWEETPAD_METAL_BOOL_VECTORS__
+#include <__metal_float_bits>
+#endif
+#endif

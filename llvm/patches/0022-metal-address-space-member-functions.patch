@@ -1,0 +1,86 @@
+diff --git a/clang/lib/Sema/SemaOverload.cpp b/clang/lib/Sema/SemaOverload.cpp
+--- a/clang/lib/Sema/SemaOverload.cpp
++++ b/clang/lib/Sema/SemaOverload.cpp
+@@ -5400,7 +5400,8 @@
+     return ICS;
+   }
+ 
+-  if (FromTypeCanon.hasAddressSpace()) {
++  if (FromTypeCanon.hasAddressSpace() ||
++      (S.getLangOpts().Metal && ImplicitParamType.hasAddressSpace())) {
+     Qualifiers QualsImplicitParamType = ImplicitParamType.getQualifiers();
+     Qualifiers QualsFromType = FromTypeCanon.getQualifiers();
+     if (!QualsImplicitParamType.isAddressSpaceSupersetOf(QualsFromType)) {
+diff --git a/clang/lib/Sema/SemaType.cpp b/clang/lib/Sema/SemaType.cpp
+--- a/clang/lib/Sema/SemaType.cpp
++++ b/clang/lib/Sema/SemaType.cpp
+@@ -6560,6 +6560,33 @@
+                                             TypeProcessingState &State) {
+   Sema &S = State.getSema();
+ 
++  if (Type->isFunctionType() && S.getLangOpts().Metal && !S.getLangOpts().OpenCL &&
++      Attr.getKind() == ParsedAttr::AT_AddressSpace && Attr.getNumArgs() == 1) {
++    // Metal places the storage qualifier of 'this' after the parameter list.
++    // Preserve it in the function prototype for overload resolution and IR.
++    const auto &D = State.getDeclarator();
++    bool Member = D.getContext() == DeclaratorContext::Member && !D.getDeclSpec().isFriendSpecified();
++    if (D.getCXXScopeSpec().isSet()) {
++      DeclContext *DC = S.computeDeclContext(D.getCXXScopeSpec());
++      Member = !DC || DC->isRecord();
++    }
++    if (Member && D.getDeclSpec().getStorageClassSpec() != DeclSpec::SCS_static) {
++      const auto *FT = Type->getAs<FunctionProtoType>();
++      LangAS AS;
++      if (!FT || !BuildAddressSpaceIndex(S, AS, Attr.getArgAsExpr(0), Attr.getLoc())) {
++        Attr.setInvalid();
++        return;
++      }
++      auto Info = FT->getExtProtoInfo();
++      if (DiagnoseMultipleAddrSpaceAttributes(S, Info.TypeQuals.getAddressSpace(), AS, Attr.getLoc())) {
++        Attr.setInvalid();
++        return;
++      }
++      Info.TypeQuals.addAddressSpace(AS);
++      Type = S.Context.getFunctionType(FT->getReturnType(), FT->getParamTypes(), Info);
++      return;
++    }
++  }
+   // ISO/IEC TR 18037 S5.3 (amending C99 6.7.3): "A function type shall not be
+   // qualified by an address-space qualifier."
+   if (Type->isFunctionType()) {
+diff --git a/clang/test/CodeGen/sweetpad-metal-address-methods.metal b/clang/test/CodeGen/sweetpad-metal-address-methods.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-address-methods.metal
+@@ -0,0 +1,31 @@
++// RUN: %clang -target spir64 -x metal -O1 -S -emit-llvm %s -o - | FileCheck %s
++// RUN: %clang -target spir64 -x metal -DINVALID -fsyntax-only -Xclang -verify %s
++
++#define device __attribute__((address_space(1)))
++#define constant const __attribute__((address_space(2)))
++#define threadgroup __attribute__((address_space(3)))
++
++#ifdef INVALID
++struct OnlyDevice { int load() device; };
++int rejected() { OnlyDevice local; return local.load(); } // expected-error {{cannot initialize object parameter}}
++#else
++template<class T> struct Cell {
++  T value;
++  T &get() thread { return value; }
++  device T &get() device { return value; }
++  constant T &get() const __attribute__((address_space(2))) { return value; }
++  threadgroup T &get() threadgroup { return value; }
++};
++int local(Cell<int> &x) { return x.get(); }
++int global(device Cell<int> &x) { return x.get(); }
++int uniform(constant Cell<int> &x) { return x.get(); }
++int shared(threadgroup Cell<int> &x) { return x.get(); }
++// CHECK: define {{.*}}i32 @_Z5local
++// CHECK: load i32, i32*
++// CHECK: define {{.*}}i32 @_Z6global
++// CHECK: load i32, i32 addrspace(1)*
++// CHECK: define {{.*}}i32 @_Z7uniform
++// CHECK: load i32, i32 addrspace(2)*
++// CHECK: define {{.*}}i32 @_Z6shared
++// CHECK: load i32, i32 addrspace(3)*
++#endif

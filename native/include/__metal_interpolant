@@ -1,0 +1,34 @@
+#ifndef SWEETPAD_NATIVE_INTERPOLANT
+#define SWEETPAD_NATIVE_INTERPOLANT
+struct _interpolant_t;
+namespace metal {
+enum class interpolation { perspective, no_perspective };
+using __pull_handle = _interpolant_t __attribute__((address_space(1))) *;
+template<class T, interpolation Mode> struct interpolant;
+#define SWEETPAD_PULL_TYPE(T, MODE, SUFFIX) \
+template<> struct interpolant<T, interpolation::MODE> { \
+  __pull_handle __handle; \
+  static T __center(__pull_handle) asm("air.interpolate_center_" #MODE "." SUFFIX) __attribute__((pure)); \
+  static T __centroid(__pull_handle) asm("air.interpolate_centroid_" #MODE "." SUFFIX) __attribute__((pure)); \
+  static T __sample(__pull_handle, uint) asm("air.interpolate_sample_" #MODE "." SUFFIX) __attribute__((pure)); \
+  static T __offset(__pull_handle, float2) asm("air.interpolate_offset_" #MODE "." SUFFIX) __attribute__((pure)); \
+  T interpolate_at_center() const { return __center(__handle); } \
+  T interpolate_at_centroid() const { return __centroid(__handle); } \
+  T interpolate_at_sample(uint index) const { return __sample(__handle,index); } \
+  T interpolate_at_offset(float2 xy) const { return __offset(__handle,xy); } \
+};
+#define SWEETPAD_PULL_MODES(T, SUFFIX) \
+  SWEETPAD_PULL_TYPE(T, perspective, SUFFIX) \
+  SWEETPAD_PULL_TYPE(T, no_perspective, SUFFIX)
+SWEETPAD_PULL_MODES(float, "f32")
+SWEETPAD_PULL_MODES(float2, "v2f32")
+SWEETPAD_PULL_MODES(float3, "v3f32")
+SWEETPAD_PULL_MODES(float4, "v4f32")
+SWEETPAD_PULL_MODES(half, "f16")
+SWEETPAD_PULL_MODES(half2, "v2f16")
+SWEETPAD_PULL_MODES(half3, "v3f16")
+SWEETPAD_PULL_MODES(half4, "v4f16")
+#undef SWEETPAD_PULL_MODES
+#undef SWEETPAD_PULL_TYPE
+}
+#endif

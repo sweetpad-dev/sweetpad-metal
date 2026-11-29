@@ -135,10 +135,15 @@ def argument_activity(ir):
                     if (name := re.search(r"%[-\w.$]+$", param)) and name[0] in references}
             inputs = []
             changed = False
+            # Native raster wrappers name the flattened arguments by AIR slot.
+            native_raster = "!sweetpad.metal.graphics" in body[0].split("\n", 1)[0]
+            kinds = ("vertex_input|stage_in|buffer|indirect_buffer|texture|sampler"
+                     + ("|position|fragment_input|vertex_id" if native_raster else ""))
+
             for param in re.findall(r"!(\d+)", nodes[m[2]]):
                 value = nodes[param]
-                slot = re.match(r'i32 (\d+), !"air\.(?:vertex_input|stage_in|buffer|indirect_buffer|texture|sampler)"', value)
-                if slot and slot[1] not in used:
+                slot = re.match(r'i32 (\d+), !"air\.(?:' + kinds + r')"', value)
+                if slot and slot[1] not in used and '!"air.arg_unused"' not in value:
                     inputs.append(node(value + ', !"air.arg_unused"'))
                     changed = True
                 else:

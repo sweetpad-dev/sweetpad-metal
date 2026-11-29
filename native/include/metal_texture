@@ -5,11 +5,17 @@
 #endif
 
 #include <metal_address_spaces>
+#include <metal_type_traits>
 
 struct _texture_2d_t;
+struct _texture_2d_array_t;
 struct _texture_2d_ms_t;
 struct _texture_2d_ms_array_t;
 struct _sampler_t;
+struct _texture_3d_t;
+struct _texture_cube_t;
+struct _texture_cube_array_t;
+struct _texture_buffer_1d_t;
 
 namespace metal {
 using uint = unsigned int;
@@ -21,6 +27,13 @@ using ushort2 = ushort __attribute__((ext_vector_type(2)));
 using float2 = float __attribute__((ext_vector_type(2)));
 using float4 = float __attribute__((ext_vector_type(4)));
 enum class access { sample, read, write, read_write };
+#if __METAL_VERSION__ >= 320 && __has_builtin(__builtin_metal_read_coherent_2d_f32)
+enum memory_coherence { memory_coherence_threadgroup, memory_coherence_device };
+#define SWEETPAD_COHERENT_TEXELS 1
+#define SWEETPAD_COHERENCE_PARAMETER , memory_coherence Coherence = memory_coherence_threadgroup
+#else
+#define SWEETPAD_COHERENCE_PARAMETER
+#endif
 enum class component { x, y, z, w };
 #define METAL_CONST_ARG(c) __attribute__((enable_if(__builtin_constant_p(c), "argument must be known at compile time")))
 
@@ -32,7 +45,38 @@ using multisample_array = _texture_2d_ms_array_t device *;
 sampler_handle read_sampler() asm("air.get_read_sampler") __attribute__((const));
 void write(plane, uint2, float4, uint, uint) asm("air.write_texture_2d.v4f32");
 void write(plane, ushort2, float4, ushort, uint) asm("air.write_texture_2d.i16.v4f32");
+using half_texel = __traits::vector<_Float16, 4>;
+void write(plane, uint2, half_texel, uint, uint) asm("air.write_texture_2d.v4f16");
+void write(plane, ushort2, half_texel, ushort, uint) asm("air.write_texture_2d.i16.v4f16");
+#if __has_builtin(__builtin_metal_read_2d_u32)
+#define SWEETPAD_INTEGER_WRITE(T, SUFFIX) \
+    void write(plane, uint2, __traits::vector<T, 4>, uint, uint) asm("air.write_texture_2d." SUFFIX); \
+    void write(plane, ushort2, __traits::vector<T, 4>, ushort, uint) asm("air.write_texture_2d.i16." SUFFIX);
+SWEETPAD_INTEGER_WRITE(int, "s.v4i32")
+SWEETPAD_INTEGER_WRITE(uint, "u.v4i32")
+SWEETPAD_INTEGER_WRITE(short, "s.v4i16")
+SWEETPAD_INTEGER_WRITE(ushort, "u.v4i16")
+#undef SWEETPAD_INTEGER_WRITE
+#endif
+#ifdef SWEETPAD_COHERENT_TEXELS
+void write_coherent(plane, uint2, float4, uint, uint) asm("air.write_texture_2d.device_coherent.v4f32");
+void write_coherent(plane, ushort2, float4, ushort, uint) asm("air.write_texture_2d.device_coherent.i16.v4f32");
+
+void write_coherent(plane, uint2, half_texel, uint, uint) asm("air.write_texture_2d.device_coherent.v4f16");
+void write_coherent(plane, ushort2, half_texel, ushort, uint) asm("air.write_texture_2d.device_coherent.i16.v4f16");
+#if __has_builtin(__builtin_metal_read_2d_u32)
+#define SWEETPAD_INTEGER_WRITE(T, SUFFIX) \
+    void write_coherent(plane, uint2, __traits::vector<T, 4>, uint, uint) asm("air.write_texture_2d.device_coherent." SUFFIX); \
+    void write_coherent(plane, ushort2, __traits::vector<T, 4>, ushort, uint) asm("air.write_texture_2d.device_coherent.i16." SUFFIX);
+SWEETPAD_INTEGER_WRITE(int, "s.v4i32")
+SWEETPAD_INTEGER_WRITE(uint, "u.v4i32")
+SWEETPAD_INTEGER_WRITE(short, "s.v4i16")
+SWEETPAD_INTEGER_WRITE(ushort, "u.v4i16")
+#undef SWEETPAD_INTEGER_WRITE
+#endif
+#endif
 void fence(plane) asm("air.fence_texture_2d");
+uint levels(plane) asm("air.get_num_mip_levels_texture_2d") __attribute__((pure));
 uint width(plane, uint) asm("air.get_width_texture_2d") __attribute__((pure));
 uint height(plane, uint) asm("air.get_height_texture_2d") __attribute__((pure));
 uint width(multisample) asm("air.get_width_texture_2d_ms") __attribute__((pure));
@@ -42,6 +86,42 @@ uint width(multisample_array) asm("air.get_width_texture_2d_ms_array") __attribu
 uint height(multisample_array) asm("air.get_height_texture_2d_ms_array") __attribute__((pure));
 uint samples(multisample_array) asm("air.get_num_samples_texture_2d_ms_array") __attribute__((pure));
 uint layers(multisample_array) asm("air.get_array_size_texture_2d_ms_array") __attribute__((pure));
+// AIR returns the resident flag with the texel. The Clang builtins extract
+// the typed texel directly and preserve the precision of the Metal sampler.
+template<class T> struct texel2d;
+#define SWEETPAD_TEXEL_OP(NAME, BUILTIN, SUFFIX) \
+    template<class... Args> static value_type NAME(Args... args) { \
+        return __builtin_metal_##BUILTIN##_##SUFFIX(args...); \
+    }
+#ifdef SWEETPAD_COHERENT_TEXELS
+#define SWEETPAD_COHERENT_READS(SUFFIX) \
+        SWEETPAD_TEXEL_OP(read_coherent, read_coherent_2d, SUFFIX) \
+        SWEETPAD_TEXEL_OP(read_short_coherent, read_coherent_2d_i16, SUFFIX)
+#else
+#define SWEETPAD_COHERENT_READS(SUFFIX)
+#endif
+#define SWEETPAD_TEXEL_2D(SCALAR, SUFFIX) \
+    template<> struct texel2d<SCALAR> { \
+        using value_type = __traits::vector<SCALAR, 4>; \
+        SWEETPAD_COHERENT_READS(SUFFIX) \
+        SWEETPAD_TEXEL_OP(read, read_2d, SUFFIX) \
+        SWEETPAD_TEXEL_OP(read_short, read_2d_i16, SUFFIX) \
+        SWEETPAD_TEXEL_OP(sample, sample_2d, SUFFIX) \
+        SWEETPAD_TEXEL_OP(gradient, sample_grad_2d, SUFFIX) \
+        SWEETPAD_TEXEL_OP(gather, gather_2d, SUFFIX) \
+    };
+SWEETPAD_TEXEL_2D(float, f32)
+SWEETPAD_TEXEL_2D(_Float16, f16)
+#if __has_builtin(__builtin_metal_read_2d_u32)
+SWEETPAD_TEXEL_2D(int, i32)
+SWEETPAD_TEXEL_2D(uint, u32)
+SWEETPAD_TEXEL_2D(short, i16)
+SWEETPAD_TEXEL_2D(ushort, u16)
+#endif
+#undef SWEETPAD_COHERENT_READS
+#undef SWEETPAD_TEXEL_2D
+#undef SWEETPAD_TEXEL_OP
+
 }
 
 struct sampler { __texture::sampler_handle __handle; };
@@ -49,65 +129,132 @@ struct level { float value; explicit level(float v) : value(v) {} };
 struct bias { float value; explicit bias(float v) : value(v) {} };
 struct min_lod_clamp { float value; explicit min_lod_clamp(float v) : value(v) {} };
 struct gradient2d { float2 dx, dy; gradient2d(float2 x, float2 y) : dx(x), dy(y) {} };
+struct gradientcube {
+    using coord = __traits::vector<float, 3>;
+    coord dx, dy;
+    gradientcube(coord x, coord y) : dx(x), dy(y) {}
+};
+struct gradient3d {
+    using coord = __traits::vector<float, 3>;
+    coord dx, dy;
+    gradient3d(coord x, coord y) : dx(x), dy(y) {}
+};
 
-template<class T, access A = access::sample> struct texture2d {
-    static_assert(__is_same(T, float), "native texture2d element type is not implemented");
+// Argument buffers store resource handles in constant or device memory.
+#define SWEETPAD_RESOURCE_METHOD(RESOURCE, OP, SPACE) \
+    template<class... Args> auto OP(Args... args) SPACE { return RESOURCE{__handle}.OP(args...); }
+#define SWEETPAD_STORED_RESOURCE(RESOURCE, OP) \
+    SWEETPAD_RESOURCE_METHOD(RESOURCE, OP, constant) \
+    SWEETPAD_RESOURCE_METHOD(RESOURCE, OP, const device) \
+    SWEETPAD_RESOURCE_METHOD(RESOURCE, OP, const threadgroup)
+
+} // namespace metal
+#include <__metal_texture_operations>
+namespace metal {
+
+template<class T, access A = access::sample SWEETPAD_COHERENCE_PARAMETER> struct texture2d {
+    static_assert(__is_same(T, float) || __is_same(T, _Float16)
+#if __has_builtin(__builtin_metal_read_2d_u32)
+                  || __is_same(T, int) || __is_same(T, uint) || __is_same(T, short) || __is_same(T, ushort)
+#endif
+                  , "invalid channel type for texture2d");
+#ifdef SWEETPAD_COHERENT_TEXELS
+    static constexpr bool sampler_allowed = Coherence != memory_coherence_device;
+#else
+    static constexpr bool sampler_allowed = true;
+#endif
+    using operations = __texture::texel2d<T>;
+    using value_type = __traits::vector<T, 4>;
     __texture::plane __handle;
+    SWEETPAD_TEX_LOD_METHODS(texture2d, float2, sampler_allowed)
+    SWEETPAD_TEX_ATOMIC_FORWARD(texture2d)
+    SWEETPAD_TEX_ATOMIC_METHODS((uint2 p), (p, int2(0)))
+    SWEETPAD_TEX_ATOMIC_METHODS((ushort2 p), (p, short2(0)))
+    SWEETPAD_STORED_RESOURCE(texture2d, get_width)
+    SWEETPAD_STORED_RESOURCE(texture2d, get_height)
+    SWEETPAD_STORED_RESOURCE(texture2d, get_num_mip_levels)
+    SWEETPAD_STORED_RESOURCE(texture2d, fence)
+    SWEETPAD_STORED_RESOURCE(texture2d, read)
+    SWEETPAD_STORED_RESOURCE(texture2d, write)
+    SWEETPAD_STORED_RESOURCE(texture2d, sample)
+    SWEETPAD_STORED_RESOURCE(texture2d, gather)
+
 
     uint get_width(uint lod = 0) const { return __texture::width(__handle, lod); }
     uint get_height(uint lod = 0) const { return __texture::height(__handle, lod); }
+    uint get_num_mip_levels() const { return __texture::levels(__handle); }
     void fence() const { __texture::fence(__handle); }
 
-    float4 read(uint2 p, uint lod = 0) const __attribute__((enable_if(A != access::write, "read access required"))) {
-        return __builtin_metal_read_2d_f32(__handle, __texture::read_sampler(), p, int2{}, lod, uint(A));
+    value_type read(uint2 p, uint lod = 0) const __attribute__((enable_if(A != access::write, "read access required"))) {
+#ifdef SWEETPAD_COHERENT_TEXELS
+        if (Coherence == memory_coherence_device)
+            return operations::read_coherent(__handle, __texture::read_sampler(), p, int2{}, lod, uint(A));
+#endif
+        return operations::read(__handle, __texture::read_sampler(), p, int2{}, lod, uint(A));
     }
-    float4 read(ushort2 p, ushort lod = 0) const __attribute__((enable_if(A != access::write, "read access required"))) {
-        return __builtin_metal_read_2d_i16_f32(__handle, __texture::read_sampler(), p, short2{}, lod, uint(A));
+    value_type read(ushort2 p, ushort lod = 0) const __attribute__((enable_if(A != access::write, "read access required"))) {
+#ifdef SWEETPAD_COHERENT_TEXELS
+        if (Coherence == memory_coherence_device)
+            return operations::read_short_coherent(__handle, __texture::read_sampler(), p, short2{}, lod, uint(A));
+#endif
+        return operations::read_short(__handle, __texture::read_sampler(), p, short2{}, lod, uint(A));
     }
 #if __METAL_VERSION__ >= 410
-    float4 read(sampler s, int2 p, int2 offset = {}, uint lod = 0) const
+    value_type read(sampler s, int2 p, int2 offset = {}, uint lod = 0) const
         __attribute__((enable_if(A != access::write, "read access required"))) {
-        return __builtin_metal_read_2d_f32(__handle, s.__handle, (uint2)p, offset, lod, uint(A));
+#ifdef SWEETPAD_COHERENT_TEXELS
+        if (Coherence == memory_coherence_device)
+            return operations::read_coherent(__handle, s.__handle, (uint2)p, offset, lod, uint(A));
+#endif
+        return operations::read(__handle, s.__handle, (uint2)p, offset, lod, uint(A));
     }
 #endif
-    void write(float4 v, uint2 p, uint lod = 0) const
+    void write(value_type v, uint2 p, uint lod = 0) const
         __attribute__((enable_if(A == access::write || A == access::read_write, "write access required"))) {
+#ifdef SWEETPAD_COHERENT_TEXELS
+        if (Coherence == memory_coherence_device)
+            return __texture::write_coherent(__handle, p, v, lod, uint(A));
+#endif
         __texture::write(__handle, p, v, lod, uint(A));
     }
-    void write(float4 v, ushort2 p, ushort lod = 0) const
+    void write(value_type v, ushort2 p, ushort lod = 0) const
         __attribute__((enable_if(A == access::write || A == access::read_write, "write access required"))) {
+#ifdef SWEETPAD_COHERENT_TEXELS
+        if (Coherence == memory_coherence_device)
+            return __texture::write_coherent(__handle, p, v, lod, uint(A));
+#endif
         __texture::write(__handle, p, v, lod, uint(A));
     }
-    float4 sample(sampler s, float2 uv, int2 offset = {}) const
-        __attribute__((enable_if(A == access::sample, "sample access required"))) {
-        return __builtin_metal_sample_2d_f32(__handle, s.__handle, uv, true, offset, false, 0.f, 0.f, uint(A));
+    value_type sample(sampler s, float2 uv, int2 offset = {}) const
+        __attribute__((enable_if(A == access::sample && sampler_allowed, "sample access requires threadgroup-coherent texels"))) {
+        return operations::sample(__handle, s.__handle, uv, true, offset, false, 0.f, 0.f, uint(A));
     }
-    float4 sample(sampler s, float2 uv, level l, int2 offset = {}) const
-        __attribute__((enable_if(A == access::sample, "sample access required"))) {
-        return __builtin_metal_sample_2d_f32(__handle, s.__handle, uv, true, offset, true, l.value, 0.f, uint(A));
+    value_type sample(sampler s, float2 uv, level l, int2 offset = {}) const
+        __attribute__((enable_if(A == access::sample && sampler_allowed, "sample access requires threadgroup-coherent texels"))) {
+        return operations::sample(__handle, s.__handle, uv, true, offset, true, l.value, 0.f, uint(A));
     }
-    float4 sample(sampler s, float2 uv, bias b, int2 offset = {}) const
-        __attribute__((enable_if(A == access::sample, "sample access required"))) {
-        return __builtin_metal_sample_2d_f32(__handle, s.__handle, uv, true, offset, false, b.value, 0.f, uint(A));
+    value_type sample(sampler s, float2 uv, bias b, int2 offset = {}) const
+        __attribute__((enable_if(A == access::sample && sampler_allowed, "sample access requires threadgroup-coherent texels"))) {
+        return operations::sample(__handle, s.__handle, uv, true, offset, false, b.value, 0.f, uint(A));
     }
-    float4 gather(sampler s, float2 uv, int2 offset = {}, component c = component::x) const
-        __attribute__((enable_if(A == access::sample, "sample access required"))) METAL_CONST_ARG(c) {
-        return __builtin_metal_gather_2d_f32(__handle, s.__handle, uv, true, offset, uint(c), uint(A));
+    value_type gather(sampler s, float2 uv, int2 offset = {}, component c = component::x) const
+        __attribute__((enable_if(A == access::sample && sampler_allowed, "sample access requires threadgroup-coherent texels"))) METAL_CONST_ARG(c) {
+        return operations::gather(__handle, s.__handle, uv, true, offset, uint(c), uint(A));
     }
-    float4 sample(sampler s, float2 uv, min_lod_clamp m, int2 offset = {}) const
-        __attribute__((enable_if(A == access::sample, "sample access required"))) {
-        return __builtin_metal_sample_2d_f32(__handle, s.__handle, uv, true, offset, false, 0.f, m.value, uint(A));
+    value_type sample(sampler s, float2 uv, min_lod_clamp m, int2 offset = {}) const
+        __attribute__((enable_if(A == access::sample && sampler_allowed, "sample access requires threadgroup-coherent texels"))) {
+        return operations::sample(__handle, s.__handle, uv, true, offset, false, 0.f, m.value, uint(A));
     }
-    float4 sample(sampler s, float2 uv, bias b, min_lod_clamp m, int2 offset = {}) const
-        __attribute__((enable_if(A == access::sample, "sample access required"))) {
-        return __builtin_metal_sample_2d_f32(__handle, s.__handle, uv, true, offset, false, b.value, m.value, uint(A));
+    value_type sample(sampler s, float2 uv, bias b, min_lod_clamp m, int2 offset = {}) const
+        __attribute__((enable_if(A == access::sample && sampler_allowed, "sample access requires threadgroup-coherent texels"))) {
+        return operations::sample(__handle, s.__handle, uv, true, offset, false, b.value, m.value, uint(A));
     }
-    float4 sample(sampler s, float2 uv, gradient2d g, min_lod_clamp m, int2 offset = {}) const
-        __attribute__((enable_if(A == access::sample, "sample access required"))) {
-        return __builtin_metal_sample_grad_2d_f32(__handle, s.__handle, uv, g.dx, g.dy, m.value, true, offset, uint(A));
+    value_type sample(sampler s, float2 uv, gradient2d g, min_lod_clamp m, int2 offset = {}) const
+        __attribute__((enable_if(A == access::sample && sampler_allowed, "sample access requires threadgroup-coherent texels"))) {
+        return operations::gradient(__handle, s.__handle, uv, g.dx, g.dy, m.value, true, offset, uint(A));
     }
-    float4 sample(sampler s, float2 uv, gradient2d g, int2 offset = {}) const
-        __attribute__((enable_if(A == access::sample, "sample access required"))) {
+    value_type sample(sampler s, float2 uv, gradient2d g, int2 offset = {}) const
+        __attribute__((enable_if(A == access::sample && sampler_allowed, "sample access requires threadgroup-coherent texels"))) {
         return sample(s, uv, g, min_lod_clamp(0.f), offset);
     }
 };
@@ -151,4 +298,25 @@ template<class T, access A = access::read> struct texture2d_ms_array {
 #endif
 };
 }
+#if __has_builtin(__builtin_metal_read_2d_array_f32)
+#include <__metal_texture_array>
+#endif
+#if __has_builtin(__builtin_metal_sample_cube_f32)
+#include <__metal_texture_shapes>
+#endif
+#undef SWEETPAD_TEX_ARGS
+#undef SWEETPAD_TEX_UPDATE_OPS
+#undef SWEETPAD_TEX_ATOMIC_ENABLE
+#undef SWEETPAD_TEX_WRAP_UPDATE
+#undef SWEETPAD_TEX_ATOMIC_METHODS
+#undef SWEETPAD_TEX_ATOMIC_FORWARD
+#undef SWEETPAD_TEX_STORED_UPDATE
+#undef SWEETPAD_TEX_LOD_METHODS
+#undef SWEETPAD_STORED_RESOURCE
+#undef SWEETPAD_RESOURCE_METHOD
+#if __has_builtin(__builtin_metal_sample_depth_2d)
+#include <__metal_depth_texture>
+#endif
+#undef SWEETPAD_COHERENCE_PARAMETER
+#undef SWEETPAD_COHERENT_TEXELS
 #endif

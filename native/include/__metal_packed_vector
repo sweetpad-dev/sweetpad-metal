@@ -1,0 +1,74 @@
+#ifndef SWEETPAD_NATIVE_PACKED_VECTOR
+#define SWEETPAD_NATIVE_PACKED_VECTOR
+
+#include <metal_address_spaces>
+#include <metal_type_traits>
+
+namespace metal {
+// Three packed lanes occupy three scalars. Ordinary three-lane vectors have
+// four-lane size and alignment, so load and store each lane at its own address.
+template<class T, int N> struct __packed_storage;
+template<class T> struct __packed_storage<T, 2> {
+    union { T lanes[2]; struct { T x, y; }; struct { T r, g; }; };
+};
+template<class T> struct __packed_storage<T, 3> {
+    union { T lanes[3]; struct { T x, y, z; }; struct { T r, g, b; }; };
+};
+template<class T> struct __packed_storage<T, 4> {
+    union { T lanes[4]; struct { T x, y, z, w; }; struct { T r, g, b, a; }; };
+};
+
+template<class T, int N> struct __packed_vector : __packed_storage<T, N> {
+    using vector_type = __traits::vector<T, N>;
+    __packed_vector() = default;
+    __packed_vector(vector_type v) {
+        #pragma clang loop unroll(full)
+        for (int i = 0; i < N; ++i) this->lanes[i] = v[i];
+    }
+    explicit __packed_vector(T v) : __packed_vector(vector_type(v)) {}
+    template<class... Scalars, typename enable_if<sizeof...(Scalars) == N, int>::type = 0>
+    constexpr __packed_vector(Scalars... values) : __packed_storage<T,N>{{{T(values)...}}} {}
+
+#define SWEETPAD_PACKED_READ(QUAL) \
+    operator vector_type() QUAL { \
+        vector_type result; \
+        _Pragma("clang loop unroll(full)") \
+        for (int i = 0; i < N; ++i) result[i] = this->lanes[i]; \
+        return result; \
+    } \
+    QUAL T &operator[](int i) QUAL { return this->lanes[i]; }
+
+#define SWEETPAD_PACKED_WRITE(SPACE) \
+    template<class = void> SPACE __packed_vector &operator=(vector_type v) SPACE { \
+        _Pragma("clang loop unroll(full)") \
+        for (int i = 0; i < N; ++i) this->lanes[i] = v[i]; \
+        return *this; \
+    } \
+    SPACE T &operator[](int i) SPACE { return this->lanes[i]; }
+
+    SWEETPAD_PACKED_READ(const thread)
+    SWEETPAD_PACKED_READ(const device)
+    SWEETPAD_PACKED_READ(constant)
+    SWEETPAD_PACKED_READ(const threadgroup)
+    SWEETPAD_PACKED_WRITE(thread)
+    SWEETPAD_PACKED_WRITE(device)
+    SWEETPAD_PACKED_WRITE(threadgroup)
+#undef SWEETPAD_PACKED_WRITE
+#undef SWEETPAD_PACKED_READ
+};
+
+#define SWEETPAD_PACKED_TYPES(NAME, T) \
+    using packed_##NAME##2 = __packed_vector<T, 2>; \
+    using packed_##NAME##3 = __packed_vector<T, 3>; \
+    using packed_##NAME##4 = __packed_vector<T, 4>;
+SWEETPAD_PACKED_TYPES(char, char)
+SWEETPAD_PACKED_TYPES(uchar, unsigned char)
+SWEETPAD_PACKED_TYPES(short, short)
+SWEETPAD_PACKED_TYPES(ushort, unsigned short)
+SWEETPAD_PACKED_TYPES(int, int)
+SWEETPAD_PACKED_TYPES(uint, unsigned int)
+SWEETPAD_PACKED_TYPES(half, _Float16)
+SWEETPAD_PACKED_TYPES(float, float)
+#undef SWEETPAD_PACKED_TYPES
+}
+#endif

@@ -1,0 +1,95 @@
+#ifndef SWEETPAD_METAL_TEXTURE_ARRAY
+#define SWEETPAD_METAL_TEXTURE_ARRAY
+
+namespace metal {
+namespace __texture {
+using layered = _texture_2d_array_t device *;
+uint width(layered, uint) asm("air.get_width_texture_2d_array") __attribute__((pure));
+uint height(layered, uint) asm("air.get_height_texture_2d_array") __attribute__((pure));
+uint levels(layered) asm("air.get_num_mip_levels_texture_2d_array") __attribute__((pure));
+uint layers(layered) asm("air.get_array_size_texture_2d_array") __attribute__((pure));
+void fence(layered) asm("air.fence_texture_2d_array");
+template<class T> struct array_ops;
+#define SWEETPAD_ARRAY_OP(OP, BUILTIN, ID) \
+    template<class... Args> static value_type OP(Args... args) { return __builtin_metal_##BUILTIN##_##ID(args...); }
+#define SWEETPAD_ARRAY_TYPE(T, ID, AIR) \
+    template<> struct array_ops<T> { \
+        using value_type = __traits::vector<T,4>; \
+        SWEETPAD_ARRAY_OP(read, read_2d_array, ID) \
+        SWEETPAD_ARRAY_OP(read_short, read_2d_array_i16, ID) \
+        SWEETPAD_ARRAY_OP(sample, sample_2d_array, ID) \
+        SWEETPAD_ARRAY_OP(gradient, sample_grad_2d_array, ID) \
+        SWEETPAD_ARRAY_OP(gather, gather_2d_array, ID) \
+    }; \
+    void write(layered, uint2, uint, __traits::vector<T,4>, uint, uint) asm("air.write_texture_2d_array." AIR); \
+    void write(layered, ushort2, ushort, __traits::vector<T,4>, ushort, uint) asm("air.write_texture_2d_array.i16." AIR);
+SWEETPAD_ARRAY_TYPE(float, f32, "v4f32")
+SWEETPAD_ARRAY_TYPE(_Float16, f16, "v4f16")
+SWEETPAD_ARRAY_TYPE(int, i32, "s.v4i32")
+SWEETPAD_ARRAY_TYPE(uint, u32, "u.v4i32")
+SWEETPAD_ARRAY_TYPE(short, i16, "s.v4i16")
+SWEETPAD_ARRAY_TYPE(ushort, u16, "u.v4i16")
+#undef SWEETPAD_ARRAY_TYPE
+#undef SWEETPAD_ARRAY_OP
+}
+
+template<class T, access A = access::sample> struct texture2d_array {
+    using operations = __texture::array_ops<T>;
+    using value_type = typename operations::value_type;
+    __texture::layered __handle;
+    SWEETPAD_TEX_LOD_METHODS(texture2d_array, float2, true)
+    SWEETPAD_TEX_ATOMIC_FORWARD(texture2d_array)
+    SWEETPAD_TEX_ATOMIC_METHODS((uint2 p, uint slice), (p, slice, int2(0)))
+    SWEETPAD_TEX_ATOMIC_METHODS((ushort2 p, ushort slice), (p, slice, short2(0)))
+    SWEETPAD_STORED_RESOURCE(texture2d_array, read)
+    SWEETPAD_STORED_RESOURCE(texture2d_array, write)
+    SWEETPAD_STORED_RESOURCE(texture2d_array, sample)
+    SWEETPAD_STORED_RESOURCE(texture2d_array, gather)
+    SWEETPAD_STORED_RESOURCE(texture2d_array, get_width)
+    SWEETPAD_STORED_RESOURCE(texture2d_array, get_height)
+    SWEETPAD_STORED_RESOURCE(texture2d_array, get_array_size)
+    SWEETPAD_STORED_RESOURCE(texture2d_array, get_num_mip_levels)
+    SWEETPAD_STORED_RESOURCE(texture2d_array, fence)
+
+    uint get_width(uint lod = 0) const { return __texture::width(__handle, lod); }
+    uint get_height(uint lod = 0) const { return __texture::height(__handle, lod); }
+    uint get_num_mip_levels() const { return __texture::levels(__handle); }
+    uint get_array_size() const { return __texture::layers(__handle); }
+    void fence() const { __texture::fence(__handle); }
+    value_type read(uint2 p, uint layer, uint lod = 0) const __attribute__((enable_if(A != access::write, "read access required"))) {
+        return operations::read(__handle, __texture::read_sampler(), p, layer, int2{}, lod, uint(A));
+    }
+    value_type read(ushort2 p, ushort layer, ushort lod = 0) const __attribute__((enable_if(A != access::write, "read access required"))) {
+        return operations::read_short(__handle, __texture::read_sampler(), p, layer, short2{}, lod, uint(A));
+    }
+    void write(value_type v, uint2 p, uint layer, uint lod = 0) const
+        __attribute__((enable_if(A == access::write || A == access::read_write, "write access required"))) {
+        __texture::write(__handle, p, layer, v, lod, uint(A));
+    }
+    void write(value_type v, ushort2 p, ushort layer, ushort lod = 0) const
+        __attribute__((enable_if(A == access::write || A == access::read_write, "write access required"))) {
+        __texture::write(__handle, p, layer, v, lod, uint(A));
+    }
+    value_type sample(sampler s, float2 uv, uint layer, int2 off = {}) const
+        __attribute__((enable_if(A == access::sample, "sample access required"))) {
+        return operations::sample(__handle, s.__handle, uv, layer, true, off, false, 0.f, 0.f, uint(A));
+    }
+    value_type sample(sampler s, float2 uv, uint layer, level l, int2 off = {}) const
+        __attribute__((enable_if(A == access::sample, "sample access required"))) {
+        return operations::sample(__handle, s.__handle, uv, layer, true, off, true, l.value, 0.f, uint(A));
+    }
+    value_type sample(sampler s, float2 uv, uint layer, bias b, int2 off = {}) const
+        __attribute__((enable_if(A == access::sample, "sample access required"))) {
+        return operations::sample(__handle, s.__handle, uv, layer, true, off, false, b.value, 0.f, uint(A));
+    }
+    value_type sample(sampler s, float2 uv, uint layer, gradient2d g, int2 off = {}) const
+        __attribute__((enable_if(A == access::sample, "sample access required"))) {
+        return operations::gradient(__handle, s.__handle, uv, layer, g.dx, g.dy, 0.f, true, off, uint(A));
+    }
+    value_type gather(sampler s, float2 uv, uint layer, int2 off = {}, component c = component::x) const
+        __attribute__((enable_if(A == access::sample, "sample access required"))) METAL_CONST_ARG(c) {
+        return operations::gather(__handle, s.__handle, uv, layer, true, off, uint(c), uint(A));
+    }
+};
+}
+#endif

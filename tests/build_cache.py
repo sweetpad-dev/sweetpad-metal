@@ -75,12 +75,15 @@ def fingerprint(args, prefix, linker, version, here):
         tree(sdk / "usr/include/simd")
     else:
         installed = set()
+        reference = here.parent / "reference"
         if args.tools:
             root = args.tools.resolve().parent
             manifest = root / "manifest.json"
             add(manifest)
             if manifest.is_file():
                 metadata = json.loads(manifest.read_text())
+                if metadata.get("referenceDirectory"):
+                    reference = Path(metadata["referenceDirectory"])
                 if metadata.get("llvmDirectory"):
                     installed.add(Path(metadata["llvmDirectory"]))
             installed.add(root / "libexec/llvm")
@@ -89,15 +92,15 @@ def fingerprint(args, prefix, linker, version, here):
             installed.add(Path(os.environ["SWEETPAD_METAL_LLVM"]))
         for folder in installed:
             tree(folder / "resources/include")
-            for tool in ("clang", "opt", "llvm-dis", "llvm-as", "llvm-link", "metal-air-opt"):
+            for tool in ("clang", "opt", "llvm-dis", "llvm-as", "llvm-link", "metal-air-opt", "metal-air", "metal-lib"):
                 add(folder / tool)
-        for tool in ("clang++", "opt", "llvm-dis", "llvm-as", "llvm-link", "metal-air-opt"):
+        for tool in ("clang++", "opt", "llvm-dis", "llvm-as", "llvm-link", "metal-air-opt", "metal-air", "metal-lib"):
             add(shutil.which(tool + "-14"))
         add(os.environ.get("SWEETPAD_AIR_OPT"))
         add(sys.executable)
-        for file in (here.parent / "reference").glob("*.py"):
+        for file in reference.glob("*.py"):
             add(file)
-        tree(here.parent / "native/include")
+        tree(reference.parent / "native/include")
     env = {k: os.environ.get(k) for k in ("CPATH", "CPLUS_INCLUDE_PATH", "SDKROOT", "DEVELOPER_DIR",
                                            "MACOSX_DEPLOYMENT_TARGET", "SWEETPAD_METAL_LLVM")}
     return key([2, args.compiler, args.target, version, prefix, linker, env,

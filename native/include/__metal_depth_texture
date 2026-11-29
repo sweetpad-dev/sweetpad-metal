@@ -1,0 +1,78 @@
+#ifndef SWEETPAD_METAL_DEPTH_TEXTURE
+#define SWEETPAD_METAL_DEPTH_TEXTURE
+
+struct _depth_2d_t;
+struct _depth_2d_array_t;
+struct _depth_cube_t;
+struct _depth_cube_array_t;
+
+namespace metal {
+
+namespace __texture {
+#define SWEETPAD_DEPTH_SIZE(SHAPE) \
+    uint width(::_depth_##SHAPE##_t device *, uint) asm("air.get_width_depth_" #SHAPE) __attribute__((pure)); \
+    uint height(::_depth_##SHAPE##_t device *, uint) asm("air.get_height_depth_" #SHAPE) __attribute__((pure));
+SWEETPAD_DEPTH_SIZE(2d)
+SWEETPAD_DEPTH_SIZE(2d_array)
+SWEETPAD_DEPTH_SIZE(cube)
+SWEETPAD_DEPTH_SIZE(cube_array)
+#undef SWEETPAD_DEPTH_SIZE
+}
+
+#define SWEETPAD_LAYER_PARAM , uint slice
+#define SWEETPAD_LAYER_ARG , slice
+#define SWEETPAD_OFFSET_PARAM , int2 offset = {}
+#define SWEETPAD_OFFSET_ARG , true, offset
+#define SWEETPAD_SAMPLE_ACCESS __attribute__((enable_if(A == access::sample, "sample access required")))
+
+// Array receivers supply a slice. A 2D sample accepts a texel offset, while
+// a cube sample addresses a direction. Both distinctions are part of the AIR ABI.
+#define SWEETPAD_DEPTH_TEXTURE(NAME, SHAPE, UV, GRAD, LAYER_PARAM, LAYER_ARG, OFFSET_PARAM, OFFSET_ARG) \
+template<class T, access A = access::sample> struct NAME { \
+    static_assert(__is_same(T, float), "depth textures require a float element"); \
+    static_assert(A == access::sample || A == access::read, "depth textures require sample or read access"); \
+    ::_depth_##SHAPE##_t device *__handle; \
+    uint get_width(uint lod = 0) const { return __texture::width(__handle, lod); } \
+    uint get_height(uint lod = 0) const { return __texture::height(__handle, lod); } \
+    float sample(sampler s, UV uv LAYER_PARAM OFFSET_PARAM) const SWEETPAD_SAMPLE_ACCESS { \
+        return __builtin_metal_sample_depth_##SHAPE(__handle, s.__handle, 1u, uv LAYER_ARG OFFSET_ARG, false, 0.f, 0.f, uint(A)); \
+    } \
+    float sample(sampler s, UV uv LAYER_PARAM, level l OFFSET_PARAM) const SWEETPAD_SAMPLE_ACCESS { \
+        return __builtin_metal_sample_depth_##SHAPE(__handle, s.__handle, 1u, uv LAYER_ARG OFFSET_ARG, true, l.value, 0.f, uint(A)); \
+    } \
+    float sample(sampler s, UV uv LAYER_PARAM, bias b OFFSET_PARAM) const SWEETPAD_SAMPLE_ACCESS { \
+        return __builtin_metal_sample_depth_##SHAPE(__handle, s.__handle, 1u, uv LAYER_ARG OFFSET_ARG, false, b.value, 0.f, uint(A)); \
+    } \
+    float sample(sampler s, UV uv LAYER_PARAM, GRAD g OFFSET_PARAM) const SWEETPAD_SAMPLE_ACCESS { \
+        return __builtin_metal_sample_depth_##SHAPE##_grad(__handle, s.__handle, 1u, uv LAYER_ARG, g.dx, g.dy, 0.f OFFSET_ARG, uint(A)); \
+    } \
+    float sample_compare(sampler s, UV uv LAYER_PARAM, float ref OFFSET_PARAM) const SWEETPAD_SAMPLE_ACCESS { \
+        return __builtin_metal_sample_compare_depth_##SHAPE(__handle, s.__handle, 1u, uv LAYER_ARG, ref OFFSET_ARG, false, 0.f, 0.f, uint(A)); \
+    } \
+    float sample_compare(sampler s, UV uv LAYER_PARAM, float ref, level l OFFSET_PARAM) const SWEETPAD_SAMPLE_ACCESS { \
+        return __builtin_metal_sample_compare_depth_##SHAPE(__handle, s.__handle, 1u, uv LAYER_ARG, ref OFFSET_ARG, true, l.value, 0.f, uint(A)); \
+    } \
+    float sample_compare(sampler s, UV uv LAYER_PARAM, float ref, bias b OFFSET_PARAM) const SWEETPAD_SAMPLE_ACCESS { \
+        return __builtin_metal_sample_compare_depth_##SHAPE(__handle, s.__handle, 1u, uv LAYER_ARG, ref OFFSET_ARG, false, b.value, 0.f, uint(A)); \
+    } \
+    float sample_compare(sampler s, UV uv LAYER_PARAM, float ref, GRAD g OFFSET_PARAM) const SWEETPAD_SAMPLE_ACCESS { \
+        return __builtin_metal_sample_compare_depth_##SHAPE##_grad(__handle, s.__handle, 1u, uv LAYER_ARG, ref, g.dx, g.dy, 0.f OFFSET_ARG, uint(A)); \
+    } \
+    float4 gather_compare(sampler s, UV uv LAYER_PARAM, float ref OFFSET_PARAM) const SWEETPAD_SAMPLE_ACCESS { \
+        return __builtin_metal_gather_compare_depth_##SHAPE(__handle, s.__handle, 1u, uv LAYER_ARG, ref OFFSET_ARG, uint(A)); \
+    } \
+};
+
+using __depth_direction = __traits::vector<float, 3>;
+SWEETPAD_DEPTH_TEXTURE(depth2d, 2d, float2, gradient2d, , , SWEETPAD_OFFSET_PARAM, SWEETPAD_OFFSET_ARG)
+SWEETPAD_DEPTH_TEXTURE(depth2d_array, 2d_array, float2, gradient2d, SWEETPAD_LAYER_PARAM, SWEETPAD_LAYER_ARG, SWEETPAD_OFFSET_PARAM, SWEETPAD_OFFSET_ARG)
+SWEETPAD_DEPTH_TEXTURE(depthcube, cube, __depth_direction, gradientcube, , , , )
+SWEETPAD_DEPTH_TEXTURE(depthcube_array, cube_array, __depth_direction, gradientcube, SWEETPAD_LAYER_PARAM, SWEETPAD_LAYER_ARG, , )
+#undef SWEETPAD_DEPTH_TEXTURE
+#undef SWEETPAD_SAMPLE_ACCESS
+#undef SWEETPAD_OFFSET_ARG
+#undef SWEETPAD_OFFSET_PARAM
+#undef SWEETPAD_LAYER_ARG
+#undef SWEETPAD_LAYER_PARAM
+}
+#endif

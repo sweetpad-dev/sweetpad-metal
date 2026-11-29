@@ -1,0 +1,400 @@
+#ifndef SWEETPAD_METAL_TEXTURE_SHAPES
+#define SWEETPAD_METAL_TEXTURE_SHAPES
+
+struct _texture_1d_t;
+struct _texture_1d_array_t;
+struct _texture_3d_t;
+struct _texture_cube_t;
+struct _texture_cube_array_t;
+struct _texture_buffer_1d_t;
+
+namespace metal {
+using float3 = __traits::vector<float, 3>;
+using int3 = __traits::vector<int, 3>;
+using uint3 = __traits::vector<uint, 3>;
+using short3 = __traits::vector<short, 3>;
+using ushort3 = __traits::vector<ushort, 3>;
+
+namespace __texture {
+template<class T> struct shape_texels;
+#define SWEETPAD_SHAPE_CALL(OP, ID) \
+    template<class... Args> static value_type OP(Args... args) { \
+        return __builtin_metal_##OP##_##ID(args...); \
+    }
+#define SWEETPAD_SHAPE_TYPE(T, ID) \
+    template<> struct shape_texels<T> { \
+        using value_type = __traits::vector<T, 4>; \
+        SWEETPAD_SHAPE_CALL(read_1d, ID) SWEETPAD_SHAPE_CALL(read16_1d, ID) SWEETPAD_SHAPE_CALL(sample_1d, ID) \
+        SWEETPAD_SHAPE_CALL(read_1d_array, ID) SWEETPAD_SHAPE_CALL(read16_1d_array, ID) SWEETPAD_SHAPE_CALL(sample_1d_array, ID) \
+        SWEETPAD_SHAPE_CALL(read_3d, ID) SWEETPAD_SHAPE_CALL(read16_3d, ID) SWEETPAD_SHAPE_CALL(sample_3d, ID) SWEETPAD_SHAPE_CALL(grad_3d, ID) \
+        SWEETPAD_SHAPE_CALL(read_cube, ID) SWEETPAD_SHAPE_CALL(read16_cube, ID) SWEETPAD_SHAPE_CALL(sample_cube, ID) SWEETPAD_SHAPE_CALL(grad_cube, ID) SWEETPAD_SHAPE_CALL(gather_cube, ID) \
+        SWEETPAD_SHAPE_CALL(read_cube_array, ID) SWEETPAD_SHAPE_CALL(read16_cube_array, ID) SWEETPAD_SHAPE_CALL(sample_cube_array, ID) SWEETPAD_SHAPE_CALL(grad_cube_array, ID) SWEETPAD_SHAPE_CALL(gather_cube_array, ID) \
+        SWEETPAD_SHAPE_CALL(read_buffer, ID) SWEETPAD_SHAPE_CALL(read16_buffer, ID) \
+    };
+SWEETPAD_SHAPE_TYPE(float, f32)
+SWEETPAD_SHAPE_TYPE(_Float16, f16)
+SWEETPAD_SHAPE_TYPE(int, i32)
+SWEETPAD_SHAPE_TYPE(uint, u32)
+SWEETPAD_SHAPE_TYPE(short, i16)
+SWEETPAD_SHAPE_TYPE(ushort, u16)
+#undef SWEETPAD_SHAPE_TYPE
+#undef SWEETPAD_SHAPE_CALL
+
+using handle_1d = ::_texture_1d_t device *;
+uint width(handle_1d, uint) asm("air.get_width_texture_1d") __attribute__((pure));
+uint num_mip_levels(handle_1d) asm("air.get_num_mip_levels_texture_1d") __attribute__((pure));
+void fence(handle_1d) asm("air.fence_texture_1d");
+#define SWEETPAD_SHAPE_WRITE(T, AIR) \
+    void write(handle_1d, uint, __traits::vector<T, 4>, uint, uint) asm("air.write_texture_1d." AIR); \
+    void write(handle_1d, ushort, __traits::vector<T, 4>, ushort, uint) asm("air.write_texture_1d.i16." AIR);
+SWEETPAD_SHAPE_WRITE(float, "v4f32")
+SWEETPAD_SHAPE_WRITE(_Float16, "v4f16")
+SWEETPAD_SHAPE_WRITE(int, "s.v4i32")
+SWEETPAD_SHAPE_WRITE(uint, "u.v4i32")
+SWEETPAD_SHAPE_WRITE(short, "s.v4i16")
+SWEETPAD_SHAPE_WRITE(ushort, "u.v4i16")
+#undef SWEETPAD_SHAPE_WRITE
+
+using handle_1d_array = ::_texture_1d_array_t device *;
+uint width(handle_1d_array, uint) asm("air.get_width_texture_1d_array") __attribute__((pure));
+uint array_size(handle_1d_array) asm("air.get_array_size_texture_1d_array") __attribute__((pure));
+uint num_mip_levels(handle_1d_array) asm("air.get_num_mip_levels_texture_1d_array") __attribute__((pure));
+void fence(handle_1d_array) asm("air.fence_texture_1d_array");
+#define SWEETPAD_SHAPE_WRITE(T, AIR) \
+    void write(handle_1d_array, uint, uint, __traits::vector<T, 4>, uint, uint) asm("air.write_texture_1d_array." AIR); \
+    void write(handle_1d_array, ushort, ushort, __traits::vector<T, 4>, ushort, uint) asm("air.write_texture_1d_array.i16." AIR);
+SWEETPAD_SHAPE_WRITE(float, "v4f32")
+SWEETPAD_SHAPE_WRITE(_Float16, "v4f16")
+SWEETPAD_SHAPE_WRITE(int, "s.v4i32")
+SWEETPAD_SHAPE_WRITE(uint, "u.v4i32")
+SWEETPAD_SHAPE_WRITE(short, "s.v4i16")
+SWEETPAD_SHAPE_WRITE(ushort, "u.v4i16")
+#undef SWEETPAD_SHAPE_WRITE
+
+using handle_3d = ::_texture_3d_t device *;
+uint width(handle_3d, uint) asm("air.get_width_texture_3d") __attribute__((pure));
+uint height(handle_3d, uint) asm("air.get_height_texture_3d") __attribute__((pure));
+uint depth(handle_3d, uint) asm("air.get_depth_texture_3d") __attribute__((pure));
+uint num_mip_levels(handle_3d) asm("air.get_num_mip_levels_texture_3d") __attribute__((pure));
+void fence(handle_3d) asm("air.fence_texture_3d");
+#define SWEETPAD_SHAPE_WRITE(T, AIR) \
+    void write(handle_3d, uint3, __traits::vector<T, 4>, uint, uint) asm("air.write_texture_3d." AIR); \
+    void write(handle_3d, ushort3, __traits::vector<T, 4>, ushort, uint) asm("air.write_texture_3d.i16." AIR);
+SWEETPAD_SHAPE_WRITE(float, "v4f32")
+SWEETPAD_SHAPE_WRITE(_Float16, "v4f16")
+SWEETPAD_SHAPE_WRITE(int, "s.v4i32")
+SWEETPAD_SHAPE_WRITE(uint, "u.v4i32")
+SWEETPAD_SHAPE_WRITE(short, "s.v4i16")
+SWEETPAD_SHAPE_WRITE(ushort, "u.v4i16")
+#undef SWEETPAD_SHAPE_WRITE
+
+using handle_cube = ::_texture_cube_t device *;
+uint width(handle_cube, uint) asm("air.get_width_texture_cube") __attribute__((pure));
+uint height(handle_cube, uint) asm("air.get_height_texture_cube") __attribute__((pure));
+uint num_mip_levels(handle_cube) asm("air.get_num_mip_levels_texture_cube") __attribute__((pure));
+void fence(handle_cube) asm("air.fence_texture_cube");
+#define SWEETPAD_SHAPE_WRITE(T, AIR) \
+    void write(handle_cube, uint2, uint, __traits::vector<T, 4>, uint, uint) asm("air.write_texture_cube." AIR); \
+    void write(handle_cube, ushort2, ushort, __traits::vector<T, 4>, ushort, uint) asm("air.write_texture_cube.i16." AIR);
+SWEETPAD_SHAPE_WRITE(float, "v4f32")
+SWEETPAD_SHAPE_WRITE(_Float16, "v4f16")
+SWEETPAD_SHAPE_WRITE(int, "s.v4i32")
+SWEETPAD_SHAPE_WRITE(uint, "u.v4i32")
+SWEETPAD_SHAPE_WRITE(short, "s.v4i16")
+SWEETPAD_SHAPE_WRITE(ushort, "u.v4i16")
+#undef SWEETPAD_SHAPE_WRITE
+
+using handle_cube_array = ::_texture_cube_array_t device *;
+uint width(handle_cube_array, uint) asm("air.get_width_texture_cube_array") __attribute__((pure));
+uint height(handle_cube_array, uint) asm("air.get_height_texture_cube_array") __attribute__((pure));
+uint array_size(handle_cube_array) asm("air.get_array_size_texture_cube_array") __attribute__((pure));
+uint num_mip_levels(handle_cube_array) asm("air.get_num_mip_levels_texture_cube_array") __attribute__((pure));
+void fence(handle_cube_array) asm("air.fence_texture_cube_array");
+#define SWEETPAD_SHAPE_WRITE(T, AIR) \
+    void write(handle_cube_array, uint2, uint, uint, __traits::vector<T, 4>, uint, uint) asm("air.write_texture_cube_array." AIR); \
+    void write(handle_cube_array, ushort2, ushort, ushort, __traits::vector<T, 4>, ushort, uint) asm("air.write_texture_cube_array.i16." AIR);
+SWEETPAD_SHAPE_WRITE(float, "v4f32")
+SWEETPAD_SHAPE_WRITE(_Float16, "v4f16")
+SWEETPAD_SHAPE_WRITE(int, "s.v4i32")
+SWEETPAD_SHAPE_WRITE(uint, "u.v4i32")
+SWEETPAD_SHAPE_WRITE(short, "s.v4i16")
+SWEETPAD_SHAPE_WRITE(ushort, "u.v4i16")
+#undef SWEETPAD_SHAPE_WRITE
+
+using handle_buffer_1d = ::_texture_buffer_1d_t device *;
+uint width(handle_buffer_1d) asm("air.get_width_texture_buffer_1d") __attribute__((pure));
+void fence(handle_buffer_1d) asm("air.fence_texture_buffer_1d");
+#define SWEETPAD_SHAPE_WRITE(T, AIR) \
+    void write(handle_buffer_1d, uint, __traits::vector<T, 4>, uint) asm("air.write_texture_buffer_1d." AIR); \
+    void write(handle_buffer_1d, ushort, __traits::vector<T, 4>, uint) asm("air.write_texture_buffer_1d.i16." AIR);
+SWEETPAD_SHAPE_WRITE(float, "v4f32")
+SWEETPAD_SHAPE_WRITE(_Float16, "v4f16")
+SWEETPAD_SHAPE_WRITE(int, "s.v4i32")
+SWEETPAD_SHAPE_WRITE(uint, "u.v4i32")
+SWEETPAD_SHAPE_WRITE(short, "s.v4i16")
+SWEETPAD_SHAPE_WRITE(ushort, "u.v4i16")
+#undef SWEETPAD_SHAPE_WRITE
+
+} // namespace __texture
+
+#define SWEETPAD_SHAPE_READ __attribute__((enable_if(A != access::write, "read access required")))
+#define SWEETPAD_SHAPE_WRITE_ACCESS __attribute__((enable_if(A == access::write || A == access::read_write, "write access required")))
+#define SWEETPAD_SHAPE_SAMPLE __attribute__((enable_if(A == access::sample, "sample access required")))
+#define SWEETPAD_RW_FENCE __attribute__((enable_if(A == access::read_write, "read_write access required")))
+#define SWEETPAD_ZERO_LOD(L) __attribute__((enable_if(__builtin_constant_p(L) && (L) == 0, "mip level must be zero")))
+
+template<class T, access A = access::sample> struct texture1d {
+    __texture::handle_1d __handle;
+    using value_type = __traits::vector<T, 4>;
+    using operations = __texture::shape_texels<T>;
+
+    SWEETPAD_STORED_RESOURCE(texture1d, get_width)
+    SWEETPAD_STORED_RESOURCE(texture1d, get_num_mip_levels)
+    SWEETPAD_STORED_RESOURCE(texture1d, read)
+    SWEETPAD_STORED_RESOURCE(texture1d, write)
+    SWEETPAD_STORED_RESOURCE(texture1d, fence)
+    SWEETPAD_STORED_RESOURCE(texture1d, sample)
+
+    uint get_width(uint lod = 0) const SWEETPAD_ZERO_LOD(lod) { return __texture::width(__handle, lod); }
+    uint get_num_mip_levels() const { return __texture::num_mip_levels(__handle); }
+    void fence() const SWEETPAD_RW_FENCE { __texture::fence(__handle); }
+    value_type read(uint p, uint lod = 0) const SWEETPAD_SHAPE_READ SWEETPAD_ZERO_LOD(lod) {
+        return operations::read_1d(__handle, __texture::read_sampler(), p, lod, uint(A));
+    }
+    void write(value_type v, uint p, uint lod = 0) const SWEETPAD_SHAPE_WRITE_ACCESS SWEETPAD_ZERO_LOD(lod) {
+        __texture::write(__handle, p, v, lod, uint(A));
+    }
+    value_type read(ushort p, ushort lod = 0) const SWEETPAD_SHAPE_READ SWEETPAD_ZERO_LOD(lod) {
+        return operations::read16_1d(__handle, __texture::read_sampler(), p, lod, uint(A));
+    }
+    void write(value_type v, ushort p, ushort lod = 0) const SWEETPAD_SHAPE_WRITE_ACCESS SWEETPAD_ZERO_LOD(lod) {
+        __texture::write(__handle, p, v, lod, uint(A));
+    }
+    value_type sample(sampler s, float uv) const SWEETPAD_SHAPE_SAMPLE {
+        return operations::sample_1d(__handle, s.__handle, uv, false, 0, false, 0.f, 0.f, uint(A));
+    }
+    value_type sample(sampler s, float uv, int off) const SWEETPAD_SHAPE_SAMPLE METAL_CONST_ARG(off) {
+        return operations::sample_1d(__handle, s.__handle, uv, true, off, false, 0.f, 0.f, uint(A));
+    }
+};
+
+template<class T, access A = access::sample> struct texture1d_array {
+    __texture::handle_1d_array __handle;
+    using value_type = __traits::vector<T, 4>;
+    using operations = __texture::shape_texels<T>;
+
+    SWEETPAD_STORED_RESOURCE(texture1d_array, get_width)
+    SWEETPAD_STORED_RESOURCE(texture1d_array, get_array_size)
+    SWEETPAD_STORED_RESOURCE(texture1d_array, get_num_mip_levels)
+    SWEETPAD_STORED_RESOURCE(texture1d_array, read)
+    SWEETPAD_STORED_RESOURCE(texture1d_array, write)
+    SWEETPAD_STORED_RESOURCE(texture1d_array, fence)
+    SWEETPAD_STORED_RESOURCE(texture1d_array, sample)
+
+    uint get_width(uint lod = 0) const SWEETPAD_ZERO_LOD(lod) { return __texture::width(__handle, lod); }
+    uint get_array_size() const { return __texture::array_size(__handle); }
+    uint get_num_mip_levels() const { return __texture::num_mip_levels(__handle); }
+    void fence() const SWEETPAD_RW_FENCE { __texture::fence(__handle); }
+    value_type read(uint p, uint layer, uint lod = 0) const SWEETPAD_SHAPE_READ SWEETPAD_ZERO_LOD(lod) {
+        return operations::read_1d_array(__handle, __texture::read_sampler(), p, layer, lod, uint(A));
+    }
+    void write(value_type v, uint p, uint layer, uint lod = 0) const SWEETPAD_SHAPE_WRITE_ACCESS SWEETPAD_ZERO_LOD(lod) {
+        __texture::write(__handle, p, layer, v, lod, uint(A));
+    }
+    value_type read(ushort p, ushort layer, ushort lod = 0) const SWEETPAD_SHAPE_READ SWEETPAD_ZERO_LOD(lod) {
+        return operations::read16_1d_array(__handle, __texture::read_sampler(), p, layer, lod, uint(A));
+    }
+    void write(value_type v, ushort p, ushort layer, ushort lod = 0) const SWEETPAD_SHAPE_WRITE_ACCESS SWEETPAD_ZERO_LOD(lod) {
+        __texture::write(__handle, p, layer, v, lod, uint(A));
+    }
+    value_type sample(sampler s, float uv, uint layer) const SWEETPAD_SHAPE_SAMPLE {
+        return operations::sample_1d_array(__handle, s.__handle, uv, layer, false, 0, false, 0.f, 0.f, uint(A));
+    }
+    value_type sample(sampler s, float uv, uint layer, int off) const SWEETPAD_SHAPE_SAMPLE METAL_CONST_ARG(off) {
+        return operations::sample_1d_array(__handle, s.__handle, uv, layer, true, off, false, 0.f, 0.f, uint(A));
+    }
+};
+
+template<class T, access A = access::sample> struct texture3d {
+    __texture::handle_3d __handle;
+    using value_type = __traits::vector<T, 4>;
+    using operations = __texture::shape_texels<T>;
+
+    SWEETPAD_TEX_LOD_METHODS(texture3d, __texture::fcoord3, true)
+    SWEETPAD_TEX_ATOMIC_FORWARD(texture3d)
+    SWEETPAD_TEX_ATOMIC_METHODS((__texture::coord3 p), (p, __texture::offset3(0)))
+    SWEETPAD_TEX_ATOMIC_METHODS((__texture::coord3h p), (p, __texture::offset3h(0)))
+    SWEETPAD_STORED_RESOURCE(texture3d, get_width)
+    SWEETPAD_STORED_RESOURCE(texture3d, get_height)
+    SWEETPAD_STORED_RESOURCE(texture3d, get_depth)
+    SWEETPAD_STORED_RESOURCE(texture3d, get_num_mip_levels)
+    SWEETPAD_STORED_RESOURCE(texture3d, read)
+    SWEETPAD_STORED_RESOURCE(texture3d, write)
+    SWEETPAD_STORED_RESOURCE(texture3d, fence)
+    SWEETPAD_STORED_RESOURCE(texture3d, sample)
+
+    uint get_width(uint lod = 0) const { return __texture::width(__handle, lod); }
+    uint get_height(uint lod = 0) const { return __texture::height(__handle, lod); }
+    uint get_depth(uint lod = 0) const { return __texture::depth(__handle, lod); }
+    uint get_num_mip_levels() const { return __texture::num_mip_levels(__handle); }
+    void fence() const SWEETPAD_RW_FENCE { __texture::fence(__handle); }
+    value_type read(uint3 p, uint lod = 0) const SWEETPAD_SHAPE_READ {
+        return operations::read_3d(__handle, __texture::read_sampler(), p, int3(0), lod, uint(A));
+    }
+    void write(value_type v, uint3 p, uint lod = 0) const SWEETPAD_SHAPE_WRITE_ACCESS {
+        __texture::write(__handle, p, v, lod, uint(A));
+    }
+    value_type read(ushort3 p, ushort lod = 0) const SWEETPAD_SHAPE_READ {
+        return operations::read16_3d(__handle, __texture::read_sampler(), p, short3(0), lod, uint(A));
+    }
+    void write(value_type v, ushort3 p, ushort lod = 0) const SWEETPAD_SHAPE_WRITE_ACCESS {
+        __texture::write(__handle, p, v, lod, uint(A));
+    }
+    value_type sample(sampler s, float3 uv, int3 off = {}) const SWEETPAD_SHAPE_SAMPLE {
+        return operations::sample_3d(__handle, s.__handle, uv, true, off, false, 0.f, 0.f, uint(A));
+    }
+    value_type sample(sampler s, float3 uv, level l, int3 off = {}) const SWEETPAD_SHAPE_SAMPLE {
+        return operations::sample_3d(__handle, s.__handle, uv, true, off, true, l.value, 0.f, uint(A));
+    }
+    value_type sample(sampler s, float3 uv, bias b, int3 off = {}) const SWEETPAD_SHAPE_SAMPLE {
+        return operations::sample_3d(__handle, s.__handle, uv, true, off, false, b.value, 0.f, uint(A));
+    }
+    value_type sample(sampler s, float3 uv, gradient3d g, int3 off = {}) const SWEETPAD_SHAPE_SAMPLE {
+        return operations::grad_3d(__handle, s.__handle, uv, g.dx, g.dy, 0.f, true, off, uint(A));
+    }
+};
+
+template<class T, access A = access::sample> struct texturecube {
+    __texture::handle_cube __handle;
+    using value_type = __traits::vector<T, 4>;
+    using operations = __texture::shape_texels<T>;
+
+    SWEETPAD_TEX_LOD_METHODS(texturecube, __texture::fcoord3, true)
+    SWEETPAD_STORED_RESOURCE(texturecube, get_width)
+    SWEETPAD_STORED_RESOURCE(texturecube, get_height)
+    SWEETPAD_STORED_RESOURCE(texturecube, get_num_mip_levels)
+    SWEETPAD_STORED_RESOURCE(texturecube, read)
+    SWEETPAD_STORED_RESOURCE(texturecube, write)
+    SWEETPAD_STORED_RESOURCE(texturecube, fence)
+    SWEETPAD_STORED_RESOURCE(texturecube, sample)
+    SWEETPAD_STORED_RESOURCE(texturecube, gather)
+
+    uint get_width(uint lod = 0) const { return __texture::width(__handle, lod); }
+    uint get_height(uint lod = 0) const { return __texture::height(__handle, lod); }
+    uint get_num_mip_levels() const { return __texture::num_mip_levels(__handle); }
+    void fence() const SWEETPAD_RW_FENCE { __texture::fence(__handle); }
+    value_type read(uint2 p, uint face, uint lod = 0) const SWEETPAD_SHAPE_READ {
+        return operations::read_cube(__handle, __texture::read_sampler(), p, face, lod, uint(A));
+    }
+    void write(value_type v, uint2 p, uint face, uint lod = 0) const SWEETPAD_SHAPE_WRITE_ACCESS {
+        __texture::write(__handle, p, face, v, lod, uint(A));
+    }
+    value_type read(ushort2 p, ushort face, ushort lod = 0) const SWEETPAD_SHAPE_READ {
+        return operations::read16_cube(__handle, __texture::read_sampler(), p, face, lod, uint(A));
+    }
+    void write(value_type v, ushort2 p, ushort face, ushort lod = 0) const SWEETPAD_SHAPE_WRITE_ACCESS {
+        __texture::write(__handle, p, face, v, lod, uint(A));
+    }
+    value_type sample(sampler s, float3 uv) const SWEETPAD_SHAPE_SAMPLE {
+        return operations::sample_cube(__handle, s.__handle, uv, false, 0.f, 0.f, uint(A));
+    }
+    value_type sample(sampler s, float3 uv, level l) const SWEETPAD_SHAPE_SAMPLE {
+        return operations::sample_cube(__handle, s.__handle, uv, true, l.value, 0.f, uint(A));
+    }
+    value_type sample(sampler s, float3 uv, bias b) const SWEETPAD_SHAPE_SAMPLE {
+        return operations::sample_cube(__handle, s.__handle, uv, false, b.value, 0.f, uint(A));
+    }
+    value_type sample(sampler s, float3 uv, gradientcube g) const SWEETPAD_SHAPE_SAMPLE {
+        return operations::grad_cube(__handle, s.__handle, uv, g.dx, g.dy, 0.f, uint(A));
+    }
+    value_type gather(sampler s, float3 uv, component c = component::x) const SWEETPAD_SHAPE_SAMPLE METAL_CONST_ARG(c) {
+        return operations::gather_cube(__handle, s.__handle, uv, uint(c), uint(A));
+    }
+};
+
+template<class T, access A = access::sample> struct texturecube_array {
+    __texture::handle_cube_array __handle;
+    using value_type = __traits::vector<T, 4>;
+    using operations = __texture::shape_texels<T>;
+
+    SWEETPAD_TEX_LOD_METHODS(texturecube_array, __texture::fcoord3, true)
+    SWEETPAD_STORED_RESOURCE(texturecube_array, get_width)
+    SWEETPAD_STORED_RESOURCE(texturecube_array, get_height)
+    SWEETPAD_STORED_RESOURCE(texturecube_array, get_array_size)
+    SWEETPAD_STORED_RESOURCE(texturecube_array, get_num_mip_levels)
+    SWEETPAD_STORED_RESOURCE(texturecube_array, read)
+    SWEETPAD_STORED_RESOURCE(texturecube_array, write)
+    SWEETPAD_STORED_RESOURCE(texturecube_array, fence)
+    SWEETPAD_STORED_RESOURCE(texturecube_array, sample)
+    SWEETPAD_STORED_RESOURCE(texturecube_array, gather)
+
+    uint get_width(uint lod = 0) const { return __texture::width(__handle, lod); }
+    uint get_height(uint lod = 0) const { return __texture::height(__handle, lod); }
+    uint get_array_size() const { return __texture::array_size(__handle); }
+    uint get_num_mip_levels() const { return __texture::num_mip_levels(__handle); }
+    void fence() const SWEETPAD_RW_FENCE { __texture::fence(__handle); }
+    value_type read(uint2 p, uint face, uint layer, uint lod = 0) const SWEETPAD_SHAPE_READ {
+        return operations::read_cube_array(__handle, __texture::read_sampler(), p, face, layer, lod, uint(A));
+    }
+    void write(value_type v, uint2 p, uint face, uint layer, uint lod = 0) const SWEETPAD_SHAPE_WRITE_ACCESS {
+        __texture::write(__handle, p, face, layer, v, lod, uint(A));
+    }
+    value_type read(ushort2 p, ushort face, ushort layer, ushort lod = 0) const SWEETPAD_SHAPE_READ {
+        return operations::read16_cube_array(__handle, __texture::read_sampler(), p, face, layer, lod, uint(A));
+    }
+    void write(value_type v, ushort2 p, ushort face, ushort layer, ushort lod = 0) const SWEETPAD_SHAPE_WRITE_ACCESS {
+        __texture::write(__handle, p, face, layer, v, lod, uint(A));
+    }
+    value_type sample(sampler s, float3 uv, uint layer) const SWEETPAD_SHAPE_SAMPLE {
+        return operations::sample_cube_array(__handle, s.__handle, uv, layer, false, 0.f, 0.f, uint(A));
+    }
+    value_type sample(sampler s, float3 uv, uint layer, level l) const SWEETPAD_SHAPE_SAMPLE {
+        return operations::sample_cube_array(__handle, s.__handle, uv, layer, true, l.value, 0.f, uint(A));
+    }
+    value_type sample(sampler s, float3 uv, uint layer, bias b) const SWEETPAD_SHAPE_SAMPLE {
+        return operations::sample_cube_array(__handle, s.__handle, uv, layer, false, b.value, 0.f, uint(A));
+    }
+    value_type sample(sampler s, float3 uv, uint layer, gradientcube g) const SWEETPAD_SHAPE_SAMPLE {
+        return operations::grad_cube_array(__handle, s.__handle, uv, layer, g.dx, g.dy, 0.f, uint(A));
+    }
+    value_type gather(sampler s, float3 uv, uint layer, component c = component::x) const SWEETPAD_SHAPE_SAMPLE METAL_CONST_ARG(c) {
+        return operations::gather_cube_array(__handle, s.__handle, uv, layer, uint(c), uint(A));
+    }
+};
+
+template<class T, access A = access::read> struct texture_buffer {
+    __texture::handle_buffer_1d __handle;
+    using value_type = __traits::vector<T, 4>;
+    using operations = __texture::shape_texels<T>;
+
+    SWEETPAD_TEX_ATOMIC_FORWARD(texture_buffer)
+    SWEETPAD_TEX_ATOMIC_METHODS((uint p), (p))
+    SWEETPAD_TEX_ATOMIC_METHODS((ushort p), (p))
+    SWEETPAD_STORED_RESOURCE(texture_buffer, get_width)
+    SWEETPAD_STORED_RESOURCE(texture_buffer, read)
+    SWEETPAD_STORED_RESOURCE(texture_buffer, write)
+    SWEETPAD_STORED_RESOURCE(texture_buffer, fence)
+
+    uint get_width() const { return __texture::width(__handle); }
+    void fence() const SWEETPAD_RW_FENCE { __texture::fence(__handle); }
+    value_type read(uint p) const SWEETPAD_SHAPE_READ {
+        return operations::read_buffer(__handle, __texture::read_sampler(), p, uint(A));
+    }
+    void write(value_type v, uint p) const SWEETPAD_SHAPE_WRITE_ACCESS {
+        __texture::write(__handle, p, v, uint(A));
+    }
+    value_type read(ushort p) const SWEETPAD_SHAPE_READ {
+        return operations::read16_buffer(__handle, __texture::read_sampler(), p, uint(A));
+    }
+    void write(value_type v, ushort p) const SWEETPAD_SHAPE_WRITE_ACCESS {
+        __texture::write(__handle, p, v, uint(A));
+    }
+};
+
+#undef SWEETPAD_ZERO_LOD
+#undef SWEETPAD_RW_FENCE
+#undef SWEETPAD_SHAPE_SAMPLE
+#undef SWEETPAD_SHAPE_WRITE_ACCESS
+#undef SWEETPAD_SHAPE_READ
+} // namespace metal
+#endif

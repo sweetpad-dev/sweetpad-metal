@@ -1,0 +1,311 @@
+diff --git a/clang/include/clang/Basic/Attr.td b/clang/include/clang/Basic/Attr.td
+--- a/clang/include/clang/Basic/Attr.td
++++ b/clang/include/clang/Basic/Attr.td
+@@ -1280,6 +1280,14 @@
+   let Documentation = [Undocumented];
+ }
+ 
++def MetalFunctionConstant : InheritableAttr {
++  let Spellings = [CXX11<"", "function_constant", 2>];
++  let Subjects = SubjectList<[Var], ErrorDiag>;
++  let LangOpts = [Metal];
++  let Args = [UnsignedArgument<"Index">];
++  let Documentation = [Undocumented];
++}
++
+ def MetalDepth : InheritableAttr {
+   let Spellings = [CXX11<"", "depth", 2>];
+   let Subjects = SubjectList<[Field], ErrorDiag>;
+@@ -1297,7 +1305,7 @@
+ 
+ def MetalPosition : InheritableAttr {
+   let Spellings = [CXX11<"", "position", 2>];
+-  let Subjects = SubjectList<[Field], ErrorDiag>;
++  let Subjects = SubjectList<[Field, ParmVar], ErrorDiag>;
+   let LangOpts = [Metal];
+   let Documentation = [Undocumented];
+   let SimpleHandler = 1;
+@@ -1324,6 +1332,7 @@
+                    CXX11<"", "thread_position_in_threadgroup", 2>,
+                    CXX11<"", "threadgroup_position_in_grid", 2>,
+                    CXX11<"", "threadgroups_per_grid", 2>,
++                   CXX11<"", "grid_size", 2>,
+                    CXX11<"", "threads_per_threadgroup", 2>,
+                    CXX11<"", "thread_index_in_threadgroup", 2>,
+                    CXX11<"", "thread_index_in_simdgroup", 2>,
+diff --git a/clang/include/clang/Sema/Sema.h b/clang/include/clang/Sema/Sema.h
+--- a/clang/include/clang/Sema/Sema.h
++++ b/clang/include/clang/Sema/Sema.h
+@@ -403,6 +403,7 @@
+   typedef OpaquePtr<QualType> TypeTy;
+ 
+   OpenCLOptions OpenCLFeatures;
++  llvm::DenseMap<unsigned, const VarDecl *> MetalFunctionConstants;
+   FPOptions CurFPFeatures;
+ 
+   const LangOptions &LangOpts;
+diff --git a/clang/lib/CodeGen/CGMetal.cpp b/clang/lib/CodeGen/CGMetal.cpp
+--- a/clang/lib/CodeGen/CGMetal.cpp
++++ b/clang/lib/CodeGen/CGMetal.cpp
+@@ -310,6 +310,23 @@
+ };
+ } // namespace
+ 
++void clang::CodeGen::emitMetalFunctionConstant(CodeGenModule &CGM, const VarDecl &D,
++                                               llvm::GlobalVariable &GV) {
++  auto &C = CGM.getLLVMContext();
++  GV.setInitializer(llvm::UndefValue::get(GV.getValueType()));
++  GV.setConstant(true);
++  GV.setExternallyInitialized(true);
++  GV.setLinkage(llvm::GlobalValue::LinkOnceODRLinkage);
++  GV.setVisibility(llvm::GlobalValue::HiddenVisibility);
++  GV.setSection("air.fc_initializer");
++  GV.setAlignment(CGM.getContext().getDeclAlign(&D).getAsAlign());
++  auto *Index = llvm::ConstantInt::get(CGM.Int32Ty, D.getAttr<MetalFunctionConstantAttr>()->getIndex());
++  auto *Node = llvm::MDNode::get(C, {llvm::ValueAsMetadata::get(&GV),
++      llvm::MDString::get(C, MetalBufferLayout(CGM).valueName(D.getType())),
++      llvm::MDString::get(C, D.getQualifiedNameAsString()), llvm::ConstantAsMetadata::get(Index)});
++  GV.getParent()->getOrInsertNamedMetadata("air.function_constants")->addOperand(Node);
++}
++
+ void clang::CodeGen::emitMetalKernelMetadata(CodeGenModule &CGM,
+                                             const FunctionDecl &D,
+                                             llvm::Function &Fn) {
+@@ -337,7 +354,7 @@
+       }
+       ThreadInputs.push_back(Name);
+       std::string TypeName = Buffers.valueName(Ty);
+-      Inputs.push_back(llvm::MDNode::get(C, {I32(Inputs.size()), Text(("air." + Name).str()),
++      Inputs.push_back(llvm::MDNode::get(C, {I32(Inputs.size()), Text(Name == "grid_size" ? "air.stage_in_grid_size" : ("air." + Name).str()),
+           Text("air.arg_type_name"), Text(TypeName), Text("air.arg_name"), Text(P->getName())}));
+       continue;
+     }
+@@ -538,7 +555,12 @@
+     }
+     Descriptor Fields{Number(Inputs.size())};
+     std::string Type;
+-    if (P->hasAttr<MetalVertexIDAttr>()) {
++    if (P->hasAttr<MetalPositionAttr>()) {
++      if (Vertex || Buffers.valueName(Ty) != "float4")
++        return;
++      Fields.append({Text("air.position"), Text("air.center"), Text("air.no_perspective")});
++      Type = "float4";
++    } else if (P->hasAttr<MetalVertexIDAttr>()) {
+       if (!Vertex || HasVertexID || !AST.hasSameUnqualifiedType(Ty, AST.UnsignedIntTy))
+         return;
+       HasVertexID = true;
+diff --git a/clang/lib/CodeGen/CGMetal.h b/clang/lib/CodeGen/CGMetal.h
+--- a/clang/lib/CodeGen/CGMetal.h
++++ b/clang/lib/CodeGen/CGMetal.h
+@@ -11,11 +11,13 @@
+ 
+ #include "clang/AST/Type.h"
+ 
+-namespace llvm { class Function; }
++namespace llvm { class Function; class GlobalVariable; }
+ namespace clang {
+ class FunctionDecl;
++class VarDecl;
+ namespace CodeGen {
+ class CodeGenModule;
++void emitMetalFunctionConstant(CodeGenModule &CGM, const VarDecl &D, llvm::GlobalVariable &GV);
+ QualType getMetalResourceHandle(QualType T);
+ void emitMetalRaster(CodeGenModule &CGM, const FunctionDecl &D,
+                      llvm::Function &Body);
+diff --git a/clang/lib/CodeGen/CodeGenModule.cpp b/clang/lib/CodeGen/CodeGenModule.cpp
+--- a/clang/lib/CodeGen/CodeGenModule.cpp
++++ b/clang/lib/CodeGen/CodeGenModule.cpp
+@@ -4125,6 +4125,9 @@
+     }
+ 
+     setGVProperties(GV, D);
++    if (D->hasAttr<MetalFunctionConstantAttr>())
++      emitMetalFunctionConstant(*this, *D, *GV);
++
+ 
+     // If required by the ABI, treat declarations of static data members with
+     // inline initializers as definitions.
+diff --git a/clang/lib/Sema/SemaChecking.cpp b/clang/lib/Sema/SemaChecking.cpp
+--- a/clang/lib/Sema/SemaChecking.cpp
++++ b/clang/lib/Sema/SemaChecking.cpp
+@@ -5368,6 +5368,19 @@
+ /// and safety properties not strictly enforced by the C type system.
+ bool Sema::CheckFunctionCall(FunctionDecl *FDecl, CallExpr *TheCall,
+                              const FunctionProtoType *Proto) {
++  if (getLangOpts().Metal && FDecl->getIdentifier() &&
++      FDecl->getName() == "__metal_is_function_constant_defined" && TheCall->getNumArgs() == 1) {
++    const Expr *Value = TheCall->getArg(0)->IgnoreParenImpCasts();
++    const auto *Address = dyn_cast<UnaryOperator>(Value);
++    const auto *Ref = Address && Address->getOpcode() == UO_AddrOf
++                          ? dyn_cast<DeclRefExpr>(Address->getSubExpr()->IgnoreParenImpCasts()) : nullptr;
++    if (!Value->isTypeDependent() && (!Ref || !Ref->getDecl()->hasAttr<MetalFunctionConstantAttr>())) {
++      Diag(Value->getExprLoc(), getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++           "argument to function call must be a function constant"));
++      return true;
++    }
++  }
++
+   bool IsMemberOperatorCall = isa<CXXOperatorCallExpr>(TheCall) &&
+                               isa<CXXMethodDecl>(FDecl);
+   bool IsMemberFunction = isa<CXXMemberCallExpr>(TheCall) ||
+diff --git a/clang/lib/Sema/SemaDecl.cpp b/clang/lib/Sema/SemaDecl.cpp
+--- a/clang/lib/Sema/SemaDecl.cpp
++++ b/clang/lib/Sema/SemaDecl.cpp
+@@ -9118,7 +9118,7 @@
+     const auto *Input = P->getAttr<MetalThreadInputAttr>();
+     if (!Input || P->getType()->isDependentType()) continue;
+     StringRef Name = Input->getSpelling();
+-    if (Name == "thread_index_in_threadgroup" || Name == "thread_index_in_simdgroup" ||
++    if (Name == "grid_size" || Name == "thread_index_in_threadgroup" || Name == "thread_index_in_simdgroup" ||
+         Name == "threads_per_simdgroup")
+       continue;
+     const auto *V = P->getType()->getAs<VectorType>();
+@@ -9188,8 +9188,29 @@
+   if (Vertex)
+     CheckRecord(Fn->getReturnType(), true, Fn->getLocation());
+   bool HasStageIn = false;
++  unsigned PositionInputs = 0;
+   for (const auto *P : Fn->parameters()) {
++    if (P->hasAttr<MetalPositionAttr>()) {
++      ++PositionInputs;
++      QualType Ty = P->getType();
++      const auto *V = Ty->getAs<VectorType>();
++      if (Vertex || (!Ty->isDependentType() && (!V || V->getNumElements() != 4 ||
++          !S.Context.hasSameUnqualifiedType(V->getElementType(), S.Context.FloatTy)))) {
++        if (Vertex)
++          S.Diag(P->getLocation(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++                 "invalid 'position' attribute for input declaration in a vertex function"));
++        else
++          S.Diag(P->getLocation(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++                 "type %0 is not valid for attribute 'position'")) << Ty;
++        Fn->setInvalidDecl();
++      }
++    }
+     if (P->hasAttr<MetalStageInAttr>()) {
++      if (!Vertex)
++        if (const auto *RD = P->getType()->getAsCXXRecordDecl())
++          if (const auto *Def = RD->getDefinition())
++            for (const auto *Field : Def->fields())
++              PositionInputs += Field->hasAttr<MetalPositionAttr>();
+       if (HasStageIn) {
+         S.Diag(P->getLocation(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
+                "cannot use the stage_in attribute on more than one parameter"));
+@@ -9202,6 +9223,11 @@
+              "attribute '%0' requires attribute 'barycentric_coord'")) << A->getSpelling();
+       Fn->setInvalidDecl();
+     }
++  }
++  if (PositionInputs > 1 && !Fn->isInvalidDecl()) {
++    S.Diag(Fn->getLocation(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++           "declaration with attribute 'position' already specified"));
++    Fn->setInvalidDecl();
+   }
+ }
+ 
+@@ -12476,6 +12502,13 @@
+     assert(!isa<FieldDecl>(RealDecl) && "field init shouldn't get here");
+     Diag(RealDecl->getLocation(), diag::err_illegal_initializer);
+     RealDecl->setInvalidDecl();
++    return;
++  }
++
++  if (VDecl->hasAttr<MetalFunctionConstantAttr>()) {
++    Diag(VDecl->getLocation(), getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++         "variable with 'function_constant' attribute cannot have an initializer"));
++    VDecl->setInvalidDecl();
+     return;
+   }
+ 
+diff --git a/clang/lib/Sema/SemaDeclAttr.cpp b/clang/lib/Sema/SemaDeclAttr.cpp
+--- a/clang/lib/Sema/SemaDeclAttr.cpp
++++ b/clang/lib/Sema/SemaDeclAttr.cpp
+@@ -8518,6 +8518,54 @@
+     D->addAttr(A);
+     break;
+   }
++  case ParsedAttr::AT_MetalFunctionConstant: {
++    auto *Var = cast<VarDecl>(D);
++    QualType Ty = Var->getType();
++    if (!Var->isFileVarDecl() || S.Context.getTargetAddressSpace(Ty) != 2 ||
++        !Ty.isConstQualified()) {
++      S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "argument to attribute must be a program scope constant variable"));
++      break;
++    }
++    const auto *V = Ty->getAs<VectorType>();
++    QualType Element = V ? V->getElementType() : Ty;
++    if ((!Element->isIntegerType() && !Element->isRealFloatingType()) || Element->isEnumeralType() ||
++        S.Context.getTypeSize(Element) > 64 || Element->isSpecificBuiltinType(BuiltinType::Double) ||
++        (V && (V->getNumElements() < 2 || V->getNumElements() > 4))) {
++      S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "type %0 is not valid for attribute 'function_constant'")) << Ty;
++      break;
++    }
++    uint32_t Slot;
++    if (!checkUInt32Argument(S, AL, AL.getArgAsExpr(0), Slot)) break;
++    if (Slot > 65535) {
++      S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "'function_constant' attribute parameter is out of bounds: must be between 0 and 65535"));
++      break;
++    }
++    auto &Previous = S.MetalFunctionConstants[Slot];
++    if (Previous && (Previous->getDeclContext() != Var->getDeclContext() ||
++                     Previous->getDeclName() != Var->getDeclName())) {
++      S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "'function_constant' has a duplicate index '%0'")) << Slot;
++      break;
++    }
++    Previous = Var;
++    // The GPU supplies the value at pipeline specialization. Keep all source
++    // uses as loads until the linker selects the constants for each entry.
++    Var->setStorageClass(SC_Extern);
++    std::unique_ptr<MangleContext> Mangler(S.Context.createMangleContext());
++    SmallString<64> Name, Type;
++    llvm::raw_svector_ostream NameOut(Name), TypeOut(Type);
++    Mangler->mangleCXXName(GlobalDecl(Var), NameOut);
++    Mangler->mangleTypeName(Ty.getUnqualifiedType(), TypeOut);
++    StringRef Encoding = Type;
++    Encoding.consume_front("_ZTS");
++    NameOut << ".MTL_FC_INIT_" << Slot << "_" << Encoding;
++    Var->addAttr(AsmLabelAttr::CreateImplicit(S.Context, Name, true));
++    Var->addAttr(::new (S.Context) MetalFunctionConstantAttr(S.Context, AL, Slot));
++    break;
++  }
+   case ParsedAttr::AT_MetalDepth: {
+     if (!AL.isArgIdent(0)) {
+       S.Diag(AL.getLoc(), diag::err_attribute_argument_type) << AL << AANT_ArgumentIdentifier;
+diff --git a/clang/test/CodeGen/sweetpad-metal-function-constants.metal b/clang/test/CodeGen/sweetpad-metal-function-constants.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-function-constants.metal
+@@ -0,0 +1,30 @@
++// RUN: %clang -target spir64 -x metal -O1 -S -emit-llvm %s -o - | FileCheck %s
++// RUN: %clang -target spir64 -x metal -DINVALID -fsyntax-only -Xclang -verify %s
++#define constant const __attribute__((address_space(2)))
++#define device __attribute__((address_space(1)))
++using float4 = float __attribute__((ext_vector_type(4)));
++using uint2 = unsigned __attribute__((ext_vector_type(2)));
++using uint3 = unsigned __attribute__((ext_vector_type(3)));
++bool __metal_is_function_constant_defined(constant void *) asm("air.is_function_constant_defined") __attribute__((const));
++#ifdef INVALID
++constant int initialized [[function_constant(3)]] = 1; // expected-error {{cannot have an initializer}}
++constant int tooBig [[function_constant(65536)]]; // expected-error {{out of bounds}}
++constant int a [[function_constant(5)]];
++constant float same [[function_constant(5)]]; // expected-error {{duplicate index}}
++constant float ordinary = 2;
++bool query() { return __metal_is_function_constant_defined(&ordinary); } // expected-error {{must be a function constant}}
++fragment float duplicate(float4 p [[position]], float4 q [[position]]) { return p.x + q.y; } // expected-error {{already specified}}
++#else
++namespace shade { constant uint2 factors [[function_constant(7)]]; }
++constant float base [[function_constant(29)]];
++fragment float paint(float4 pixel [[position]]) {
++  return pixel.x + base + (__metal_is_function_constant_defined(&shade::factors) ? shade::factors.x : 1);
++}
++kernel void grid(device unsigned &out [[buffer(0)]], uint2 s [[grid_size]], uint3 coord [[thread_position_in_grid]]) { out=s.x+coord.z; }
++// CHECK-DAG: section "air.fc_initializer"
++// CHECK-DAG: !air.function_constants =
++// CHECK-DAG: !"float", !"base", i32 29
++// CHECK-DAG: !"uint2", !"shade::factors", i32 7
++// CHECK-DAG: !"air.position", !"air.center", !"air.no_perspective"
++// CHECK-DAG: !"air.stage_in_grid_size", !"air.arg_type_name", !"uint2"
++#endif

@@ -1,0 +1,38 @@
+diff --git a/clang/lib/Parse/ParseDecl.cpp b/clang/lib/Parse/ParseDecl.cpp
+--- a/clang/lib/Parse/ParseDecl.cpp
++++ b/clang/lib/Parse/ParseDecl.cpp
+@@ -858,11 +858,18 @@
+ void Parser::ParseOpenCLQualifiers(ParsedAttributes &Attrs) {
+   IdentifierInfo *AttrName = Tok.getIdentifierInfo();
+   SourceLocation AttrNameLoc = Tok.getLocation();
+-  // An explicit thread qualifies ordinary local storage, so its canonical
+-  // address space cannot distinguish the first spelling from a repeated one.
+-  if (getLangOpts().Metal && !getLangOpts().OpenCL && AttrName->isStr("thread") &&
+-      llvm::any_of(Attrs, [&](const ParsedAttr &A) { return A.getAttrName() == AttrName; }))
+-    Diag(AttrNameLoc, diag::warn_attribute_address_multiple_identical_qualifiers);
++  if (getLangOpts().Metal && !getLangOpts().OpenCL && AttrName->isStr("thread")) {
++    // Before MSL 4.1 thread is the implicit address space and can accompany
++    // an explicit address space. The driver predefines the selected version.
++    if (const auto *Version = PP.getMacroInfo(PP.getIdentifierInfo("__METAL_VERSION__"))) {
++      unsigned Value;
++      if (Version->getNumTokens() == 1 &&
++          !StringRef(PP.getSpelling(Version->tokens().front())).getAsInteger(10, Value) && Value < 410)
++        return;
++    }
++    if (llvm::any_of(Attrs, [&](const ParsedAttr &A) { return A.getAttrName() == AttrName; }))
++      Diag(AttrNameLoc, diag::warn_attribute_address_multiple_identical_qualifiers);
++  }
+   Attrs.addNew(AttrName, AttrNameLoc, nullptr, AttrNameLoc, nullptr, 0,
+                ParsedAttr::AS_Keyword);
+ }
+diff --git a/clang/test/CodeGen/sweetpad-metal-legacy-thread.metal b/clang/test/CodeGen/sweetpad-metal-legacy-thread.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-legacy-thread.metal
+@@ -0,0 +1,6 @@
++// RUN: %clang -target spir64 -x metal -D__METAL_VERSION__=400 -fsyntax-only -Xclang -verify %s
++// expected-no-diagnostics
++#define device __attribute__((address_space(1)))
++void duplicate(thread thread float *x);
++void first(thread device float *x);
++void last(device thread float *x);

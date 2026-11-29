@@ -77,6 +77,12 @@ class DriverTests(unittest.TestCase):
             ("float a [[stencil]];", False), ("int a [[stencil]];", False), ("uchar a [[stencil]];", False),
             ("uint a [[stencil]]; uint b [[stencil]];", False), ("uint a [[stencil,color(0)]];", False),
             ("uint a [[stencil(1)]];", False),
+            ("float4 a [[color(0)]]; half4 b [[color(0),index(1)]];", False),
+            ("float4 b [[color(0),index(1)]]; float2 a [[color(0)]];", False),
+            ("float4 b [[color(0),index(1)]]; float4 a [[color(0)]];", True),
+            ("float4 a; float4 b [[color(1)]];", False), ("ushort4 a [[color(2)]];", True),
+            ("bool a [[color(0)]];", False), ("long a [[color(0)]];", False),
+            ("uchar4 a [[color(0)]];", False),
         ):
             with self.subTest(fields=fields):
                 source.write_text(prefix + "struct Outputs {" + fields + "}; fragment Outputs draw() {return {};}")
@@ -283,6 +289,86 @@ class DriverTests(unittest.TestCase):
             with self.subTest(spelling=spelling):
                 self.assertIn(spelling, self.compile(source, "-std=" + spelling, success=False).stderr)
 
+    def require_native_tools(self):
+        local = os.environ.get("SWEETPAD_METAL_TOOLS")
+        if local:
+            bundle = Path(local).resolve().parent
+            manifest = bundle / "manifest.json"
+            metadata = json.loads(manifest.read_text()) if manifest.is_file() else {}
+            llvm = Path(metadata.get("llvmDirectory", bundle / "libexec/llvm"))
+        else:
+            llvm = Path(os.environ.get("SWEETPAD_METAL_LLVM", self.work))
+        if not all((llvm / name).is_file() for name in ("metal-air", "metal-lib", "clang")):
+            self.skipTest("requires the locally built native Metal toolchain")
+
+    def test_direct_resource_arrays_have_the_native_abi_in_both_driver_modes(self):
+        self.require_native_tools()
+        from bindings import registration
+        shader = HERE / "ResourceArrays.metal"
+        with self.subTest(source=shader.name):
+            results = []
+            for flags in ([], ["--native-only"]):
+                self.compile(shader, "-std=metal4.1", *flags)
+                ir = self.air_ir()
+                signature = next(line for line in ir.splitlines() if line.startswith("define ") and "@readArrays(" in line)
+                self.assertRegex(signature, r"byval\(\[2 x %struct\._texture_2d_t addrspace\(1\)\*\]\)")
+                results.append(registration(ir, "readArrays", full=True))
+            self.assertEqual(*results)
+
+    def test_native_multi_module_link_and_output_preservation(self):
+        self.require_native_tools()
+        prefix = "#include <metal_stdlib>\nusing namespace metal;\n"
+        (self.work / "helper.metal").write_text(prefix + "uint helper(uint n) { return n + 1; }")
+        (self.work / "entry.metal").write_text(prefix + "uint helper(uint);\n"
+            "kernel void write(device uint *p [[buffer(0)]]) { *p = helper(*p); }")
+        for name in ("helper", "entry"):
+            self.compile(name + ".metal", "--native-only", out=name + ".air")
+        library = self.work / "joined.metallib"
+        for modules in (("helper.air", "entry.air"), ("entry.air", "helper.air")):
+            self.invoke("metallib", "--native-only", *modules, "-o", library)
+            self.assertEqual(list(exports(library)), ["write"])
+        original = library.read_bytes()
+        for modules, message in ((["entry.air"], "unresolved Metal symbols"),
+                                 (["entry.air", "entry.air"], "duplicate Metal function")):
+            result = self.invoke("metallib", "--native-only", *modules, "-o", library, success=False)
+            self.assertIn(message, result.stderr)
+            self.assertEqual(library.read_bytes(), original)
+
+    def test_native_partial_stage_and_successful_diagnostics(self):
+        self.require_native_tools()
+        shader = self.work / "stages.metal"
+        prefix = "#include <metal_stdlib>\nusing namespace metal;\n"
+        good = "fragment float4 paint() { return float4(1); }\n"
+        shader.write_text(prefix + good)
+        self.compile(shader, "--native-only")
+        air = self.work / "test.air"
+        shader.write_text(prefix + good + "fragment void noColor() {}")
+        self.compile(shader, "--native-only")
+        self.invoke("metallib", "--native-only", air, "-o", "stages.metallib")
+        self.assertEqual(sorted(exports(self.work / "stages.metallib")), ["noColor", "paint"])
+        original = air.read_bytes()
+        shader.write_text(prefix + good + "vertex float invalidPosition() { return 1; }")
+        error = self.compile(shader, "--native-only", success=False)
+        self.assertIn("could not emit the complete Metal stage interface", error.stderr)
+        self.assertEqual(air.read_bytes(), original)
+        shader.write_text(prefix + "void duplicate(thread thread float *p);\n" + good)
+        for mode, warning in (("metal4.0", False), ("metal4.1", True)):
+            result = self.compile(shader, "--native-only", "-std=" + mode)
+            self.assertEqual("multiple identical address spaces" in result.stderr, warning)
+
+    def test_native_buffer_metadata_by_deployment(self):
+        self.require_native_tools()
+        from bindings import registration
+        shader = self.work / "buffer.metal"
+        shader.write_text("#include <metal_stdlib>\nusing namespace metal;\n"
+                          "kernel void write(device uint *p [[buffer(2)]]) { p[0] = 9; }")
+        for target, legacy in (("air64-apple-ios15.6-simulator", True), ("air64-apple-macosx27.0", False)):
+            self.compile(shader, "--native-only", "-std=macos-metal2.4", target=target)
+            parameters = registration(self.air_ir(), "write")["resources"]
+            self.assertEqual(len(parameters), 1)
+            self.assertEqual(parameters[0]["air.location_index"], [2, 1])
+            self.assertEqual(parameters[0].get("air.address_space"), None if legacy else [1])
+
     def test_multi_entry_multiple_modules_and_duplicate_exports(self):
         self.compile(HERE / "Kinds.metal", "-DVERTEX", "-DFRAGMENT", out="render.air")
         self.compile(HERE / "Kinds.metal", "-DCOMPUTE", out="compute.air")
@@ -386,6 +472,19 @@ class DriverTests(unittest.TestCase):
         ir = self.air_ir()
         self.assertIn('!"air.indirect_buffer"', ir)
         self.assertNotIn("@llvm.vector.reduce.or.v8i32", ir)
+
+    def test_integer_header_and_generated_minmax_overloads(self):
+        source = HERE / "upstream/spirv-cross/reference/shaders-msl/comp/shader_ballot.msl22.comp"
+        self.compile(source, "-std=metal4.1")
+        self.invoke("metallib", "test.air", "-o", "ballot.metallib")
+        self.assertEqual(list(exports(self.work / "ballot.metallib")), ["main0"])
+
+    def test_comparison_masks_in_generated_numeric_helpers(self):
+        corpus = HERE / "upstream/spirv-cross/reference/shaders-msl"
+        for name in ("asm/comp/quantize.asm.comp", "desktop-only/comp/extended-arithmetic.desktop.comp",
+                     "vert/basic.for-tess.vert", "vert/sign-int-types.vert"):
+            with self.subTest(name=name):
+                self.compile(corpus / name, "-std=metal4.1")
 
     def test_boolean_comparison_conversions(self):
         source = self.work / "comparison.metal"

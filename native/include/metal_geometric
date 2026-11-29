@@ -1,0 +1,136 @@
+#ifndef SWEETPAD_METAL_GEOMETRIC
+#define SWEETPAD_METAL_GEOMETRIC
+
+#include <metal_type_traits>
+
+namespace metal {
+#if (defined(__SWEETPAD_METAL_FAST_FP32__) && __SWEETPAD_METAL_FAST_FP32__) || \
+    (!defined(__SWEETPAD_METAL_FAST_FP32__) && defined(__FAST_MATH__))
+#define SWEETPAD_MATH_NAME(OP) "air.fast_" OP "."
+#define SWEETPAD_FAST_GEOMETRIC 1
+#else
+#define SWEETPAD_MATH_NAME(OP) "air." OP "."
+#endif
+
+namespace __geometric {
+using f2 = __traits::vector<float,2>;
+using f3 = __traits::vector<float,3>;
+using f4 = __traits::vector<float,4>;
+}
+
+#define SWEETPAD_FLOAT_MATH(T, SUFFIX) \
+    T min(T, T) asm(SWEETPAD_MATH_NAME("fmin") SUFFIX) __attribute__((const)); \
+    T max(T, T) asm(SWEETPAD_MATH_NAME("fmax") SUFFIX) __attribute__((const)); \
+    T abs(T) asm(SWEETPAD_MATH_NAME("fabs") SUFFIX) __attribute__((const)); \
+    T round(T) asm(SWEETPAD_MATH_NAME("round") SUFFIX) __attribute__((const)); \
+    T sqrt(T) asm(SWEETPAD_MATH_NAME("sqrt") SUFFIX) __attribute__((const)); \
+    T clamp(T, T, T) asm(SWEETPAD_MATH_NAME("clamp") SUFFIX) __attribute__((const)); \
+    inline T smoothstep(T lo, T hi, T x) { \
+        T t = clamp((x - lo) / (hi - lo), T(0), T(1)); \
+        return t * t * (T(3) - T(2) * t); \
+    }
+SWEETPAD_FLOAT_MATH(float, "f32")
+SWEETPAD_FLOAT_MATH(__geometric::f2, "v2f32")
+SWEETPAD_FLOAT_MATH(__geometric::f3, "v3f32")
+SWEETPAD_FLOAT_MATH(__geometric::f4, "v4f32")
+#undef SWEETPAD_FLOAT_MATH
+float atan2(float, float) asm(SWEETPAD_MATH_NAME("atan2") "f32") __attribute__((const));
+float sincos(float, thread float &) asm(SWEETPAD_MATH_NAME("sincos") "f32");
+float fract(float) asm(SWEETPAD_MATH_NAME("fract") "f32") __attribute__((const));
+#undef SWEETPAD_MATH_NAME
+
+inline float step(float edge, float x) { return x < edge ? 0.f : 1.f; }
+template<int N>
+inline __traits::vector<float,N> step(__traits::vector<float,N> edge, __traits::vector<float,N> x) {
+    __traits::vector<float,N> result;
+    for (int i = 0; i < N; ++i) result[i] = step(edge[i], x[i]);
+    return result;
+}
+template<int N>
+inline __traits::vector<float,N> step(float edge, __traits::vector<float,N> x) {
+    return step(__traits::vector<float,N>(edge), x);
+}
+
+
+#define SWEETPAD_DOT(N) \
+    float dot(__traits::vector<float,N>, __traits::vector<float,N>) \
+        asm("air.dot.v" #N "f32") __attribute__((const));
+SWEETPAD_DOT(2)
+SWEETPAD_DOT(3)
+SWEETPAD_DOT(4)
+#undef SWEETPAD_DOT
+
+namespace __geometric {
+float fast_rsqrt(float) asm("air.fast_rsqrt.f32") __attribute__((const));
+float rsqrt(float) asm("air.rsqrt.f32") __attribute__((const));
+}
+
+template<int N>
+inline float length(__traits::vector<float,N> value) {
+    float squared = dot(value, value);
+#ifndef SWEETPAD_FAST_GEOMETRIC
+    if (__builtin_isinf(squared)) {
+        value *= 0x1p-66f;
+        return sqrt(dot(value, value)) * 0x1p66f;
+    }
+    if (squared < 0x1p-103f) {
+        value *= 0x1p64f;
+        return sqrt(dot(value, value)) * 0x1p-64f;
+    }
+#endif
+    return sqrt(squared);
+}
+
+template<int N>
+inline __traits::vector<float,N> normalize(__traits::vector<float,N> value) {
+#ifdef SWEETPAD_FAST_GEOMETRIC
+    return value * __geometric::fast_rsqrt(dot(value, value));
+#else
+    using V = __traits::vector<float,N>;
+    for (int i = 0; i < N; ++i)
+        if (__builtin_isinf(value[i])) return V(__builtin_nanf(""));
+    float squared = dot(value, value);
+    if (__builtin_isinf(squared)) {
+        value *= 0x1p-66f;
+        squared = dot(value, value);
+        if (__builtin_isinf(squared)) {
+            for (int i = 0; i < N; ++i)
+                value[i] = __builtin_copysignf(__builtin_isinf(value[i]) ? 1.f : 0.f, value[i]);
+            return value;
+        }
+    } else if (squared < 0x1p-103f) {
+        value *= 0x1p64f;
+        squared = dot(value, value);
+        if (squared == 0.f) return value;
+    }
+    return value * __geometric::rsqrt(squared);
+#endif
+}
+
+template<int N> inline float distance(__traits::vector<float,N> a, __traits::vector<float,N> b) {
+    return length(a - b);
+}
+template<int N> inline __traits::vector<float,N> reflect(__traits::vector<float,N> i, __traits::vector<float,N> n) {
+    return i - 2.f * dot(n, i) * n;
+}
+template<int N> inline __traits::vector<float,N> refract(__traits::vector<float,N> i, __traits::vector<float,N> n, float eta) {
+    float d = dot(n, i);
+    float k = 1.f - eta * eta * (1.f - d * d);
+    return k < 0.f ? __traits::vector<float,N>(0) : eta * i - (eta * d + sqrt(k)) * n;
+}
+
+inline __geometric::f3 cross(__geometric::f3 a, __geometric::f3 b) {
+    return a.yzx * b.zxy - a.zxy * b.yzx;
+}
+inline __traits::vector<_Float16,3> cross(__traits::vector<_Float16,3> a, __traits::vector<_Float16,3> b) {
+    return a.yzx * b.zxy - a.zxy * b.yzx;
+}
+
+namespace fast {
+template<int N> inline __traits::vector<float,N> normalize(__traits::vector<float,N> value) {
+    return value * __geometric::fast_rsqrt(dot(value, value));
+}
+}
+}
+#undef SWEETPAD_FAST_GEOMETRIC
+#endif

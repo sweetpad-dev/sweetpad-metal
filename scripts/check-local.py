@@ -41,13 +41,16 @@ def main():
     parser.add_argument("--jobs", type=int, default=4, help="compile workers per compiler")
     parser.add_argument("--fresh", action="store_true", help="recompile all controls and candidates")
     parser.add_argument("--strict", action="store_true", help="require acceptance parity for the entire corpus")
+    parser.add_argument("--native-only", action="store_true",
+                        help="require native compiler and linker, full stage interfaces and six project builds")
     parser.add_argument("--promote", action="store_true", help="update versioned per-source coverage after every check passes")
     args = parser.parse_args()
     if platform.system() != "Darwin" or args.jobs < 1:
         parser.error("the full gate requires an Apple GPU host and at least one build worker")
     host = "linux" if args.executor else "macos"
     work, tools = args.work.resolve(), args.tools.resolve()
-    candidate = (args.candidate or work / host).resolve()
+    candidate = (args.candidate or work / (host + "-native" if args.native_only else host)).resolve()
+    native_flags = ["--native-only"] if args.native_only else []
     xcode = (args.xcode or work / "xcode").resolve()
     if len({candidate, xcode, work}) != 3:
         parser.error("use separate candidate and Xcode build directories")
@@ -58,12 +61,13 @@ def main():
         verify = [TESTS / "verify.py", "build", "--jobs", str(args.jobs), *(["--fresh"] if args.fresh else [])]
         report, bindings, project = evidence / "gpu", evidence / "bindings.json", evidence / "project"
         project_command = [sys.executable, TESTS / "adoption.py", "--bundle", tools.parent,
-                           "--compact", "--output", project, *("--executor=" + item for item in args.executor)]
+                           "--compact", "--output", project, *native_flags,
+                           *(["--all-modes"] if args.native_only else []), *("--executor=" + item for item in args.executor)]
         # The project builds both libraries in its own DerivedData and uses its own GPU observer.
         with ThreadPoolExecutor(1) as worker:
             project_result = worker.submit(run_group, {"project": project_command}, evidence)
             timings = run_group({
-                host: [*args.executor, "python3", *verify, "--compiler", host, "--tools", tools, "--output", candidate],
+                host: [*args.executor, "python3", *verify, *native_flags, "--compiler", host, "--tools", tools, "--output", candidate],
                 "xcode": [sys.executable, *verify, "--compiler", "xcode", "--output", xcode],
             }, evidence)
             timings.update(run_group({
@@ -74,17 +78,21 @@ def main():
             }, evidence))
             timings.update(project_result.result())
         comparison = report / "comparison.json"
-        adoption = project / "adoption.json"
+        adoption = project / "4.1" / "adoption.json" if args.native_only else project / "adoption.json"
         if args.promote:
             timings.update(run_group({"promote": [sys.executable, ROOT / "scripts/record-coverage.py",
                 "--candidate", candidate, "--xcode", xcode, "--comparison", comparison, "--bindings", bindings,
-                "--adoption", adoption]}, evidence))
+                "--adoption", adoption, *(["--project-summary", project / "summary.json"] if args.native_only else [])]}, evidence))
         compared = json.loads(comparison.read_text())
         stats = {"seconds": round(time.monotonic() - started, 2), "steps": timings, "output": str(evidence),
                  "gpuCases": len(compared["runtime"]), "corpus": compared["corpusCounts"],
                  "matchingProjectPixels": json.loads(adoption.read_text())["matchingPixels"],
                  "cache": {label: json.loads((folder / "results.json").read_text())["cache"]
                            for label, folder in ((host, candidate), ("xcode", xcode))}}
+        if args.native_only:
+            modes = json.loads((project / "summary.json").read_text())["modes"]
+            stats["nativeOnly"] = True
+            stats["matchingProjectPixelsByMode"] = {row["languageVersion"]: row["matchingPixels"] for row in modes}
         build_cache.atomic_json(evidence / "summary.json", stats)
         build_cache.atomic_json(work / "latest.json", stats)
         print(json.dumps(stats, indent=2))

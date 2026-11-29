@@ -1,0 +1,30 @@
+#ifndef SWEETPAD_METAL_BUILTIN_TYPES
+#define SWEETPAD_METAL_BUILTIN_TYPES
+
+namespace std {
+// Clang constructs this object for a braced initializer and owns its backing array.
+template<class T> class initializer_list {
+    const T *first;
+    __SIZE_TYPE__ count;
+public:
+    using value_type = T;
+    using size_type = __SIZE_TYPE__;
+    using reference = const T &;
+    using const_reference = reference;
+    using iterator = const T *;
+    using const_iterator = iterator;
+    constexpr initializer_list() : first(nullptr), count(0) {}
+    constexpr size_type size() const { return count; }
+    constexpr const_iterator begin() const { return first; }
+    constexpr const_iterator end() const { return first + count; }
+};
+}
+namespace metal {
+using std::initializer_list;
+namespace __traits {
+template<class T> T &&declval_result(int);
+template<class T> T declval_result(long);
+}
+template<class T> auto declval() noexcept -> decltype(__traits::declval_result<T>(0));
+}
+#endif

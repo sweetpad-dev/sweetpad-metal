@@ -4,16 +4,62 @@
 #include <metal_atomic>
 #include <metal_simdgroup>
 #include <metal_integer>
+#include <metal_new>
 #include <metal_type_traits>
 namespace metal {
 using size_t = __SIZE_TYPE__;
+#ifndef __OPENCL_CPP_VERSION__
+using half = _Float16;
+#endif
+using half2 = __traits::vector<half, 2>;
+using half3 = __traits::vector<half, 3>;
+using half4 = __traits::vector<half, 4>;
+using float3 = __traits::vector<float, 3>;
+using uchar = unsigned char;
+using char2 = __traits::vector<char, 2>;
+using char3 = __traits::vector<char, 3>;
+using char4 = __traits::vector<char, 4>;
+using uchar2 = __traits::vector<uchar, 2>;
+using uchar3 = __traits::vector<uchar, 3>;
+using uchar4 = __traits::vector<uchar, 4>;
+using short3 = __traits::vector<short, 3>;
+using short4 = __traits::vector<short, 4>;
+using ushort3 = __traits::vector<ushort, 3>;
+using ushort4 = __traits::vector<ushort, 4>;
 using int3 = int __attribute__((ext_vector_type(3)));
 using int4 = int __attribute__((ext_vector_type(4)));
 using uint3 = uint __attribute__((ext_vector_type(3)));
 using uint4 = uint __attribute__((ext_vector_type(4)));
-int min(int, int) asm("air.min.s.i32") __attribute__((const));
-uint min(uint, uint) asm("air.min.u.i32") __attribute__((const));
-int max(int, int) asm("air.max.s.i32") __attribute__((const));
-uint max(uint, uint) asm("air.max.u.i32") __attribute__((const));
+float mix(float, float, float) asm("air.mix.f32") __attribute__((const));
+#define SWEETPAD_VECTOR_MIX(T, SUFFIX) \
+  T mix(T, T, T) asm("air.mix." SUFFIX) __attribute__((const)); \
+  inline T mix(T a, T b, float t) { return mix(a, b, T(t)); }
+SWEETPAD_VECTOR_MIX(float2, "v2f32")
+SWEETPAD_VECTOR_MIX(float3, "v3f32")
+SWEETPAD_VECTOR_MIX(float4, "v4f32")
+#undef SWEETPAD_VECTOR_MIX
 }
+#ifdef __SWEETPAD_METAL_MATRIX__
+#include <__metal_builtin_types>
+#include <__metal_numeric_types>
+#include <metal_matrix>
+#include <__metal_packed_vector>
+#if __has_cpp_attribute(function_constant)
+namespace metal {
+bool __metal_is_function_constant_defined(constant void *) asm("air.is_function_constant_defined") __attribute__((const));
+}
+#define is_function_constant_defined(value) __metal_is_function_constant_defined(&(value))
+#endif
+namespace metal { inline void discard_fragment() { __builtin_metal_discard_fragment(); } }
+#if __has_cpp_attribute(id)
+#include <metal_array>
+#endif
+#include <__metal_synchronization>
+#include <metal_math>
+#include <metal_geometric>
+#if __has_cpp_attribute(mesh)
+#include <__metal_mesh_imageblock>
+#include <__metal_interpolant>
+#endif
+#endif
 #endif

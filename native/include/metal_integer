@@ -29,6 +29,9 @@ SP_COUNT_WIDTHS(unsigned int)
 
 // The magnitude of a signed difference can use the entire unsigned range.
 #define SP_INTEGER_OPS(T, U, S) \
+    T mulhi(T, T) asm("air.mul_hi." S) __attribute__((const)); \
+    T min(T, T) asm("air.min." S) __attribute__((const)); \
+    T max(T, T) asm("air.max." S) __attribute__((const)); \
     U absdiff(T, T) asm("air.abs_diff." S) __attribute__((const)); \
     T addsat(T, T) asm("air.add_sat." S) __attribute__((const)); \
     T subsat(T, T) asm("air.sub_sat." S) __attribute__((const)); \

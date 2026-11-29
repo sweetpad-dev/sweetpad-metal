@@ -1,0 +1,24 @@
+#ifndef SWEETPAD_METAL_SYNCHRONIZATION
+#define SWEETPAD_METAL_SYNCHRONIZATION
+
+namespace metal {
+enum class mem_flags : unsigned {
+    mem_none = 0, mem_device = 1, mem_threadgroup = 2, mem_texture = 4, mem_threadgroup_imageblock = 8
+};
+inline constexpr mem_flags operator|(mem_flags a, mem_flags b) {
+    return mem_flags(unsigned(a) | unsigned(b));
+}
+inline __attribute__((convergent)) void threadgroup_barrier(mem_flags flags) {
+    __builtin_metal_wg_barrier(unsigned(flags), 5, 1);
+}
+inline __attribute__((convergent)) void simdgroup_barrier(mem_flags flags) {
+    __builtin_metal_simd_barrier(unsigned(flags), 5, 4);
+}
+#if __METAL_VERSION__ >= 320
+enum thread_scope { thread_scope_threadgroup = 1, thread_scope_device = 2, thread_scope_simdgroup = 4 };
+inline __attribute__((convergent)) void atomic_thread_fence(mem_flags flags, memory_order order, thread_scope scope) {
+    __builtin_metal_atomic_fence(unsigned(flags), unsigned(order), unsigned(scope));
+}
+#endif
+}
+#endif

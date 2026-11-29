@@ -1,0 +1,49 @@
+#ifndef SWEETPAD_NATIVE_MESH_IMAGEBLOCK
+#define SWEETPAD_NATIVE_MESH_IMAGEBLOCK
+
+struct _imageblock_t;
+namespace metal {
+enum imageblock_layout { imageblock_layout_implicit, imageblock_layout_explicit };
+struct _imageblock_base { _imageblock_t __attribute__((address_space(4))) *value; };
+using __pixel_bytes = uchar __attribute__((address_space(4))) *;
+__pixel_bytes __imageblock_data(ushort2, uint, ushort) asm("air.imageblock_data") __attribute__((const));
+template<class T, imageblock_layout L> struct imageblock;
+template<class T> struct imageblock<T, imageblock_layout_explicit> {
+  _imageblock_base __handle;
+  T __attribute__((address_space(4))) *data(ushort2 xy) const {
+    return reinterpret_cast<T __attribute__((address_space(4))) *>(__imageblock_data(xy, 0, 0));
+  }
+};
+}
+
+#if __METAL_VERSION__ >= 300
+#define object_data __attribute__((address_space(6)))
+struct _mesh_t;
+struct _mesh_grid_properties_t;
+namespace metal {
+using __mesh_handle = _mesh_t __attribute__((address_space(7))) *;
+using __grid_handle = _mesh_grid_properties_t __attribute__((address_space(3))) *;
+void __set_mesh_grid(__grid_handle, uint3) asm("air.set_threadgroups_per_grid_mesh_properties");
+void __set_mesh_index(__mesh_handle, uint, uchar) asm("air.set_index_mesh");
+void __set_mesh_count(__mesh_handle, uint) asm("air.set_primitive_count_mesh");
+struct mesh_grid_properties {
+  __grid_handle __handle;
+  void set_threadgroups_per_grid(uint3 size) const { __set_mesh_grid(__handle, size); }
+};
+enum class topology { point, line, triangle };
+template<class V, class P, uint NV, uint NP, topology T> struct mesh {
+  static_assert(NV <= 256, "invalid mesh vertex count");
+  __mesh_handle __handle;
+  void set_vertex(uint index, V value) const {
+    __builtin_metal_write_mesh_vertex(__handle, index, &value);
+  }
+  template<class Q = P> void set_primitive(uint index, const Q &value) const {
+    static_assert(__is_same(Q, P), "set_primitive requires the mesh primitive type");
+    __builtin_metal_write_mesh_primitive(__handle, index, &value);
+  }
+  void set_index(uint i, uint value) const { __set_mesh_index(__handle, i, static_cast<uchar>(value)); }
+  void set_primitive_count(uint n) const { __set_mesh_count(__handle, n); }
+};
+}
+#endif
+#endif

@@ -1,0 +1,27 @@
+diff --git a/clang/lib/CodeGen/CGExpr.cpp b/clang/lib/CodeGen/CGExpr.cpp
+--- a/clang/lib/CodeGen/CGExpr.cpp
++++ b/clang/lib/CodeGen/CGExpr.cpp
+@@ -4166,7 +4166,7 @@
+ 
+     // Store the vector to memory (because LValue wants an address).
+     Address VecMem = CreateMemTemp(E->getBase()->getType());
+-    Builder.CreateStore(Vec, VecMem);
++    Builder.CreateStore(EmitToMemory(Vec, E->getBase()->getType()), VecMem);
+     Base = MakeAddrLValue(VecMem, E->getBase()->getType(),
+                           AlignmentSource::Decl);
+   }
+diff --git a/clang/test/CodeGen/sweetpad-metal-boolean-swizzles.metal b/clang/test/CodeGen/sweetpad-metal-boolean-swizzles.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-boolean-swizzles.metal
+@@ -0,0 +1,10 @@
++// RUN: %clang -target spir64 -x metal -O1 -Xclang -disable-llvm-passes -S -emit-llvm %s -o - | FileCheck %s
++using bool4 = bool __attribute__((ext_vector_type(4)));
++extern "C" bool4 calculate();
++extern "C" bool fourth() { return calculate().w; }
++// CHECK-LABEL: define {{.*}}@fourth(
++// CHECK: [[BITS:%.*]] = call {{.*}}<4 x i1> @calculate
++// CHECK: [[BYTES:%.*]] = zext <4 x i1> [[BITS]] to <4 x i8>
++// CHECK: store <4 x i8> [[BYTES]], <4 x i8>*
++// CHECK: extractelement <4 x i8> {{.*}}, i64 3
++// CHECK: trunc i8 {{.*}} to i1

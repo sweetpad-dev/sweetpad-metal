@@ -1,0 +1,429 @@
+diff --git a/clang/include/clang/Basic/Attr.td b/clang/include/clang/Basic/Attr.td
+--- a/clang/include/clang/Basic/Attr.td
++++ b/clang/include/clang/Basic/Attr.td
+@@ -1230,6 +1230,38 @@
+   let Documentation = [Undocumented];
+ }
+ 
++def MetalRasterStage : InheritableAttr {
++  let Spellings = [Keyword<"vertex">, Keyword<"fragment">];
++  let Subjects = SubjectList<[Function], ErrorDiag>;
++  let LangOpts = [Metal];
++  let Documentation = [Undocumented];
++  let SimpleHandler = 1;
++}
++
++def MetalPosition : InheritableAttr {
++  let Spellings = [CXX11<"", "position", 2>];
++  let Subjects = SubjectList<[Field], ErrorDiag>;
++  let LangOpts = [Metal];
++  let Documentation = [Undocumented];
++  let SimpleHandler = 1;
++}
++
++def MetalStageIn : InheritableParamAttr {
++  let Spellings = [CXX11<"", "stage_in", 2>];
++  let Subjects = SubjectList<[ParmVar], ErrorDiag>;
++  let LangOpts = [Metal];
++  let Documentation = [Undocumented];
++  let SimpleHandler = 1;
++}
++
++def MetalVertexID : InheritableParamAttr {
++  let Spellings = [CXX11<"", "vertex_id", 2>];
++  let Subjects = SubjectList<[ParmVar], ErrorDiag>;
++  let LangOpts = [Metal];
++  let Documentation = [Undocumented];
++  let SimpleHandler = 1;
++}
++
+ def MetalThreadInput : InheritableParamAttr {
+   let Spellings = [CXX11<"", "thread_position_in_grid", 2>,
+                    CXX11<"", "thread_index_in_simdgroup", 2>,
+@@ -1271,7 +1303,7 @@
+ }
+ 
+ def OpenCLPrivateAddressSpace : TypeAttr {
+-  let Spellings = [Keyword<"__private">, Keyword<"private">, Clang<"opencl_private">];
++  let Spellings = [Keyword<"__private">, Keyword<"private">, Keyword<"thread">, Clang<"opencl_private">];
+   let Documentation = [OpenCLAddressSpacePrivateDocs];
+ }
+ 
+diff --git a/clang/include/clang/Basic/TokenKinds.def b/clang/include/clang/Basic/TokenKinds.def
+--- a/clang/include/clang/Basic/TokenKinds.def
++++ b/clang/include/clang/Basic/TokenKinds.def
+@@ -580,6 +580,9 @@
+ ALIAS("generic", __generic          , KEYOPENCLC | KEYOPENCLCXX)
+ // OpenCL function qualifiers
+ KEYWORD(__kernel                    , KEYOPENCLC | KEYOPENCLCXX)
++KEYWORD(vertex                    , KEYMETAL)
++KEYWORD(fragment                  , KEYMETAL)
++ALIAS("thread", __private         , KEYMETAL)
+ ALIAS("kernel", __kernel            , KEYOPENCLC | KEYOPENCLCXX | KEYMETAL)
+ // OpenCL access qualifiers
+ KEYWORD(__read_only                 , KEYOPENCLC | KEYOPENCLCXX)
+diff --git a/clang/lib/CodeGen/CGMetal.cpp b/clang/lib/CodeGen/CGMetal.cpp
+--- a/clang/lib/CodeGen/CGMetal.cpp
++++ b/clang/lib/CodeGen/CGMetal.cpp
+@@ -7,6 +7,8 @@
+ //===----------------------------------------------------------------------===//
+ 
+ #include "CGMetal.h"
++#include "CGRecordLayout.h"
++#include "llvm/IR/IRBuilder.h"
+ #include "CodeGenModule.h"
+ #include "clang/AST/Attr.h"
+ #include "clang/AST/DeclTemplate.h"
+@@ -224,6 +226,8 @@
+   }
+ 
+ public:
++  std::string valueName(QualType T) const { return typeName(T); }
++
+   explicit MetalBufferLayout(CodeGenModule &CGM)
+       : CGM(CGM), AST(CGM.getContext()), C(CGM.getLLVMContext()) {}
+ 
+@@ -248,6 +252,7 @@
+ void clang::CodeGen::emitMetalKernelMetadata(CodeGenModule &CGM,
+                                             const FunctionDecl &D,
+                                             llvm::Function &Fn) {
++  Fn.setMetadata("sweetpad.metal.unregistered", llvm::MDNode::get(CGM.getLLVMContext(), {}));
+   // Only advertise a native AIR entry when every argument can be described.
+   if (Fn.arg_size() != D.getNumParams() || !D.getReturnType()->isVoidType())
+     return;
+@@ -338,7 +343,193 @@
+   auto *Entry = llvm::MDNode::get(C, {llvm::ValueAsMetadata::get(&Fn),
+                                       llvm::MDNode::get(C, {}),
+                                       llvm::MDNode::get(C, Inputs)});
++  Fn.setMetadata("sweetpad.metal.unregistered", nullptr);
+   Fn.getParent()->getOrInsertNamedMetadata("air.kernel")->addOperand(Entry);
+   for (auto &Arg : Fn.args())
+     Arg.setName("a" + std::to_string(Arg.getArgNo()));
+ }
++
++// Raster entry points use a value per interpolant. An ordinary SPIR C++
++// call passes the source record by address. Build the AIR boundary using
++// Clang's field layout, leaving the original body to normal C++ CodeGen.
++void clang::CodeGen::emitMetalRaster(CodeGenModule &CGM, const FunctionDecl &D,
++                                     llvm::Function &Body) {
++  llvm::LLVMContext &C = CGM.getLLVMContext();
++  ASTContext &AST = CGM.getContext();
++  auto &Types = CGM.getTypes();
++  MetalBufferLayout Buffers(CGM);
++  auto Number = [&](unsigned V) -> llvm::Metadata * {
++    return llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(CGM.Int32Ty, V));
++  };
++  auto Text = [&](StringRef S) { return llvm::MDString::get(C, S); };
++  bool Vertex = StringRef(D.getAttr<MetalRasterStageAttr>()->getSpelling()) == "vertex";
++  Body.setMetadata("sweetpad.metal.unregistered", llvm::MDNode::get(C, {}));
++  using Descriptor = SmallVector<llvm::Metadata *, 16>;
++  SmallVector<llvm::Metadata *, 8> Inputs, Outputs;
++  SmallVector<llvm::Type *, 8> ParamTypes, ReturnTypes;
++  const CXXRecordDecl *ReturnRecord = nullptr;
++  unsigned Positions = 0;
++  auto FieldDescriptor = [&](const FieldDecl *F, bool Output) -> llvm::MDNode * {
++    QualType T = F->getType().getCanonicalType().getUnqualifiedType();
++    const auto *V = T->getAs<VectorType>();
++    QualType Element = V ? V->getElementType() : T;
++    if (!F->getIdentifier() || F->isBitField() ||
++        !(Element->isSpecificBuiltinType(BuiltinType::Float) ||
++          Element->isSpecificBuiltinType(BuiltinType::Half) ||
++          Element->isSpecificBuiltinType(BuiltinType::Float16)) ||
++        (V && (V->getNumElements() < 2 || V->getNumElements() > 4)))
++      return nullptr;
++    bool Position = F->hasAttr<MetalPositionAttr>();
++    std::string Type = Buffers.valueName(T);
++    if (Position && (Type != "float4" || ++Positions != 1))
++      return nullptr;
++    Descriptor Fields;
++    if (!Output)
++      Fields.push_back(Number(Inputs.size()));
++    if (Position) {
++      Fields.push_back(Text("air.position"));
++    } else {
++      std::string Encoding = Element->isSpecificBuiltinType(BuiltinType::Float) ? "f" : "Dh";
++      if (V)
++        Encoding = "Dv" + std::to_string(V->getNumElements()) + "_" + Encoding;
++      Fields.push_back(Text(Output ? "air.vertex_output" : "air.fragment_input"));
++      Fields.push_back(Text(("generated(" + std::to_string(F->getName().size()) +
++                             F->getName() + Encoding + ")").str()));
++    }
++    if (!Output)
++      Fields.append({Text("air.center"), Text(Position ? "air.no_perspective" : "air.perspective")});
++    Fields.append({Text("air.arg_type_name"), Text(Type), Text("air.arg_name"), Text(F->getName())});
++    return llvm::MDNode::get(C, Fields);
++  };
++  auto PlainRecord = [](QualType Ty) -> const CXXRecordDecl * {
++    const auto *RD = Ty->getAsCXXRecordDecl();
++    if (!RD || !(RD = RD->getDefinition()) || RD->isUnion() || RD->field_empty() ||
++        RD->getNumBases() || !RD->isStandardLayout() || !RD->isTriviallyCopyable())
++      return nullptr;
++    return RD;
++  };
++  llvm::Type *ReturnType = Body.getReturnType();
++  if (Vertex) {
++    ReturnRecord = PlainRecord(D.getReturnType());
++    if (!ReturnRecord || Body.arg_empty() || !Body.getArg(0)->hasStructRetAttr() ||
++        !Body.getReturnType()->isVoidTy())
++      return;
++    for (const auto *F : ReturnRecord->fields()) {
++      auto *MD = FieldDescriptor(F, true);
++      if (!MD)
++        return;
++      Outputs.push_back(MD);
++      ReturnTypes.push_back(Types.ConvertType(F->getType()));
++    }
++    if (Positions != 1)
++      return;
++    ReturnType = llvm::StructType::get(C, ReturnTypes, true);
++  } else {
++    std::string Type = Buffers.valueName(D.getReturnType());
++    if (Type != "float4" && Type != "half4")
++      return;
++    Outputs.push_back(llvm::MDNode::get(C, {Text("air.render_target"), Number(0), Number(0),
++                                            Text("air.arg_type_name"), Text(Type)}));
++  }
++  unsigned Offset = Vertex ? 1 : 0;
++  if (Body.arg_size() != D.getNumParams() + Offset)
++    return;
++  bool HasStageIn = false, HasVertexID = false;
++  for (const auto *P : D.parameters()) {
++    unsigned I = P->getFunctionScopeIndex();
++    auto *SourceArg = Body.getArg(I + Offset);
++    QualType Ty = P->getType();
++    if (P->hasAttr<MetalStageInAttr>()) {
++      const auto *RD = PlainRecord(Ty);
++      if (Vertex || HasStageIn || !RD || !SourceArg->hasByValAttr())
++        return;
++      HasStageIn = true;
++      for (const auto *F : RD->fields()) {
++        auto *MD = FieldDescriptor(F, false);
++        if (!MD)
++          return;
++        ParamTypes.push_back(Types.ConvertType(F->getType()));
++        Inputs.push_back(MD);
++      }
++      continue;
++    }
++    Descriptor Fields{Number(Inputs.size())};
++    std::string Type;
++    if (P->hasAttr<MetalVertexIDAttr>()) {
++      if (!Vertex || HasVertexID || !AST.hasSameUnqualifiedType(Ty, AST.UnsignedIntTy))
++        return;
++      HasVertexID = true;
++      Fields.push_back(Text("air.vertex_id"));
++      Type = "uint";
++    } else if (const auto *A = P->getAttr<MetalResourceBindingAttr>()) {
++      if (StringRef(A->getSpelling()) != "buffer" ||
++          !(Ty->isPointerType() || Ty->isReferenceType()) ||
++          Ty->getPointeeType()->isIncompleteType())
++        return;
++      Fields.push_back(Text("air.buffer"));
++      if (Ty->isReferenceType())
++        Fields.append({Text("air.buffer_size"), Number(AST.getTypeSizeInChars(Ty->getPointeeType()).getQuantity())});
++      Fields.append({Text("air.location_index"), Number(A->getIndex()), Number(1)});
++      if (!Buffers.describe(Fields, Ty->getPointeeType(), Type))
++        return;
++    } else {
++      return;
++    }
++    Fields.append({Text("air.arg_type_name"), Text(Type), Text("air.arg_name"), Text(P->getName())});
++    Inputs.push_back(llvm::MDNode::get(C, Fields));
++    ParamTypes.push_back(SourceArg->getType());
++  }
++
++  if (Body.getName() == D.getName())
++    Body.setName(("__metal_impl_" + D.getName()).str());
++  auto *Wrapper = llvm::Function::Create(llvm::FunctionType::get(ReturnType, ParamTypes, false),
++      llvm::GlobalValue::ExternalLinkage, D.getName(), Body.getParent());
++  llvm::IRBuilder<> B(llvm::BasicBlock::Create(C, "entry", Wrapper));
++  SmallVector<llvm::Value *, 8> Args;
++  llvm::AllocaInst *Result = nullptr;
++  if (ReturnRecord) {
++    Result = B.CreateAlloca(Body.getArg(0)->getParamStructRetType());
++    Args.push_back(Result);
++  }
++  unsigned Slot = 0;
++  for (const auto *P : D.parameters()) {
++    if (P->hasAttr<MetalStageInAttr>()) {
++      const auto *RD = PlainRecord(P->getType());
++      const auto &Layout = Types.getCGRecordLayout(RD);
++      auto *MemTy = Layout.getLLVMType();
++      auto *Record = B.CreateAlloca(MemTy);
++      for (const auto *F : RD->fields())
++        B.CreateStore(Wrapper->getArg(Slot++),
++                      B.CreateStructGEP(MemTy, Record, Layout.getLLVMFieldNo(F)));
++      Args.push_back(Record);
++    } else {
++      Args.push_back(Wrapper->getArg(Slot++));
++    }
++  }
++  auto *Call = B.CreateCall(&Body, Args);
++  Call->setCallingConv(Body.getCallingConv());
++  Call->setAttributes(Body.getAttributes());
++  if (ReturnRecord) {
++    llvm::Value *Packed = llvm::UndefValue::get(ReturnType);
++    const auto &Layout = Types.getCGRecordLayout(ReturnRecord);
++    unsigned I = 0;
++    for (const auto *F : ReturnRecord->fields()) {
++      auto *GEP = B.CreateStructGEP(Layout.getLLVMType(), Result, Layout.getLLVMFieldNo(F));
++      Packed = B.CreateInsertValue(Packed, B.CreateLoad(ReturnTypes[I], GEP), {I});
++      ++I;
++    }
++    B.CreateRet(Packed);
++  } else {
++    B.CreateRet(Call);
++  }
++  for (auto &Arg : Wrapper->args())
++    Arg.setName("a" + std::to_string(Arg.getArgNo()));
++  Body.setMetadata("sweetpad.metal.unregistered", nullptr);
++  Body.setLinkage(llvm::GlobalValue::InternalLinkage);
++  Body.removeFnAttr(llvm::Attribute::NoInline);
++  Body.addFnAttr(llvm::Attribute::AlwaysInline);
++  Wrapper->setMetadata("sweetpad.metal.graphics", llvm::MDNode::get(C, {}));
++  auto *Entry = llvm::MDNode::get(C, {llvm::ValueAsMetadata::get(Wrapper),
++                                      llvm::MDNode::get(C, Outputs), llvm::MDNode::get(C, Inputs)});
++  Body.getParent()->getOrInsertNamedMetadata(Vertex ? "air.vertex" : "air.fragment")->addOperand(Entry);
++}
+diff --git a/clang/lib/CodeGen/CGMetal.h b/clang/lib/CodeGen/CGMetal.h
+--- a/clang/lib/CodeGen/CGMetal.h
++++ b/clang/lib/CodeGen/CGMetal.h
+@@ -17,6 +17,8 @@
+ namespace CodeGen {
+ class CodeGenModule;
+ QualType getMetalResourceHandle(QualType T);
++void emitMetalRaster(CodeGenModule &CGM, const FunctionDecl &D,
++                     llvm::Function &Body);
+ void emitMetalKernelMetadata(CodeGenModule &CGM, const FunctionDecl &D,
+                              llvm::Function &Fn);
+ }
+diff --git a/clang/lib/CodeGen/CodeGenModule.cpp b/clang/lib/CodeGen/CodeGenModule.cpp
+--- a/clang/lib/CodeGen/CodeGenModule.cpp
++++ b/clang/lib/CodeGen/CodeGenModule.cpp
+@@ -503,6 +503,9 @@
+ }
+ 
+ void CodeGenModule::Release() {
++  if (getLangOpts().Metal && !getLangOpts().OpenCL)
++    getModule().getOrInsertNamedMetadata("sweetpad.metal.native_stages")
++        ->addOperand(llvm::MDNode::get(getLLVMContext(), {}));
+   EmitDeferred();
+   EmitVTablesOpportunistically();
+   applyGlobalValReplacements();
+@@ -5068,6 +5071,8 @@
+     }
+     Fn->setMetadata("sweetpad.metal.kernel", llvm::MDNode::get(Ctx, Bindings));
+     emitMetalKernelMetadata(*this, *D, *Fn);
++  } else if (getLangOpts().Metal && D->hasAttr<MetalRasterStageAttr>()) {
++    emitMetalRaster(*this, *D, *Fn);
+   }
+ 
+   if (const ConstructorAttr *CA = D->getAttr<ConstructorAttr>())
+diff --git a/clang/lib/Frontend/InitPreprocessor.cpp b/clang/lib/Frontend/InitPreprocessor.cpp
+--- a/clang/lib/Frontend/InitPreprocessor.cpp
++++ b/clang/lib/Frontend/InitPreprocessor.cpp
+@@ -456,8 +456,11 @@
+     Builder.defineMacro("__OBJC__");
+ 
+   // OpenCL v1.0/1.1 s6.9, v1.2/2.0 s6.10: Preprocessor Directives and Macros.
+-  if (LangOpts.Metal)
++  if (LangOpts.Metal) {
+     Builder.defineMacro("__SWEETPAD_METAL__", "1");
++    if (!LangOpts.OpenCL)
++      Builder.defineMacro("__SWEETPAD_METAL_THREAD_KEYWORD__", "1");
++  }
+ 
+   if (LangOpts.OpenCL) {
+     if (LangOpts.CPlusPlus) {
+diff --git a/clang/lib/Parse/ParseDecl.cpp b/clang/lib/Parse/ParseDecl.cpp
+--- a/clang/lib/Parse/ParseDecl.cpp
++++ b/clang/lib/Parse/ParseDecl.cpp
+@@ -858,6 +858,11 @@
+ void Parser::ParseOpenCLQualifiers(ParsedAttributes &Attrs) {
+   IdentifierInfo *AttrName = Tok.getIdentifierInfo();
+   SourceLocation AttrNameLoc = Tok.getLocation();
++  // An explicit thread qualifies ordinary local storage, so its canonical
++  // address space cannot distinguish the first spelling from a repeated one.
++  if (getLangOpts().Metal && !getLangOpts().OpenCL && AttrName->isStr("thread") &&
++      llvm::any_of(Attrs, [&](const ParsedAttr &A) { return A.getAttrName() == AttrName; }))
++    Diag(AttrNameLoc, diag::warn_attribute_address_multiple_identical_qualifiers);
+   Attrs.addNew(AttrName, AttrNameLoc, nullptr, AttrNameLoc, nullptr, 0,
+                ParsedAttr::AS_Keyword);
+ }
+@@ -3649,6 +3654,13 @@
+     // Borland single token adornments.
+     case tok::kw___pascal:
+       ParseBorlandTypeAttributes(DS.getAttributes());
++      continue;
++
++    case tok::kw_vertex:
++    case tok::kw_fragment:
++      DS.getAttributes().addNew(Tok.getIdentifierInfo(), Loc, nullptr, Loc,
++                                nullptr, 0, ParsedAttr::AS_Keyword);
++      ConsumeToken();
+       continue;
+ 
+     // OpenCL single token adornments.
+diff --git a/clang/lib/Sema/SemaType.cpp b/clang/lib/Sema/SemaType.cpp
+--- a/clang/lib/Sema/SemaType.cpp
++++ b/clang/lib/Sema/SemaType.cpp
+@@ -6615,6 +6615,15 @@
+     else
+       Attr.setInvalid();
+   } else {
++    // Metal's default object storage and explicit thread storage are the
++    // same address space. Preserve compatibility with ordinary local lvalues.
++    if (S.getLangOpts().Metal && !S.getLangOpts().OpenCL &&
++        Attr.getAttrName()->getName() == "thread") {
++      if (DiagnoseMultipleAddrSpaceAttributes(S, Type.getAddressSpace(),
++                                              LangAS::Default, Attr.getLoc()))
++        Attr.setInvalid();
++      return;
++    }
+     // The keyword-based type attributes imply which address space to use.
+     ASIdx = S.getLangOpts().SYCLIsDevice ? Attr.asSYCLLangAS()
+                                          : Attr.asOpenCLLangAS();
+diff --git a/clang/test/CodeGen/sweetpad-metal-raster.metal b/clang/test/CodeGen/sweetpad-metal-raster.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-raster.metal
+@@ -0,0 +1,39 @@
++// RUN: %clang -target spir64 -x metal -O1 -S -emit-llvm %s -o - | FileCheck %s
++// RUN: %clang -target spir64 -x metal -DQUALIFIERS -fsyntax-only -Xclang -verify %s
++// RUN: %clang -x c++ -DPLAIN_CPP -fsyntax-only %s
++
++#ifdef PLAIN_CPP
++int vertex, fragment, thread;
++#elif defined(QUALIFIERS)
++void duplicate(thread thread float *p); // expected-warning {{multiple identical address spaces specified for type}}
++void conflict(thread __attribute__((address_space(1))) float *p); // expected-error {{multiple address spaces specified for type}}
++void set(thread float &x) { x = 2; } // expected-note {{candidate function not viable}}
++void check(__attribute__((address_space(1))) float *p) { set(*p); } // expected-error {{no matching function for call to 'set'}}
++#else
++using float4 = float __attribute__((ext_vector_type(4)));
++struct Varyings {
++  float4 position [[position]];
++  float4 color;
++};
++static void set(thread float4 &value, float4 replacement) { value = replacement; }
++vertex Varyings draw(unsigned id [[vertex_id]], const __attribute__((address_space(2))) float4 *colors [[buffer(2)]]) {
++  Varyings result;
++  set(result.position, float4(0, 0, 0, 1));
++  result.color = colors[id];
++  return result;
++}
++fragment float4 shade(Varyings in [[stage_in]]) { return in.color; }
++// This signature is accepted by the parser, but awaits native ABI lowering.
++vertex float4 pending() { return float4(0); }
++
++// CHECK-DAG: define {{.*}}@draw({{.*}}!sweetpad.metal.graphics
++// CHECK-DAG: define {{.*}}@shade({{.*}}!sweetpad.metal.graphics
++// CHECK-DAG: define {{.*}}!sweetpad.metal.unregistered
++// CHECK-DAG: !air.vertex =
++// CHECK-DAG: !air.fragment =
++// CHECK-DAG: !sweetpad.metal.native_stages =
++// CHECK-DAG: !"air.position"
++// CHECK-DAG: !"air.vertex_id"
++// CHECK-DAG: !"air.buffer", !"air.location_index", i32 2
++// CHECK-DAG: !"air.fragment_input", !"generated(5colorDv4_f)"
++#endif

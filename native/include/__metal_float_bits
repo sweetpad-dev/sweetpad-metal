@@ -1,0 +1,60 @@
+#ifndef SWEETPAD_METAL_FLOAT_BITS
+#define SWEETPAD_METAL_FLOAT_BITS
+
+#include <metal_type_traits>
+
+namespace metal {
+namespace __math {
+// Classification and sign operations work on the IEEE representation even with fast math.
+template<class T> struct float_bits;
+template<> struct float_bits<float> {
+    using bits = unsigned int;
+    static constexpr bits sign = 0x80000000u, infinity = 0x7f800000u, normal = 0x00800000u;
+};
+template<> struct float_bits<_Float16> {
+    using bits = unsigned short;
+    static constexpr bits sign = 0x8000u, infinity = 0x7c00u, normal = 0x0400u;
+};
+template<class T, int N> struct float_bits<__traits::vector<T,N>> : float_bits<T> {
+    using bits = __traits::vector<typename float_bits<T>::bits,N>;
+};
+template<class T> inline typename float_bits<T>::bits magnitude(T value) {
+    using F = float_bits<T>;
+    using U = typename F::bits;
+    return __builtin_bit_cast(U, value) & ~U(F::sign);
+}
+}
+
+template<class T> inline auto isinf(T value) -> decltype(__math::magnitude(value) == __math::float_bits<T>::infinity) {
+    return __math::magnitude(value) == __math::float_bits<T>::infinity;
+}
+template<class T> inline auto isnan(T value) -> decltype(__math::magnitude(value) > __math::float_bits<T>::infinity) {
+    return __math::magnitude(value) > __math::float_bits<T>::infinity;
+}
+template<class T> inline auto isfinite(T value) -> decltype(__math::magnitude(value) < __math::float_bits<T>::infinity) {
+    return __math::magnitude(value) < __math::float_bits<T>::infinity;
+}
+template<class T> inline auto isnormal(T value) -> decltype(isfinite(value)) {
+    auto bits = __math::magnitude(value);
+    return (bits >= __math::float_bits<T>::normal) && (bits < __math::float_bits<T>::infinity);
+}
+template<class T> inline auto signbit(T value) -> decltype(isfinite(value)) {
+    using F = __math::float_bits<T>;
+    using U = typename F::bits;
+    return (__builtin_bit_cast(U, value) & U(F::sign)) != U(0);
+}
+template<class T> inline auto isunordered(T a, T b) -> decltype(isnan(a)) { return isnan(a) || isnan(b); }
+template<class T> inline auto isordered(T a, T b) -> decltype(isnan(a)) { return !isunordered(a, b); }
+template<class T> inline T copysign(T x, T y) {
+    using F = __math::float_bits<T>;
+    using U = typename F::bits;
+    U bits = __math::magnitude(x) | (__builtin_bit_cast(U, y) & U(F::sign));
+    return __builtin_bit_cast(T, bits);
+}
+template<class T> inline T modf(T x, thread T &integral) {
+    integral = trunc(x);
+    T magnitude = isinf(x) ? T(0) : x - integral;
+    return copysign(magnitude, x);
+}
+}
+#endif

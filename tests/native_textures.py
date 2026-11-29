@@ -33,11 +33,23 @@ def require(ir, *expected):
 
 
 for version in (240, 300, 310, 320, 400, 410):
-    gather = compile_shader(version, source=SOURCE.with_name("TextureSampling.metal"))
-    require(gather, "!sweetpad.metal.kernel", "@air.gather_texture_2d.v4f32(", "@air.fence_texture_2d(")
-    observed = [line for line in gather.splitlines() if "call " in line and "@air.gather_texture_2d.v4f32(" in line]
-    if not all(any(f"i32 {channel}, i32 0)" in line for line in observed) for channel in range(4)):
-        raise ValueError("direct color gather lost its selected component")
+    for scalar, suffix, fixture in (("float", "f32", "TextureSampling.metal"),
+                                    ("half", "f16", "HalfTextureSampling.metal")):
+        ir = compile_shader(version, source=SOURCE.with_name(fixture))
+        gather = "@air.gather_texture_2d.v4" + suffix + "("
+        require(ir, "!sweetpad.metal.kernel", gather, "@air.fence_texture_2d(",
+                "@air.read_texture_2d.v4" + suffix + "(", "@air.write_texture_2d.v4" + suffix + "(",
+                f'!"texture2d<{scalar}, read_write>"')
+        calls = [line for line in ir.splitlines() if "call " in line and gather in line]
+        if not all(any(f"i32 {channel}, i32 0)" in line for line in calls) for channel in range(4)):
+            raise ValueError(f"{fixture} lost its selected gather component")
+    for scalar, suffix in (("uint", "u.v4i32"), ("int", "s.v4i32"),
+                           ("ushort", "u.v4i16"), ("short", "s.v4i16")):
+        ir = compile_shader(version, "-DTEXEL=" + scalar, source=SOURCE.with_name("IntegerTexels.metal"))
+        for operation in ("read_texture_2d", "read_texture_2d.i16", "sample_texture_2d",
+                          "sample_texture_2d_grad", "gather_texture_2d",
+                          "write_texture_2d", "write_texture_2d.i16"):
+            require(ir, "@air." + operation + "." + suffix + "(")
     ir = compile_shader(version)
     require(ir, "@nativeReads(", "!sweetpad.metal.kernel", '@air.read_texture_2d.i16.v4f32(',
             '@air.read_texture_2d_ms.i16.v4f32(', '@air.read_texture_2d_ms_array.i16.v4f32(')

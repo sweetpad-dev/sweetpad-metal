@@ -54,10 +54,12 @@ def tool(name):
     return path
 
 
-def run(command, **options):
+def run(command, *, show_diagnostics=False, **options):
     result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options)
     if result.returncode:
         raise ValueError(result.stderr.decode(errors="replace").strip() or f"{command[0]} failed")
+    if show_diagnostics and result.stderr:
+        sys.stderr.buffer.write(result.stderr)
     return result.stdout
 
 
@@ -113,30 +115,60 @@ def resolve_binding_indices(source, compiler):
     return ATTR.sub(substitute, source)
 
 
-def native_kernel_ir(entries, compiler, headers, source, flags):
-    """Use Clang's own bodies, ABI and registrations when it can lower every entry."""
-    if (not entries or any(e.kind != "kernel" for e in entries)
-            or not (headers / "metal_texture").is_file()):
+def native_frontend(compiler, headers, flags):
+    return [*compiler, "-isystem", headers, "-fno-discard-value-names", "-fno-exceptions", "-fno-rtti",
+            "-fno-ident", "-Werror=unknown-attributes", "-Werror=zero-length-array",
+            "-Xclang", "-cl-single-precision-constant", *flags]
+
+
+def native_stage_ir(compiler, headers, source, flags, expected):
+    """Use Clang's bodies and resource ABI when it registered every expected stage."""
+    if not (headers / "metal_stdlib").is_file():
         return None
-    result = subprocess.run([*compiler, "-isystem", headers, "-fno-discard-value-names", "-S", "-emit-llvm",
-                             "-O1", "-fno-exceptions", "-fno-rtti", "-fno-ident", "-Werror=unknown-attributes",
-                             "-Xclang", "-cl-single-precision-constant", *flags, source, "-o", "-"],
-                            capture_output=True, text=True)
+    result = subprocess.run([*native_frontend(compiler, headers, flags), "-S", "-emit-llvm", "-O1",
+                             source, "-o", "-"], capture_output=True, text=True)
     if result.returncode:
         return None
     ir = result.stdout
-    group = re.search(r"^!air\.kernel = !\{([^}]*)\}", ir, re.M)
-    if group is None:
-        return None
-    nodes = dict(re.findall(r"^!(\d+) = !\{void \([^\n]*?\)\* @([\w.$]+), !\d+, !\d+\}", ir, re.M))
-    if {nodes.get(n) for n in re.findall(r"!(\d+)", group[1])} != {entry.name for entry in entries}:
+    nodes = dict(re.findall(r"^!(\d+) = !\{[^\n]*?\* @([\w.$]+), !\d+, !\d+(?:,|\})", ir, re.M))
+    groups = re.findall(r"^!air\.(vertex|fragment|kernel|visible|intersection|object|mesh) = !\{([^}]*)\}", ir, re.M)
+    stages = {(kind, nodes.get(n)) for kind, refs in groups for n in re.findall(r"!(\d+)", refs)}
+    if "!sweetpad.metal.unregistered" in ir or stages != expected:
         return None
     return ir.replace("spir_func ", "")
+
+
+def finish_native_air(module, args, work, triple, language):
+    optimized = work / "native-optimized.bc"
+    run([tool("opt"), *AIR_OPT_FLAGS, "-O2", "-o", optimized, "-"], input=module)
+    return run([tool("metal-air"), triple, f"{language[0]}.{language[1]}", args.math_mode, optimized])
 
 
 def compile_air(args, work):
     triple, level, language = target_info(args.target, args.std)
     source = args.inputs[0]
+    version = language[0] * 100 + language[1] * 10
+    if args.native_only and bundled_llvm() is None:
+        raise ValueError("--native-only requires a patched SweetPad Metal toolchain")
+    clang = tool("clang++")
+    cpp_version = "-std=c++17" if language >= (4, 0) else "-std=c++14"
+    native = bundled_llvm() is not None
+    base = [clang, "-x", "metal" if native else "c++", "-target", "spir64", cpp_version, "-nostdinc"]
+    defines = [f"-D{d}" for d in args.D] + [f"-I{i}" for i in args.I] + [f"-F{f}" for f in args.F]
+    dependencies = []
+    if args.MMD:
+        if not args.MF:
+            raise ValueError("-MMD requires -MF")
+        dependencies = ["-MMD", "-MT", args.MT or str(args.o), "-MF", work / "deps"]
+    math = ["-ffast-math"] if args.math_mode == "fast" else ["-ffp-contract=off"]
+    diag = ["--serialize-diagnostics", args.diagnostics] if args.diagnostics else []
+    fast_fp32 = int(args.fmetal_math_fp32_functions == "fast")
+    flags = [f"-D__METAL_VERSION__={version}", f"-D__SWEETPAD_METAL_FAST_FP32__={fast_fp32}",
+             *defines, *math, *diag]
+    if args.native_only:
+        frontend = native_frontend(base, bundled_llvm() / "resources/include", [*flags, *dependencies])
+        module = run([*frontend, "-O1", "-emit-llvm", "-c", source, "-o", "-"], show_diagnostics=True)
+        return finish_native_air(module, args, work, triple, language)
     for name in ("metal_stdlib", "metal_texture", "metal_simdgroup", "metal_integer", "metal_type_traits", "metal_atomic", "metal_raytracing", "simd/simd.h"):
         header = work / name
         header.parent.mkdir(exist_ok=True)
@@ -148,17 +180,6 @@ def compile_air(args, work):
                 f"#define vector_{base}{lanes} {base}{lanes}"
                 for base in ("float", "half", "int", "uint", "short", "ushort", "char", "uchar", "long", "ulong")
                 for lanes in (2, 3, 4)) + "\n")
-    version = language[0] * 100 + language[1] * 10
-    clang = tool("clang++")
-    cpp_version = "-std=c++17" if language >= (4, 0) else "-std=c++14"
-    native = bundled_llvm() is not None
-    base = [clang, "-x", "metal" if native else "c++", "-target", "spir64", cpp_version, "-nostdinc"]
-    defines = [f"-D{d}" for d in args.D] + [f"-I{i}" for i in args.I] + [f"-F{f}" for f in args.F]
-    dependencies = []
-    if args.MMD:
-        if not args.MF:
-            raise ValueError("-MMD requires -MF")
-        dependencies = ["-MMD", "-MT", args.MT or str(args.o), "-MF", work / "deps"]
     pre = run(
         [
             *base,
@@ -204,14 +225,15 @@ def compile_air(args, work):
     def storage_record(name, field=None):
         dump = storage_dump(name)
         return layouts.array_dimensions(dump, name, field) if field else layouts.instantiated(dump, declarations)
-    stages = [Stage(e, structs, aliases, md, storage_record) for e in entries]
-    math = ["-ffast-math"] if args.math_mode == "fast" else ["-ffp-contract=off"]
-    diag = ["--serialize-diagnostics", args.diagnostics] if args.diagnostics else []
-    if native and not function_constants and not comparison_scopes:
-        direct = native_kernel_ir(entries, base, bundled_llvm() / "resources/include", source,
-                                   [f"-D__METAL_VERSION__={version}", *defines, *math, *diag])
+    if (native and entries and not function_constants and not comparison_scopes
+            and all(e.kind in ("kernel", "vertex", "fragment", "visible", "stitchable", "intersection", "object", "mesh") for e in entries)):
+        direct = native_stage_ir(base, bundled_llvm() / "resources/include", source, flags,
+                                 expected={("visible" if e.kind == "stitchable" else e.kind, e.name) for e in entries})
         if direct is not None:
+            if (bundled_llvm() / "metal-air").is_file():
+                return finish_native_air(direct.encode(), args, work, triple, language)
             return finalize_air(direct, Metadata(), args, work, triple, level, language, entries, qualified_methods=False)
+    stages = [Stage(e, structs, aliases, md, storage_record) for e in entries]
     src = work / "shader.cpp"
     # All attributed interfaces must have been lowered above. Reject stray semantic annotations.
     supported = {
@@ -565,6 +587,8 @@ def main(argv):
     parser.add_argument(
         "--version", "-v", action="version", version="SweetPad experimental Metal compiler (LLVM 14)"
     )
+    parser.add_argument("--native-only", action="store_true",
+                        help="require native Clang stage lowering and the native AIR linker")
     parser.add_argument("-o", required=True, type=Path)
     parser.add_argument("inputs", nargs="+", type=Path)
     if argv[0] == "metal":
@@ -602,9 +626,17 @@ def main(argv):
         else:
             if any(p.suffix != ".air" for p in args.inputs):
                 raise ValueError("linking requires .air inputs; compile .metal sources with -c")
-            data = link(
-                args.inputs, Path(tmp), target_info(args.target, args.std)[0] if argv[0] == "metal" else None
-            )
+            expected = target_info(args.target, args.std)[0] if argv[0] == "metal" else None
+            if args.native_only:
+                directory = bundled_llvm()
+                if directory is None or not (directory / "metal-lib").is_file():
+                    raise ValueError("--native-only requires the native metal-lib linker")
+                output = Path(tmp) / "linked.metallib"
+                run([directory / "metal-lib", *(["-target", expected] if expected else []),
+                     *args.inputs, "-o", output])
+                data = output.read_bytes()
+            else:
+                data = link(args.inputs, Path(tmp), expected)
         atomic_write(args.o, data)
 
 

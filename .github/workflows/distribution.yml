@@ -58,7 +58,8 @@ jobs:
           python tests/native_subgroups.py "$bundle/libexec/llvm/clang" "$bundle/bin"
           python tests/native_buffers.py "$bundle/libexec/llvm/clang" "$bundle/bin"
           python tests/native_math.py "$bundle/libexec/llvm/clang" "$bundle/bin"
-          python tests/verify.py build --compiler ${{ matrix.os }} --jobs 4 --output build/results --tools "build/test/sweetpad-metal-$(cat VERSION)-${{ matrix.host }}/bin"
+          python tests/native_raster.py "$bundle/libexec/llvm/llvm-dis" "$bundle/bin"
+          python tests/verify.py build --compiler ${{ matrix.os }} --native-only --jobs 4 --output build/results --tools "build/test/sweetpad-metal-$(cat VERSION)-${{ matrix.host }}/bin"
           python tests/bindings.py --candidate build/results --baseline coverage/registrations.json --llvm-dis "build/test/sweetpad-metal-$(cat VERSION)-${{ matrix.host }}/libexec/llvm/llvm-dis"
           cd build/results
           find stages khronos comaps -name '*.air' -delete

@@ -14,6 +14,11 @@ HERE = Path(__file__).resolve().parent
 REVISION = "27ea5a9b92b266abe6d1b690e02ad5c89bf95217"
 
 
+def stage_declarations(path):
+    source = re.sub(r"//[^\n]*|/\*.*?\*/", "", path.read_text(), flags=re.S)
+    return re.findall(r"\b(vertex|fragment|kernel)\s+\w+\s+(\w+)\s*\(", source)
+
+
 def inventory(root):
     shaders = root / "libs/shaders/Metal"
     project = root / "xcode/shaders/shaders.xcodeproj/project.pbxproj"
@@ -32,8 +37,7 @@ def inventory(root):
         raise ValueError(f"CoMaps build inputs differ from {REVISION}: {digest.hexdigest()}")
     stages = {}
     for path in files:
-        source = re.sub(r"//[^\n]*|/\*.*?\*/", "", path.read_text(), flags=re.S)
-        for kind, name in re.findall(r"\b(vertex|fragment|kernel)\s+\w+\s+(\w+)\s*\(", source):
+        for kind, name in stage_declarations(path):
             if name in stages:
                 raise ValueError(f"duplicate CoMaps stage {name}")
             stages[name] = kind
@@ -110,13 +114,7 @@ def build(args, output, modes, prefix, linker, exports, cache):
     return manifest
 
 
-def compare(roots, versions, dest, runner, host):
-    manifests = [json.loads((root / "comaps/manifest.json").read_text()) for root in roots]
-    if manifests[0] != manifests[1]:
-        raise ValueError("CoMaps inventories or exported function tables differ")
-    manifest = manifests[0]
-    table = dest / "comaps-programs.json"
-    table.write_text(json.dumps(manifest["programs"]))
+def build_observer(dest):
     swift = dest / "CoMapsRuntime"
     subprocess.run(
         [
@@ -132,6 +130,17 @@ def compare(roots, versions, dest, runner, host):
         ],
         check=True,
     )
+    return swift
+
+
+def compare(roots, versions, dest, runner, host):
+    manifests = [json.loads((root / "comaps/manifest.json").read_text()) for root in roots]
+    if manifests[0] != manifests[1]:
+        raise ValueError("CoMaps inventories or exported function tables differ")
+    manifest = manifests[0]
+    table = dest / "comaps-programs.json"
+    table.write_text(json.dumps(manifest["programs"]))
+    swift = build_observer(dest)
     names = ("comaps-screen", "comaps-smaa", "comaps-depth", "comaps-depth-only", "comaps-rect")
     requests = {f"{i}/{v}/{case}": [case, root / "comaps" / f"{v}-default.metallib", ".", v, "-"]
                 for i, root in enumerate(roots) for v in versions for case in names}

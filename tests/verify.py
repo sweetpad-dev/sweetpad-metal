@@ -618,6 +618,15 @@ def check_baseline(report, root):
                 )
 
 
+PROBE_REJECTION_DIAGNOSTICS = {
+    "object": r"unknown type name 'object_data'|'object' attribute requires Metal",
+    "mesh": r"no template named 'mesh'|'mesh' attribute requires Metal",
+    "multisample-sampler": r"no matching member function for call to 'read'",
+    "float-atomics": r"unknown type name '(?:__sp_msl_)?atomic_float'",
+    "coherent-memory": r"unknown type name 'coherent'|device coherence requires MSL 3\.2",
+}
+
+
 def gated_probe(kind, version):
     return (version == "2.4" and kind in {"mesh", "object", "float-atomics", "khronos-atomic-float"}
             or version in ("2.4", "3.0", "3.1") and kind in
@@ -653,6 +662,8 @@ def build(args):
     modes = args.versions.split(",")
     if not modes or any(v not in VERSIONS for v in modes):
         raise ValueError("unknown MSL version")
+    if args.native_only and (args.compiler == "xcode" or not args.tools):
+        raise ValueError("--native-only requires a candidate tool bundle")
     if args.compiler == "xcode":
         if platform.system() != "Darwin":
             raise ValueError("build the Xcode control on macOS")
@@ -685,6 +696,9 @@ def build(args):
             else [str(args.tools.resolve() / "metallib")]
         )
 
+    if args.native_only:
+        prefix.append("--native-only")
+        linker.append("--native-only")
     target_id = build_cache.fingerprint(args, prefix, linker, compiler_version, HERE)
     stage_sources = probe_inputs()
     cache = build_cache.Cache(root, target_id, args.fresh)
@@ -730,6 +744,8 @@ def build(args):
         "corpus": groups,
         "cases": rows,
     }
+    if args.native_only:
+        report["nativeOnly"] = True
     if args.comaps:
         report["comapsRevision"] = comaps.build(args, root, modes, prefix, linker, exports, cache)["revision"]
     if build_cache.fingerprint(args, prefix, linker, compiler_version, HERE) != target_id or stage_sources != probe_inputs():
@@ -957,6 +973,7 @@ def main():
         "--comaps", type=Path, default=HERE / "upstream/comaps", help="pinned CoMaps source directory"
     )
     b.add_argument("--fresh", action="store_true", help="execute every compile and link even for verified cache hits")
+    b.add_argument("--native-only", action="store_true", help="require native compilation, AIR generation and linking")
     b.add_argument("--jobs", type=int, default=4)
     b.add_argument("--target", default="air64-apple-macosx27.0", choices=["air64-apple-macosx27.0"])
     b.add_argument(

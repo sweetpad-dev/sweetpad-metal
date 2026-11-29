@@ -1,0 +1,59 @@
+#ifndef SWEETPAD_METAL_INTEGER_ATOMICS
+#define SWEETPAD_METAL_INTEGER_ATOMICS
+
+namespace metal {
+namespace __integer_atomic {
+#define SP_FETCH_AIR(OP, T, S, LOC, SIGN) \
+    T fetch_##OP(volatile S T *, T, unsigned, unsigned, unsigned, bool) asm("air.atomic." LOC "." #OP "." SIGN ".i32");
+#define SP_INTEGER_AIR(T, S, LOC, SIGN) \
+    T load(const volatile S T *, unsigned, unsigned, unsigned, bool) asm("air.atomic." LOC ".load.i32"); \
+    void store(volatile S T *, T, unsigned, unsigned, unsigned, bool) asm("air.atomic." LOC ".store.i32"); \
+    T exchange(volatile S T *, T, unsigned, unsigned, unsigned, bool) asm("air.atomic." LOC ".xchg.i32"); \
+    T compare(volatile S T *, thread T *, T, unsigned, unsigned, unsigned, unsigned, bool) \
+        asm("air.atomic." LOC ".cmpxchg.weak.i32"); \
+    SP_FETCH_AIR(add, T, S, LOC, SIGN) SP_FETCH_AIR(sub, T, S, LOC, SIGN) \
+    SP_FETCH_AIR(min, T, S, LOC, SIGN) SP_FETCH_AIR(max, T, S, LOC, SIGN) \
+    SP_FETCH_AIR(and, T, S, LOC, SIGN) SP_FETCH_AIR(or, T, S, LOC, SIGN) SP_FETCH_AIR(xor, T, S, LOC, SIGN)
+SP_INTEGER_AIR(int, device, "global", "s")
+SP_INTEGER_AIR(unsigned, device, "global", "u")
+SP_INTEGER_AIR(int, threadgroup, "local", "s")
+SP_INTEGER_AIR(unsigned, threadgroup, "local", "u")
+#undef SP_INTEGER_AIR
+#undef SP_FETCH_AIR
+}
+
+#define SP_INT_RELAXED(O) __attribute__((enable_if(__builtin_constant_p(O) && (O) == memory_order_relaxed, \
+                                                   "this atomic overload requires memory_order_relaxed")))
+#define SP_INT_INLINE inline __attribute__((always_inline))
+#define SP_INT_FETCH(OP, T, SPACE, SCOPE, CV, VOL) \
+    SP_INT_INLINE T atomic_fetch_##OP##_explicit(CV SPACE _atomic<T> *p, T value, memory_order o) SP_INT_RELAXED(o) { \
+        return __integer_atomic::fetch_##OP(&p->__s, value, o, SCOPE, 0, VOL); \
+    }
+#define SP_INT_API(T, SPACE, SCOPE, CV, VOL) \
+    SP_INT_INLINE T atomic_load_explicit(const CV SPACE _atomic<T> *p, memory_order o) SP_INT_RELAXED(o) \
+        { return __integer_atomic::load(&p->__s, o, SCOPE, 0, VOL); } \
+    SP_INT_INLINE void atomic_store_explicit(CV SPACE _atomic<T> *p, T value, memory_order o) SP_INT_RELAXED(o) \
+        { __integer_atomic::store(&p->__s, value, o, SCOPE, 0, VOL); } \
+    SP_INT_INLINE T atomic_exchange_explicit(CV SPACE _atomic<T> *p, T value, memory_order o) SP_INT_RELAXED(o) \
+        { return __integer_atomic::exchange(&p->__s, value, o, SCOPE, 0, VOL); } \
+    SP_INT_INLINE bool atomic_compare_exchange_weak_explicit(CV SPACE _atomic<T> *p, thread T *expected, \
+            T desired, memory_order success, memory_order failure) SP_INT_RELAXED(success) SP_INT_RELAXED(failure) { \
+        T before = *expected; \
+        return __integer_atomic::compare(&p->__s, expected, desired, success, failure, SCOPE, 0, VOL) == before; \
+    } \
+    SP_INT_FETCH(add, T, SPACE, SCOPE, CV, VOL) SP_INT_FETCH(sub, T, SPACE, SCOPE, CV, VOL) \
+    SP_INT_FETCH(min, T, SPACE, SCOPE, CV, VOL) SP_INT_FETCH(max, T, SPACE, SCOPE, CV, VOL) \
+    SP_INT_FETCH(and, T, SPACE, SCOPE, CV, VOL) SP_INT_FETCH(or, T, SPACE, SCOPE, CV, VOL) \
+    SP_INT_FETCH(xor, T, SPACE, SCOPE, CV, VOL)
+#define SP_INT_SPACE(T, SPACE, SCOPE) SP_INT_API(T, SPACE, SCOPE, , false) SP_INT_API(T, SPACE, SCOPE, volatile, true)
+SP_INT_SPACE(int, device, 2)
+SP_INT_SPACE(unsigned, device, 2)
+SP_INT_SPACE(int, threadgroup, 1)
+SP_INT_SPACE(unsigned, threadgroup, 1)
+#undef SP_INT_SPACE
+#undef SP_INT_API
+#undef SP_INT_FETCH
+#undef SP_INT_INLINE
+#undef SP_INT_RELAXED
+}
+#endif

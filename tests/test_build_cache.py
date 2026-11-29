@@ -31,6 +31,43 @@ class BuildCacheTests(unittest.TestCase):
         header.write_text("second")
         self.assertNotEqual(first, identity())
 
+    def test_compiler_identity_includes_native_air_writer_and_linker(self):
+        bundle = self.root / "bundle"
+        tools, llvm = bundle / "bin", bundle / "libexec/llvm"
+        tools.mkdir(parents=True)
+        llvm.mkdir(parents=True)
+        args = SimpleNamespace(compiler="linux", target="air64-apple-macosx27.0", tools=tools)
+        def identity():
+            return fingerprint(args, [str(tools / "metal")], [str(tools / "metallib")], "test", self.root)
+        for name in ("metal-air", "metal-lib"):
+            with self.subTest(tool=name):
+                baseline = identity()
+                (llvm / name).write_text("new native binary")
+                self.assertNotEqual(baseline, identity())
+
+    def test_snapshot_uses_its_reference_sources_and_headers(self):
+        bundle = self.root / "bundle"
+        reference = bundle / "sources/reference"
+        reference.mkdir(parents=True)
+        tools = bundle / "bin"
+        tools.mkdir()
+        (bundle / "manifest.json").write_text(json.dumps({"referenceDirectory": str(reference)}))
+        args = SimpleNamespace(compiler="candidate", tools=tools, target="test")
+        def identity():
+            return fingerprint(args, [str(tools / "metal")], [str(tools / "metallib")], "test", self.root / "tests")
+        baseline = identity()
+        live = self.root / "native/include"
+        live.mkdir(parents=True)
+        (live / "metal_stdlib").write_text("next experiment")
+        self.assertEqual(baseline, identity())
+        (reference / "driver.py").write_text("frozen driver")
+        driver = identity()
+        self.assertNotEqual(baseline, driver)
+        headers = reference.parent / "native/include"
+        headers.mkdir(parents=True)
+        (headers / "metal_stdlib").write_text("frozen header")
+        self.assertNotEqual(driver, identity())
+
     def test_content_flags_toolchain_fresh_and_output_integrity(self):
         source = self.root / "shader.metal"
         header = self.root / "header.h"

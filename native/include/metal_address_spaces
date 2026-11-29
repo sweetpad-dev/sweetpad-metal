@@ -1,7 +1,15 @@
 #ifndef SWEETPAD_METAL_ADDRESS_SPACES
 #define SWEETPAD_METAL_ADDRESS_SPACES
+#ifndef __SWEETPAD_METAL_DEVICE_KEYWORD__
 #define device __attribute__((address_space(1)))
+#endif
+#ifndef __SWEETPAD_METAL_CONSTANT_KEYWORD__
 #define constant const __attribute__((address_space(2)))
+#endif
+#ifndef __SWEETPAD_METAL_THREADGROUP_KEYWORD__
 #define threadgroup __attribute__((address_space(3)))
+#endif
+#ifndef __SWEETPAD_METAL_THREAD_KEYWORD__
 #define thread
+#endif
 #endif

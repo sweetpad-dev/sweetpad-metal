@@ -29,6 +29,13 @@ with tempfile.TemporaryDirectory() as tmp:
     for mode in ("2.4", "3.0", "3.1", "3.2", "4.0", "4.1"):
         version = int(mode.replace(".", "")) * 10
         std = ("macos-" if mode == "2.4" else "") + "metal" + mode
+        integer_ir = subprocess.check_output([clang, "-target", "spir64", "-x", "metal",
+            "-std=c++17" if version >= 400 else "-std=c++14", f"-D__METAL_VERSION__={version}",
+            "-Werror=unknown-attributes", "-S", "-emit-llvm", "-O1", here / "IntegerAtomics.metal", "-o", "-"], text=True)
+        for intrinsic in ("global.min.s.i32", "global.max.s.i32", "global.cmpxchg.weak.i32",
+                          "global.xor.s.i32", "local.min.u.i32", "local.or.u.i32", "local.and.u.i32", "local.xchg.i32"):
+            if not re.search(r"\bcall\b[^\n@]*@air\.atomic\." + re.escape(intrinsic) + r"\(", integer_ir):
+                raise ValueError(f"MSL {mode} did not emit the Xcode integer atomic {intrinsic}")
         for source, function, key in cases:
             if mode == "2.4" and source in (here / "FloatAtomics.metal", atomic_source):
                 rejected = subprocess.run([clang, "-target", "spir64", "-x", "metal", "-std=c++14",

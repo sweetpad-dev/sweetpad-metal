@@ -1,0 +1,110 @@
+#ifndef SWEETPAD_METAL_TEXTURE_OPERATIONS
+#define SWEETPAD_METAL_TEXTURE_OPERATIONS
+
+// Texture atomics take an implicit zero offset and relaxed memory ordering.
+// A narrow coordinate selects a distinct AIR ABI, including the array slice.
+#define SWEETPAD_TEX_ARGS(...) __VA_ARGS__
+
+namespace metal {
+namespace __texture {
+using coord3 = __traits::vector<unsigned,3>;
+using coord3h = __traits::vector<unsigned short,3>;
+using offset3 = __traits::vector<int,3>;
+using offset3h = __traits::vector<short,3>;
+using fcoord3 = __traits::vector<float,3>;
+
+#define SWEETPAD_TEX_LOD_DECL(H, C, NAME) \
+    float clamped_lod(H, sampler_handle, C, unsigned) asm("air.calculate_clamped_lod_texture_" NAME) __attribute__((pure,convergent)); \
+    float unclamped_lod(H, sampler_handle, C, unsigned) asm("air.calculate_unclamped_lod_texture_" NAME) __attribute__((pure,convergent));
+SWEETPAD_TEX_LOD_DECL(::_texture_2d_t device *, float2, "2d")
+SWEETPAD_TEX_LOD_DECL(::_texture_2d_array_t device *, float2, "2d_array")
+SWEETPAD_TEX_LOD_DECL(::_texture_3d_t device *, fcoord3, "3d")
+SWEETPAD_TEX_LOD_DECL(::_texture_cube_t device *, fcoord3, "cube")
+SWEETPAD_TEX_LOD_DECL(::_texture_cube_array_t device *, fcoord3, "cube_array")
+#undef SWEETPAD_TEX_LOD_DECL
+
+#if __METAL_VERSION__ >= 310
+template<class Channel> struct image_atomic;
+#define SWEETPAD_TEX_UPDATE_OPS(X, ...) \
+    X(atomic_fetch_add, __VA_ARGS__) \
+    X(atomic_fetch_sub, __VA_ARGS__) \
+    X(atomic_fetch_min, __VA_ARGS__) \
+    X(atomic_fetch_max, __VA_ARGS__) \
+    X(atomic_fetch_and, __VA_ARGS__) \
+    X(atomic_fetch_or, __VA_ARGS__) \
+    X(atomic_fetch_xor, __VA_ARGS__) \
+    X(atomic_exchange, __VA_ARGS__)
+#define SWEETPAD_TEX_DECLARE_UPDATE(OP, H, C, ABI, SIGN) \
+    static value_type OP(H, SWEETPAD_TEX_ARGS C, value_type, unsigned, unsigned) \
+        asm("air." #OP "_explicit_texture_" ABI SIGN ".v4i32");
+#define SWEETPAD_TEX_DECLARE(H, C, ABI, SIGN) \
+    SWEETPAD_TEX_UPDATE_OPS(SWEETPAD_TEX_DECLARE_UPDATE, H, C, ABI, SIGN) \
+    static value_type atomic_load(H, SWEETPAD_TEX_ARGS C, unsigned, unsigned) \
+        asm("air.atomic_load_explicit_texture_" ABI SIGN ".v4i32"); \
+    static void atomic_store(H, value_type, SWEETPAD_TEX_ARGS C, unsigned, unsigned) \
+        asm("air.atomic_store_explicit_texture_" ABI SIGN ".v4i32"); \
+    static bool atomic_compare_exchange_weak(H, SWEETPAD_TEX_ARGS C, value_type *, value_type, unsigned, unsigned, unsigned) \
+        asm("air.atomic_compare_exchange_weak_explicit_texture_" ABI SIGN ".v4i32");
+#define SWEETPAD_TEX_ATOMIC_CHANNEL(T, SIGN) \
+    template<> struct image_atomic<T> { \
+        using value_type = __traits::vector<T,4>; \
+    SWEETPAD_TEX_DECLARE(::_texture_2d_t device *, (uint2, int2), "2d.", SIGN) \
+    SWEETPAD_TEX_DECLARE(::_texture_2d_t device *, (ushort2, short2), "2d.i16.", SIGN) \
+    SWEETPAD_TEX_DECLARE(::_texture_2d_array_t device *, (uint2, uint, int2), "2d_array.", SIGN) \
+    SWEETPAD_TEX_DECLARE(::_texture_2d_array_t device *, (ushort2, ushort, short2), "2d_array.i16.", SIGN) \
+    SWEETPAD_TEX_DECLARE(::_texture_3d_t device *, (coord3, offset3), "3d.", SIGN) \
+    SWEETPAD_TEX_DECLARE(::_texture_3d_t device *, (coord3h, offset3h), "3d.i16.", SIGN) \
+    SWEETPAD_TEX_DECLARE(::_texture_buffer_1d_t device *, (uint), "buffer_1d.", SIGN) \
+    SWEETPAD_TEX_DECLARE(::_texture_buffer_1d_t device *, (ushort), "buffer_1d.i16.", SIGN) \
+    };
+SWEETPAD_TEX_ATOMIC_CHANNEL(int, "s")
+SWEETPAD_TEX_ATOMIC_CHANNEL(unsigned, "u")
+#undef SWEETPAD_TEX_ATOMIC_CHANNEL
+#undef SWEETPAD_TEX_DECLARE
+#undef SWEETPAD_TEX_DECLARE_UPDATE
+#endif
+} // namespace __texture
+} // namespace metal
+
+#define SWEETPAD_TEX_LOD_METHODS(R, C, AllowSampling) \
+    SWEETPAD_STORED_RESOURCE(R, calculate_clamped_lod) \
+    SWEETPAD_STORED_RESOURCE(R, calculate_unclamped_lod) \
+    template<access Mode = A, typename enable_if<Mode == access::sample && (AllowSampling), int>::type = 0> \
+    float calculate_clamped_lod(sampler s, C pos) const { return __texture::clamped_lod(__handle, s.__handle, pos, uint(A)); } \
+    template<access Mode = A, typename enable_if<Mode == access::sample && (AllowSampling), int>::type = 0> \
+    float calculate_unclamped_lod(sampler s, C pos) const { return __texture::unclamped_lod(__handle, s.__handle, pos, uint(A)); }
+
+#if __METAL_VERSION__ >= 310
+#define SWEETPAD_TEX_ATOMIC_ENABLE(ACCESS) \
+    template<class V = T, typename enable_if<(__is_same(V,int) || __is_same(V,unsigned int)) && (ACCESS), int>::type = 0>
+#define SWEETPAD_TEX_WRAP_UPDATE(OP, PAR, ARG) \
+    SWEETPAD_TEX_ATOMIC_ENABLE(A == access::read_write) \
+    value_type OP(SWEETPAD_TEX_ARGS PAR, value_type v) const { \
+        return __texture::image_atomic<T>::OP(__handle, SWEETPAD_TEX_ARGS ARG, v, 0, uint(A)); \
+    }
+#define SWEETPAD_TEX_ATOMIC_METHODS(PAR, ARG) \
+    SWEETPAD_TEX_UPDATE_OPS(SWEETPAD_TEX_WRAP_UPDATE, PAR, ARG) \
+    SWEETPAD_TEX_ATOMIC_ENABLE(A == access::read_write || A == access::read) \
+    value_type atomic_load(SWEETPAD_TEX_ARGS PAR) const { \
+        return __texture::image_atomic<T>::atomic_load(__handle, SWEETPAD_TEX_ARGS ARG, 0, uint(A)); \
+    } \
+    SWEETPAD_TEX_ATOMIC_ENABLE(A == access::read_write || A == access::write) \
+    void atomic_store(value_type v, SWEETPAD_TEX_ARGS PAR) const { \
+        __texture::image_atomic<T>::atomic_store(__handle, v, SWEETPAD_TEX_ARGS ARG, 0, uint(A)); \
+    } \
+    SWEETPAD_TEX_ATOMIC_ENABLE(A == access::read_write) \
+    bool atomic_compare_exchange_weak(SWEETPAD_TEX_ARGS PAR, thread value_type *expected, value_type desired) const { \
+        return __texture::image_atomic<T>::atomic_compare_exchange_weak(__handle, SWEETPAD_TEX_ARGS ARG, expected, desired, 0, 0, uint(A)); \
+    }
+#define SWEETPAD_TEX_STORED_UPDATE(OP, R) \
+    SWEETPAD_STORED_RESOURCE(R, OP)
+#define SWEETPAD_TEX_ATOMIC_FORWARD(R) \
+    SWEETPAD_TEX_UPDATE_OPS(SWEETPAD_TEX_STORED_UPDATE, R) \
+    SWEETPAD_STORED_RESOURCE(R, atomic_load) \
+    SWEETPAD_STORED_RESOURCE(R, atomic_store) \
+    SWEETPAD_STORED_RESOURCE(R, atomic_compare_exchange_weak)
+#else
+#define SWEETPAD_TEX_ATOMIC_METHODS(PAR, ARG)
+#define SWEETPAD_TEX_ATOMIC_FORWARD(R)
+#endif
+#endif

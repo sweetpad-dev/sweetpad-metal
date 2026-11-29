@@ -1,0 +1,329 @@
+diff --git a/clang/include/clang/AST/MetalTypes.h b/clang/include/clang/AST/MetalTypes.h
+new file mode 100644
+--- /dev/null
++++ b/clang/include/clang/AST/MetalTypes.h
+@@ -0,0 +1,31 @@
++//===--- MetalTypes.h - Metal numeric storage types ---------------------===//
++//
++// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
++// See https://llvm.org/LICENSE.txt for license information.
++// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
++//
++//===----------------------------------------------------------------------===//
++#ifndef LLVM_CLANG_AST_METALTYPES_H
++#define LLVM_CLANG_AST_METALTYPES_H
++
++#include "clang/AST/ASTContext.h"
++#include "clang/AST/DeclTemplate.h"
++
++namespace clang {
++// A packed vector occupies N scalars in memory and N vector lanes in expressions.
++inline QualType getMetalUnpackedType(ASTContext &Ctx, QualType T) {
++  const auto *RD = T->getAsCXXRecordDecl();
++  const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(RD);
++  if (!Spec || !Spec->getIdentifier() || Spec->getName() != "__packed_vector")
++    return {};
++  const auto *NS = dyn_cast<NamespaceDecl>(Spec->getDeclContext());
++  const auto &Args = Spec->getTemplateArgs();
++  if (!NS || !NS->getParent()->isTranslationUnit() || NS->getName() != "metal" ||
++      Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
++      Args[1].getKind() != TemplateArgument::Integral)
++    return {};
++  uint64_t N = Args[1].getAsIntegral().getLimitedValue();
++  return N >= 2 && N <= 4 ? Ctx.getExtVectorType(Args[0].getAsType(), N) : QualType{};
++}
++}
++#endif
+diff --git a/clang/include/clang/Basic/Attr.td b/clang/include/clang/Basic/Attr.td
+--- a/clang/include/clang/Basic/Attr.td
++++ b/clang/include/clang/Basic/Attr.td
+@@ -1280,6 +1280,14 @@
+   let Documentation = [Undocumented];
+ }
+ 
++def MetalDepth : InheritableAttr {
++  let Spellings = [CXX11<"", "depth", 2>];
++  let Subjects = SubjectList<[Field], ErrorDiag>;
++  let LangOpts = [Metal];
++  let Args = [IdentifierArgument<"Qualifier">];
++  let Documentation = [Undocumented];
++}
++
+ def MetalStencil : InheritableAttr {
+   let Spellings = [CXX11<"", "stencil", 2>];
+   let Subjects = SubjectList<[Field], ErrorDiag>;
+@@ -1313,6 +1321,11 @@
+ 
+ def MetalThreadInput : InheritableParamAttr {
+   let Spellings = [CXX11<"", "thread_position_in_grid", 2>,
++                   CXX11<"", "thread_position_in_threadgroup", 2>,
++                   CXX11<"", "threadgroup_position_in_grid", 2>,
++                   CXX11<"", "threadgroups_per_grid", 2>,
++                   CXX11<"", "threads_per_threadgroup", 2>,
++                   CXX11<"", "thread_index_in_threadgroup", 2>,
+                    CXX11<"", "thread_index_in_simdgroup", 2>,
+                    CXX11<"", "threads_per_simdgroup", 2>];
+   let Subjects = SubjectList<[ParmVar], ErrorDiag>;
+diff --git a/clang/lib/CodeGen/CGMetal.cpp b/clang/lib/CodeGen/CGMetal.cpp
+--- a/clang/lib/CodeGen/CGMetal.cpp
++++ b/clang/lib/CodeGen/CGMetal.cpp
+@@ -11,7 +11,7 @@
+ #include "llvm/IR/IRBuilder.h"
+ #include "CodeGenModule.h"
+ #include "clang/AST/Attr.h"
+-#include "clang/AST/DeclTemplate.h"
++#include "clang/AST/MetalTypes.h"
+ #include "clang/AST/RecordLayout.h"
+ #include "llvm/ADT/SmallPtrSet.h"
+ #include "llvm/ADT/StringSwitch.h"
+@@ -89,9 +89,9 @@
+     return Spec;
+   }
+ 
+-  // Matrix columns are one numeric AIR field, even inside a nested buffer record.
+-  static const CXXRecordDecl *storageRecord(QualType T) {
+-    return matrixType(T) ? nullptr : record(T);
++  // Matrices and packed vectors occupy one numeric field in AIR buffer metadata.
++  const CXXRecordDecl *storageRecord(QualType T) const {
++    return matrixType(T) || !getMetalUnpackedType(AST, T).isNull() ? nullptr : record(T);
+   }
+ 
+   static bool isMetalAtomic(const CXXRecordDecl *RD) {
+@@ -101,6 +101,9 @@
+   }
+ 
+   std::string typeName(QualType T) const {
++    QualType Vector = getMetalUnpackedType(AST, T);
++    if (!Vector.isNull())
++      return "packed_" + typeName(Vector);
+     if (const auto *Matrix = matrixType(T)) {
+       const auto &Args = Matrix->getTemplateArgs();
+       return typeName(Args[0].getAsType()) + std::to_string(Args[1].getAsIntegral().getZExtValue()) +
+@@ -320,9 +323,6 @@
+     return llvm::ConstantAsMetadata::get(llvm::ConstantInt::get(CGM.Int32Ty, N));
+   };
+   auto Text = [&](StringRef S) { return llvm::MDString::get(C, S); };
+-  PrintingPolicy Policy(AST.getPrintingPolicy());
+-  Policy.SuppressScope = true;
+-  Policy.SuppressTagKeyword = true;
+   SmallVector<llvm::Metadata *, 8> Inputs;
+   SmallVector<StringRef, 3> ThreadInputs;
+   MetalBufferLayout Buffers(CGM);
+@@ -336,15 +336,7 @@
+         return;
+       }
+       ThreadInputs.push_back(Name);
+-      std::string TypeName = Ty.getUnqualifiedType().getAsString(Policy);
+-      if (AST.hasSameUnqualifiedType(Ty, AST.UnsignedIntTy))
+-        TypeName = "uint";
+-      else if (AST.hasSameUnqualifiedType(Ty, AST.UnsignedShortTy))
+-        TypeName = "ushort";
+-      else if (Name != "thread_position_in_grid" ||
+-               (TypeName != "uint2" && TypeName != "uint3" &&
+-                TypeName != "ushort2" && TypeName != "ushort3"))
+-        return;
++      std::string TypeName = Buffers.valueName(Ty);
+       Inputs.push_back(llvm::MDNode::get(C, {I32(Inputs.size()), Text(("air." + Name).str()),
+           Text("air.arg_type_name"), Text(TypeName), Text("air.arg_name"), Text(P->getName())}));
+       continue;
+@@ -410,7 +402,7 @@
+   const CXXRecordDecl *ReturnRecord = nullptr;
+   auto FieldDescriptor = [&](const FieldDecl *F, bool Output) -> llvm::MDNode * {
+     if (!F->getIdentifier() || F->isBitField() || F->hasAttr<MetalColorAttr>() ||
+-        F->hasAttr<MetalColorIndexAttr>() || F->hasAttr<MetalStencilAttr>())
++        F->hasAttr<MetalColorIndexAttr>() || F->hasAttr<MetalStencilAttr>() || F->hasAttr<MetalDepthAttr>())
+       return nullptr;
+     QualType T = F->getType().getCanonicalType().getUnqualifiedType();
+     const auto *V = T->getAs<VectorType>();
+@@ -493,6 +485,9 @@
+           const auto *Index = F->getAttr<MetalColorIndexAttr>();
+           Fields.append({Text("air.render_target"), Number(Color->getAttachment()),
+                          Number(Index ? Index->getIndex() : 0)});
++        } else if (const auto *Depth = F->getAttr<MetalDepthAttr>()) {
++          Fields.append({Text("air.depth"), Text("air.depth_qualifier"),
++                         Text(("air." + Depth->getQualifier()->getName()).str())});
+         } else if (F->hasAttr<MetalStencilAttr>()) {
+           Fields.push_back(Text("air.stencil"));
+         } else {
+diff --git a/clang/lib/Sema/SemaDecl.cpp b/clang/lib/Sema/SemaDecl.cpp
+--- a/clang/lib/Sema/SemaDecl.cpp
++++ b/clang/lib/Sema/SemaDecl.cpp
+@@ -9110,8 +9110,29 @@
+   return S;
+ }
+ 
+-// Dual-source blending exposes two values of the same type at attachment zero.
+-// Check the complete result so that field and attribute order are immaterial.
++static void checkMetalGridDimensions(Sema &S, FunctionDecl *Fn) {
++  if (!Fn->hasAttr<OpenCLKernelAttr>())
++    return;
++  unsigned Width = 0;
++  for (const auto *P : Fn->parameters()) {
++    const auto *Input = P->getAttr<MetalThreadInputAttr>();
++    if (!Input || P->getType()->isDependentType()) continue;
++    StringRef Name = Input->getSpelling();
++    if (Name == "thread_index_in_threadgroup" || Name == "thread_index_in_simdgroup" ||
++        Name == "threads_per_simdgroup")
++      continue;
++    const auto *V = P->getType()->getAs<VectorType>();
++    unsigned N = V ? V->getNumElements() : 1;
++    if (Width && Width != N) {
++      S.Diag(Fn->getLocation(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++          "expecting input declarations with either all scalar types or all vector types with the same number of elements"));
++      Fn->setInvalidDecl();
++      return;
++    }
++    Width = N;
++  }
++}
++
+ static void checkMetalRasterInputs(Sema &S, FunctionDecl *Fn) {
+   const auto *Stage = Fn->getAttr<MetalRasterStageAttr>();
+   if (!Stage)
+@@ -9125,7 +9146,9 @@
+     unsigned Slots = 0, Positions = 0;
+     bool Invalid = false;
+     for (const auto *F : RD->fields()) {
+-      if (Vertex && !Output) {
++      if (F->hasAttr<MetalDepthAttr>()) {
++        Invalid = true;
++      } else if (Vertex && !Output) {
+         if (const auto *A = F->getAttr<MetalVertexAttributeAttr>()) {
+           unsigned Bit = 1U << A->getSlot();
+           if (Slots & Bit) {
+@@ -9191,11 +9214,15 @@
+   if (!Record || !(Record = Record->getDefinition()) || Return->isDependentType())
+     return;
+   QualType Attachments[8][2];
+-  bool HasStencil = false, Invalid = false;
++  bool HasStencil = false, HasDepth = false, Invalid = false;
+   for (const auto *F : Record->fields()) {
+     const auto *Color = F->getAttr<MetalColorAttr>();
+     const auto *Index = F->getAttr<MetalColorIndexAttr>();
+-    if (F->hasAttr<MetalStencilAttr>()) {
++    if (F->hasAttr<MetalDepthAttr>()) {
++      if (Color || Index || F->hasAttr<MetalStencilAttr>() || HasDepth)
++        Invalid = true;
++      HasDepth = true;
++    } else if (F->hasAttr<MetalStencilAttr>()) {
+       if (Color || Index || HasStencil)
+         Invalid = true;
+       HasStencil = true;
+@@ -9777,6 +9804,7 @@
+   // Handle attributes.
+   ProcessDeclAttributes(S, NewFD, D);
+   if (getLangOpts().Metal) {
++    checkMetalGridDimensions(*this, NewFD);
+     checkMetalRasterInputs(*this, NewFD);
+     checkMetalFragmentResult(*this, NewFD);
+   }
+diff --git a/clang/lib/Sema/SemaDeclAttr.cpp b/clang/lib/Sema/SemaDeclAttr.cpp
+--- a/clang/lib/Sema/SemaDeclAttr.cpp
++++ b/clang/lib/Sema/SemaDeclAttr.cpp
+@@ -8446,10 +8446,16 @@
+     break;
+   case ParsedAttr::AT_MetalThreadInput: {
+     const auto *P = cast<ParmVarDecl>(D);
+-    if (AL.getAttrName()->getName() != "thread_position_in_grid" &&
+-        !P->getType()->isDependentType() &&
+-        !S.Context.hasSameUnqualifiedType(P->getType(), S.Context.UnsignedIntTy) &&
+-        !S.Context.hasSameUnqualifiedType(P->getType(), S.Context.UnsignedShortTy)) {
++    QualType Ty = P->getType();
++    const auto *V = Ty->getAs<VectorType>();
++    QualType Element = V ? V->getElementType() : Ty;
++    StringRef Name = AL.getAttrName()->getName();
++    bool ScalarOnly = Name == "thread_index_in_threadgroup" || Name == "thread_index_in_simdgroup" ||
++                      Name == "threads_per_simdgroup";
++    if (!Ty->isDependentType() &&
++        ((!S.Context.hasSameUnqualifiedType(Element, S.Context.UnsignedIntTy) &&
++          !S.Context.hasSameUnqualifiedType(Element, S.Context.UnsignedShortTy)) ||
++         (V && (ScalarOnly || V->getNumElements() < 2 || V->getNumElements() > 3)))) {
+       unsigned ID = S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
+           "type %0 is not valid for Metal attribute %1");
+       S.Diag(AL.getLoc(), ID) << P->getType() << AL;
+@@ -8510,6 +8516,28 @@
+       break;
+     }
+     D->addAttr(A);
++    break;
++  }
++  case ParsedAttr::AT_MetalDepth: {
++    if (!AL.isArgIdent(0)) {
++      S.Diag(AL.getLoc(), diag::err_attribute_argument_type) << AL << AANT_ArgumentIdentifier;
++      break;
++    }
++    auto *Qualifier = AL.getArgAsIdent(0)->Ident;
++    StringRef Name = Qualifier->getName();
++    QualType Ty = cast<FieldDecl>(D)->getType();
++    if (Name != "any" && Name != "less" && Name != "greater") {
++      S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "'depth' attribute argument not supported: %0")) << Name;
++    } else if (D->hasAttr<MetalDepthAttr>()) {
++      S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "attribute 'depth' cannot appear more than once on a declaration"));
++    } else if (!Ty->isDependentType() && !S.Context.hasSameUnqualifiedType(Ty, S.Context.FloatTy)) {
++      S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "type %0 is not valid for attribute 'depth'")) << Ty;
++    } else {
++      D->addAttr(::new (S.Context) MetalDepthAttr(S.Context, AL, Qualifier));
++    }
+     break;
+   }
+   case ParsedAttr::AT_MetalColor:
+diff --git a/clang/lib/Sema/SemaExprCXX.cpp b/clang/lib/Sema/SemaExprCXX.cpp
+--- a/clang/lib/Sema/SemaExprCXX.cpp
++++ b/clang/lib/Sema/SemaExprCXX.cpp
+@@ -15,6 +15,7 @@
+ #include "clang/Sema/SemaInternal.h"
+ #include "TreeTransform.h"
+ #include "TypeLocBuilder.h"
++#include "clang/AST/MetalTypes.h"
+ #include "clang/AST/ASTContext.h"
+ #include "clang/AST/ASTLambda.h"
+ #include "clang/AST/CXXInheritance.h"
+@@ -1448,7 +1449,13 @@
+   const auto *VT = Ty->castAs<ExtVectorType>();
+   QualType Element = VT->getElementType();
+   unsigned Width = VT->getNumElements(), Used = 0, Scalars = 0;
+-  for (Expr *Arg : Args) {
++  for (Expr *&Arg : Args) {
++    QualType Vector = getMetalUnpackedType(S.Context, Arg->getType());
++    if (!Vector.isNull()) {
++      ExprResult Unpacked = S.PerformImplicitConversion(Arg, Vector, Sema::AA_Passing);
++      if (Unpacked.isInvalid()) return ExprError();
++      Arg = Unpacked.get();
++    }
+     if (const auto *Part = Arg->getType()->getAs<ExtVectorType>()) {
+       if (!S.Context.hasSameUnqualifiedType(Part->getElementType(), Element))
+         return ExprError(S.Diag(Arg->getExprLoc(),
+diff --git a/clang/test/CodeGen/sweetpad-metal-depth-grid.metal b/clang/test/CodeGen/sweetpad-metal-depth-grid.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-depth-grid.metal
+@@ -0,0 +1,26 @@
++// RUN: %clang -target spir64 -x metal -O1 -S -emit-llvm %s -o - | FileCheck %s
++// RUN: %clang -target spir64 -x metal -DINVALID -fsyntax-only -Xclang -verify %s
++
++using uint3 = unsigned __attribute__((ext_vector_type(3)));
++using float4 = float __attribute__((ext_vector_type(4)));
++#ifdef INVALID
++struct BadType { _Float16 depth [[depth(any)]]; }; // expected-error {{not valid for attribute 'depth'}}
++struct BadQualifier { float depth [[depth(far)]]; }; // expected-error {{attribute argument not supported}}
++struct Twice { float a [[depth(any)]]; float b [[depth(less)]]; };
++fragment Twice repeated() { return {}; } // expected-error {{invalid return type}}
++struct WrongStage { float4 pos [[position]]; float d [[depth(any)]]; };
++vertex WrongStage badVertex() { return {}; } // expected-error {{invalid return type}}
++kernel void mixed(uint3 a [[thread_position_in_threadgroup]], unsigned b [[threadgroups_per_grid]]) {} // expected-error {{all vector types with the same number of elements}}
++#else
++struct Output { float4 color [[color(0)]]; float depth [[depth(greater)]]; };
++fragment Output paint() { return {{1.f, 0.f, 0.f, 1.f}, 0.5f}; }
++kernel void dispatch(uint3 p [[thread_position_in_threadgroup]], uint3 g [[threadgroup_position_in_grid]],
++                     uint3 n [[threadgroups_per_grid]], uint3 s [[threads_per_threadgroup]],
++                     unsigned i [[thread_index_in_threadgroup]]) {}
++// CHECK-DAG: !"air.depth", !"air.depth_qualifier", !"air.greater", !"air.arg_type_name", !"float", !"air.arg_name", !"depth"
++// CHECK-DAG: !"air.thread_position_in_threadgroup", !"air.arg_type_name", !"uint3"
++// CHECK-DAG: !"air.threadgroup_position_in_grid", !"air.arg_type_name", !"uint3"
++// CHECK-DAG: !"air.threadgroups_per_grid", !"air.arg_type_name", !"uint3"
++// CHECK-DAG: !"air.threads_per_threadgroup", !"air.arg_type_name", !"uint3"
++// CHECK-DAG: !"air.thread_index_in_threadgroup", !"air.arg_type_name", !"uint"
++#endif

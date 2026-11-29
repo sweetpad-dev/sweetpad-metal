@@ -1,0 +1,199 @@
+diff --git a/clang/include/clang/Basic/Builtins.def b/clang/include/clang/Basic/Builtins.def
+--- a/clang/include/clang/Basic/Builtins.def
++++ b/clang/include/clang/Basic/Builtins.def
+@@ -1678,21 +1678,10 @@
+ LANGBUILTIN(__builtin_metal_simd_barrier, "vUiUiUi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_atomic_fence, "vUiUiUi", "n", METAL_LANG)
+ 
+-LANGBUILTIN(__builtin_metal_read_2d_f32, "E4fv*1v*2E2UiE2iUiUi", "n", METAL_LANG)
+-LANGBUILTIN(__builtin_metal_read_2d_f16, "E4xv*1v*2E2UiE2iUiUi", "n", METAL_LANG)
+-LANGBUILTIN(__builtin_metal_read_2d_i16_f32, "E4fv*1v*2E2UsE2sUsUi", "n", METAL_LANG)
+-LANGBUILTIN(__builtin_metal_read_2d_i16_f16, "E4xv*1v*2E2UsE2sUsUi", "n", METAL_LANG)
+-LANGBUILTIN(__builtin_metal_read_ms_f32, "E4fv*1v*2E2UiUiUi", "n", METAL_LANG)
+-LANGBUILTIN(__builtin_metal_read_ms_i16_f32, "E4fv*1v*2E2UsUsUi", "n", METAL_LANG)
+-LANGBUILTIN(__builtin_metal_read_ms_array_f32, "E4fv*1v*2E2UiUiUiUi", "n", METAL_LANG)
+-LANGBUILTIN(__builtin_metal_read_ms_array_i16_f32, "E4fv*1v*2E2UsUsUsUi", "n", METAL_LANG)
+-LANGBUILTIN(__builtin_metal_sample_2d_f32, "E4fv*1v*2E2fbE2ibffUi", "n", METAL_LANG)
+-LANGBUILTIN(__builtin_metal_sample_2d_f16, "E4xv*1v*2E2fbE2ibffUi", "n", METAL_LANG)
+-LANGBUILTIN(__builtin_metal_sample_grad_2d_f32, "E4fv*1v*2E2fE2fE2ffbE2iUi", "n", METAL_LANG)
+-LANGBUILTIN(__builtin_metal_sample_grad_2d_f16, "E4xv*1v*2E2fE2fE2ffbE2iUi", "n", METAL_LANG)
++#define METAL_TEXEL(ID, TYPE, HANDLE, OP) LANGBUILTIN(ID, TYPE, "n", METAL_LANG)
++#include "clang/Basic/BuiltinsMetalTexels.def"
++#undef METAL_TEXEL
+ LANGBUILTIN(__builtin_metal_ray_transform_column, "E3fv*IiIi", "n", METAL_LANG)
+-LANGBUILTIN(__builtin_metal_gather_2d_f32, "E4fv*1v*2E2fbE2iUiUi", "n", METAL_LANG)
+-LANGBUILTIN(__builtin_metal_gather_2d_f16, "E4xv*1v*2E2fbE2iUiUi", "n", METAL_LANG)
+ 
+ // Builtins for os_log/os_trace
+ BUILTIN(__builtin_os_log_format_buffer_size, "zcC*.", "p:0:nut")
+diff --git a/clang/include/clang/Basic/BuiltinsMetalTexels.def b/clang/include/clang/Basic/BuiltinsMetalTexels.def
+new file mode 100644
+--- /dev/null
++++ b/clang/include/clang/Basic/BuiltinsMetalTexels.def
+@@ -0,0 +1,44 @@
++//===--- BuiltinsMetalTexels.def - Metal texture reads and samples --------===//
++//
++// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
++// See https://llvm.org/LICENSE.txt for license information.
++// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
++//
++//===----------------------------------------------------------------------===//
++// Each operation returns a texel and a residency byte in AIR. The language
++// builtin returns the texel. Its ordinary operands retain their declared types.
++// METAL_TEXEL(ID, Clang builtin type, AIR texture handle, AIR intrinsic)
++METAL_TEXEL(__builtin_metal_read_2d_f32, "E4fv*1v*2E2UiE2iUiUi", "struct._texture_2d_t", "air.read_texture_2d.v4f32")
++METAL_TEXEL(__builtin_metal_read_2d_f16, "E4xv*1v*2E2UiE2iUiUi", "struct._texture_2d_t", "air.read_texture_2d.v4f16")
++METAL_TEXEL(__builtin_metal_read_2d_i16_f32, "E4fv*1v*2E2UsE2sUsUi", "struct._texture_2d_t", "air.read_texture_2d.i16.v4f32")
++METAL_TEXEL(__builtin_metal_read_2d_i16_f16, "E4xv*1v*2E2UsE2sUsUi", "struct._texture_2d_t", "air.read_texture_2d.i16.v4f16")
++METAL_TEXEL(__builtin_metal_read_ms_f32, "E4fv*1v*2E2UiUiUi", "struct._texture_2d_ms_t", "air.read_texture_2d_ms.v4f32")
++METAL_TEXEL(__builtin_metal_read_ms_i16_f32, "E4fv*1v*2E2UsUsUi", "struct._texture_2d_ms_t", "air.read_texture_2d_ms.i16.v4f32")
++METAL_TEXEL(__builtin_metal_read_ms_array_f32, "E4fv*1v*2E2UiUiUiUi", "struct._texture_2d_ms_array_t", "air.read_texture_2d_ms_array.v4f32")
++METAL_TEXEL(__builtin_metal_read_ms_array_i16_f32, "E4fv*1v*2E2UsUsUsUi", "struct._texture_2d_ms_array_t", "air.read_texture_2d_ms_array.i16.v4f32")
++METAL_TEXEL(__builtin_metal_sample_2d_f32, "E4fv*1v*2E2fbE2ibffUi", "struct._texture_2d_t", "air.sample_texture_2d.v4f32")
++METAL_TEXEL(__builtin_metal_sample_2d_f16, "E4xv*1v*2E2fbE2ibffUi", "struct._texture_2d_t", "air.sample_texture_2d.v4f16")
++METAL_TEXEL(__builtin_metal_sample_grad_2d_f32, "E4fv*1v*2E2fE2fE2ffbE2iUi", "struct._texture_2d_t", "air.sample_texture_2d_grad.v4f32")
++METAL_TEXEL(__builtin_metal_sample_grad_2d_f16, "E4xv*1v*2E2fE2fE2ffbE2iUi", "struct._texture_2d_t", "air.sample_texture_2d_grad.v4f16")
++METAL_TEXEL(__builtin_metal_gather_2d_f32, "E4fv*1v*2E2fbE2iUiUi", "struct._texture_2d_t", "air.gather_texture_2d.v4f32")
++METAL_TEXEL(__builtin_metal_gather_2d_f16, "E4xv*1v*2E2fbE2iUiUi", "struct._texture_2d_t", "air.gather_texture_2d.v4f16")
++METAL_TEXEL(__builtin_metal_sample_depth_2d, "fv*1v*2UiE2fbE2ibffUi", "struct._depth_2d_t", "air.sample_depth_2d.f32")
++METAL_TEXEL(__builtin_metal_sample_depth_2d_grad, "fv*1v*2UiE2fE2fE2ffbE2iUi", "struct._depth_2d_t", "air.sample_depth_2d_grad.f32")
++METAL_TEXEL(__builtin_metal_sample_compare_depth_2d, "fv*1v*2UiE2ffbE2ibffUi", "struct._depth_2d_t", "air.sample_compare_depth_2d.f32")
++METAL_TEXEL(__builtin_metal_sample_compare_depth_2d_grad, "fv*1v*2UiE2ffE2fE2ffbE2iUi", "struct._depth_2d_t", "air.sample_compare_depth_2d_grad.f32")
++METAL_TEXEL(__builtin_metal_gather_compare_depth_2d, "E4fv*1v*2UiE2ffbE2iUi", "struct._depth_2d_t", "air.gather_compare_depth_2d.f32")
++METAL_TEXEL(__builtin_metal_sample_depth_2d_array, "fv*1v*2UiE2fUibE2ibffUi", "struct._depth_2d_array_t", "air.sample_depth_2d_array.f32")
++METAL_TEXEL(__builtin_metal_sample_depth_2d_array_grad, "fv*1v*2UiE2fUiE2fE2ffbE2iUi", "struct._depth_2d_array_t", "air.sample_depth_2d_array_grad.f32")
++METAL_TEXEL(__builtin_metal_sample_compare_depth_2d_array, "fv*1v*2UiE2fUifbE2ibffUi", "struct._depth_2d_array_t", "air.sample_compare_depth_2d_array.f32")
++METAL_TEXEL(__builtin_metal_sample_compare_depth_2d_array_grad, "fv*1v*2UiE2fUifE2fE2ffbE2iUi", "struct._depth_2d_array_t", "air.sample_compare_depth_2d_array_grad.f32")
++METAL_TEXEL(__builtin_metal_gather_compare_depth_2d_array, "E4fv*1v*2UiE2fUifbE2iUi", "struct._depth_2d_array_t", "air.gather_compare_depth_2d_array.f32")
++METAL_TEXEL(__builtin_metal_sample_depth_cube, "fv*1v*2UiE3fbffUi", "struct._depth_cube_t", "air.sample_depth_cube.f32")
++METAL_TEXEL(__builtin_metal_sample_depth_cube_grad, "fv*1v*2UiE3fE3fE3ffUi", "struct._depth_cube_t", "air.sample_depth_cube_grad.f32")
++METAL_TEXEL(__builtin_metal_sample_compare_depth_cube, "fv*1v*2UiE3ffbffUi", "struct._depth_cube_t", "air.sample_compare_depth_cube.f32")
++METAL_TEXEL(__builtin_metal_sample_compare_depth_cube_grad, "fv*1v*2UiE3ffE3fE3ffUi", "struct._depth_cube_t", "air.sample_compare_depth_cube_grad.f32")
++METAL_TEXEL(__builtin_metal_gather_compare_depth_cube, "E4fv*1v*2UiE3ffUi", "struct._depth_cube_t", "air.gather_compare_depth_cube.f32")
++METAL_TEXEL(__builtin_metal_sample_depth_cube_array, "fv*1v*2UiE3fUibffUi", "struct._depth_cube_array_t", "air.sample_depth_cube_array.f32")
++METAL_TEXEL(__builtin_metal_sample_depth_cube_array_grad, "fv*1v*2UiE3fUiE3fE3ffUi", "struct._depth_cube_array_t", "air.sample_depth_cube_array_grad.f32")
++METAL_TEXEL(__builtin_metal_sample_compare_depth_cube_array, "fv*1v*2UiE3fUifbffUi", "struct._depth_cube_array_t", "air.sample_compare_depth_cube_array.f32")
++METAL_TEXEL(__builtin_metal_sample_compare_depth_cube_array_grad, "fv*1v*2UiE3fUifE3fE3ffUi", "struct._depth_cube_array_t", "air.sample_compare_depth_cube_array_grad.f32")
++METAL_TEXEL(__builtin_metal_gather_compare_depth_cube_array, "E4fv*1v*2UiE3fUifUi", "struct._depth_cube_array_t", "air.gather_compare_depth_cube_array.f32")
+diff --git a/clang/lib/CodeGen/CGBuiltin.cpp b/clang/lib/CodeGen/CGBuiltin.cpp
+--- a/clang/lib/CodeGen/CGBuiltin.cpp
++++ b/clang/lib/CodeGen/CGBuiltin.cpp
+@@ -3045,78 +3045,16 @@
+     Call->setAttributes(Fn->getAttributes());
+     return RValue::get(Builder.CreateExtractValue(Call, static_cast<unsigned>(Column)));
+   }
+-  case Builtin::BI__builtin_metal_read_2d_f16:
+-  case Builtin::BI__builtin_metal_read_2d_f32:
+-  case Builtin::BI__builtin_metal_read_2d_i16_f16:
+-  case Builtin::BI__builtin_metal_read_2d_i16_f32:
+-  case Builtin::BI__builtin_metal_read_ms_f32:
+-  case Builtin::BI__builtin_metal_read_ms_i16_f32:
+-  case Builtin::BI__builtin_metal_read_ms_array_f32:
+-  case Builtin::BI__builtin_metal_read_ms_array_i16_f32:
+-  case Builtin::BI__builtin_metal_sample_grad_2d_f16:
+-  case Builtin::BI__builtin_metal_sample_grad_2d_f32:
+-  case Builtin::BI__builtin_metal_gather_2d_f16:
+-  case Builtin::BI__builtin_metal_gather_2d_f32:
+-  case Builtin::BI__builtin_metal_sample_2d_f16:
+-  case Builtin::BI__builtin_metal_sample_2d_f32: {
++#define METAL_TEXEL(ID, TYPE, HANDLE, OP) case Builtin::BI##ID:
++#include "clang/Basic/BuiltinsMetalTexels.def"
++#undef METAL_TEXEL
++  {
+     StringRef Handle, Operation;
+     switch (BuiltinID) {
+-    case Builtin::BI__builtin_metal_read_2d_f32:
+-      Handle = "struct._texture_2d_t";
+-      Operation = "air.read_texture_2d.v4f32";
+-      break;
+-    case Builtin::BI__builtin_metal_read_2d_f16:
+-      Handle = "struct._texture_2d_t";
+-      Operation = "air.read_texture_2d.v4f16";
+-      break;
+-    case Builtin::BI__builtin_metal_read_2d_i16_f32:
+-      Handle = "struct._texture_2d_t";
+-      Operation = "air.read_texture_2d.i16.v4f32";
+-      break;
+-    case Builtin::BI__builtin_metal_read_2d_i16_f16:
+-      Handle = "struct._texture_2d_t";
+-      Operation = "air.read_texture_2d.i16.v4f16";
+-      break;
+-    case Builtin::BI__builtin_metal_read_ms_f32:
+-      Handle = "struct._texture_2d_ms_t";
+-      Operation = "air.read_texture_2d_ms.v4f32";
+-      break;
+-    case Builtin::BI__builtin_metal_read_ms_i16_f32:
+-      Handle = "struct._texture_2d_ms_t";
+-      Operation = "air.read_texture_2d_ms.i16.v4f32";
+-      break;
+-    case Builtin::BI__builtin_metal_read_ms_array_f32:
+-      Handle = "struct._texture_2d_ms_array_t";
+-      Operation = "air.read_texture_2d_ms_array.v4f32";
+-      break;
+-    case Builtin::BI__builtin_metal_read_ms_array_i16_f32:
+-      Handle = "struct._texture_2d_ms_array_t";
+-      Operation = "air.read_texture_2d_ms_array.i16.v4f32";
+-      break;
+-    case Builtin::BI__builtin_metal_sample_2d_f32:
+-      Handle = "struct._texture_2d_t";
+-      Operation = "air.sample_texture_2d.v4f32";
+-      break;
+-    case Builtin::BI__builtin_metal_sample_2d_f16:
+-      Handle = "struct._texture_2d_t";
+-      Operation = "air.sample_texture_2d.v4f16";
+-      break;
+-    case Builtin::BI__builtin_metal_sample_grad_2d_f32:
+-      Handle = "struct._texture_2d_t";
+-      Operation = "air.sample_texture_2d_grad.v4f32";
+-      break;
+-    case Builtin::BI__builtin_metal_sample_grad_2d_f16:
+-      Handle = "struct._texture_2d_t";
+-      Operation = "air.sample_texture_2d_grad.v4f16";
+-      break;
+-    case Builtin::BI__builtin_metal_gather_2d_f32:
+-      Handle = "struct._texture_2d_t";
+-      Operation = "air.gather_texture_2d.v4f32";
+-      break;
+-    case Builtin::BI__builtin_metal_gather_2d_f16:
+-      Handle = "struct._texture_2d_t";
+-      Operation = "air.gather_texture_2d.v4f16";
+-      break;
++#define METAL_TEXEL(ID, TYPE, HANDLE, OP) \
++    case Builtin::BI##ID: Handle = HANDLE; Operation = OP; break;
++#include "clang/Basic/BuiltinsMetalTexels.def"
++#undef METAL_TEXEL
+     default: llvm_unreachable("not a Metal texel operation");
+     }
+     llvm::LLVMContext &Ctx = CGM.getLLVMContext();
+diff --git a/clang/lib/CodeGen/CGMetal.cpp b/clang/lib/CodeGen/CGMetal.cpp
+--- a/clang/lib/CodeGen/CGMetal.cpp
++++ b/clang/lib/CodeGen/CGMetal.cpp
+@@ -40,7 +40,8 @@
+     return {};
+   StringRef Name = RD->getName();
+   if (!Ray && Name != "sampler" && Name != "texture2d" &&
+-      Name != "texture2d_ms" && Name != "texture2d_ms_array")
++      Name != "texture2d_ms" && Name != "texture2d_ms_array" &&
++      Name != "depth2d" && Name != "depth2d_array" && Name != "depthcube" && Name != "depthcube_array")
+     return {};
+   return Field->getType();
+ }
+diff --git a/clang/test/CodeGen/sweetpad-metal-depth-sampling.metal b/clang/test/CodeGen/sweetpad-metal-depth-sampling.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-depth-sampling.metal
+@@ -0,0 +1,14 @@
++// RUN: %clang -target spir64 -x metal -O1 -S -emit-llvm %s -o - | FileCheck %s
++using float2 = float __attribute__((ext_vector_type(2)));
++using float4 = float __attribute__((ext_vector_type(4)));
++using int2 = int __attribute__((ext_vector_type(2)));
++using texture = __attribute__((address_space(1))) void *;
++using sampler = __attribute__((address_space(2))) void *;
++float readShadow(texture d, sampler s, float2 uv) {
++  return __builtin_metal_sample_compare_depth_2d_array(d,s,1u,uv,2u,0.5f,true,int2{},true,1.f,0.f,0u);
++}
++float4 gatherShadow(texture d, sampler s, float2 uv) {
++  return __builtin_metal_gather_compare_depth_2d(d,s,1u,uv,0.5f,true,int2{},0u);
++}
++// CHECK-DAG: call { float, i8 } @air.sample_compare_depth_2d_array.f32
++// CHECK-DAG: call { <4 x float>, i8 } @air.gather_compare_depth_2d.f32

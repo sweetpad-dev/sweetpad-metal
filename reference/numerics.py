@@ -213,9 +213,15 @@ def float_bits(t, base, n, words):
                             ("isnan", "(e == expmask) & (f != 0)"), ("isfinite", "e != expmask")):
         if name in words:
             mask_type = ("int" if base == "float" else "short") + str(n) if n > 1 else "bool"
-            lines.append(f"SP_INLINE {mask_type} {name}({t} x) {{ {bits} v=__builtin_bit_cast({bits},x); "
-                         f"{bits} expmask=({bits}){exponent}, e=v & expmask, f=v & ({bits}){fraction}; "
-                         f"return {condition}; }}")
+            body = (f"{bits} v=__builtin_bit_cast({bits},x); "
+                    f"{bits} expmask=({bits}){exponent}, e=v & expmask, f=v & ({bits}){fraction};")
+            if n > 1:
+                lines.extend(["#ifdef __SWEETPAD_METAL_BOOL_VECTORS__",
+                              f"SP_INLINE __sp_native_bool{n} {name}({t} x) {{ {body} return {condition}; }}", "#else"])
+                condition = f"({condition}) ? ({mask_type})(-1) : ({mask_type})0"
+            lines.append(f"SP_INLINE {mask_type} {name}({t} x) {{ {body} return {condition}; }}")
+            if n > 1:
+                lines.append("#endif")
     return lines
 
 
@@ -225,6 +231,10 @@ def functions(source, fast=False):
         "template<class To,class From> SP_INLINE To as_type(From x) { "
         'static_assert(sizeof(To)==sizeof(From), "bitcast size"); return __builtin_bit_cast(To,x); }',
     ]
+    lines.append("#ifdef __SWEETPAD_METAL_BOOL_VECTORS__")
+    for n in (2, 3, 4):
+        lines.append(f"using __sp_native_bool{n} = bool __attribute__((ext_vector_type({n})));")
+    lines.append("#endif")
     words = set(re.findall(r"\b\w+(?=\s*\()", source))
     if "mulhi" in words:
         for scalar, bits, sign in (("int", 32, "s"), ("uint", 32, "u"), ("long", 64, "s"), ("ulong", 64, "u")):
@@ -237,12 +247,16 @@ def functions(source, fast=False):
             t = scalar if n == 1 else scalar + str(n)
             for name, op in (("min", "<"), ("max", ">")):
                 if name in words:
-                    lines.append(f"SP_INLINE {t} {name}({t} x, {t} y) {{ return x {op} y ? x : y; }}")
+                    lines.extend(["#ifndef SWEETPAD_METAL_INTEGER",
+                                  f"SP_INLINE {t} {name}({t} x, {t} y) {{ return x {op} y ? x : y; }}", "#endif"])
                     if n > 1:
                         lines.append(f"SP_INLINE {t} {name}({t} x, {scalar} y) {{ return {name}(x,({t})y); }}")
     for n in (2, 3, 4):
-        for base in ("char", "short", "int", "long"):
-            mask = f"{base}{n}"
+        masks = [f"{base}{n}" for base in ("char", "short", "int", "long")]
+        for mask in [*masks, f"__sp_native_bool{n}"]:
+            native_mask = mask.startswith("__sp_native_bool")
+            if native_mask:
+                lines.append("#ifdef __SWEETPAD_METAL_BOOL_VECTORS__")
             if "any" in words or "all" in words:
                 for name, operator in (("any", "||"), ("all", "&&")):
                     terms = f" {operator} ".join(f"m[{i}] != 0" for i in range(n))
@@ -252,6 +266,8 @@ def functions(source, fast=False):
                 lines.append(
                     f"template<class T> SP_INLINE T select(T a,T b,{mask} m) {{return T{{{values}}};}}"
                 )
+            if native_mask:
+                lines.append("#endif")
     if "select" in words:
         lines.append("template<class T> SP_INLINE T select(T a, T b, bool m) { return m ? b : a; }")
     if "get_sample_position" in words:

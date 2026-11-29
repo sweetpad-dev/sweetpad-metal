@@ -59,7 +59,7 @@ def main():
     (bundle / "llvm").mkdir()
     (bundle / "coverage").mkdir()
     for filename in ("llvm/REVISION", "VERSION", "LICENSE", "coverage/current.json",
-                     "coverage/gaps.json", "coverage/registrations.json"):
+                     "coverage/gaps.json", "coverage/registrations.json", "coverage/native.md", "coverage/native-comaps.json"):
         shutil.copy(ROOT / filename, bundle / filename)
     licenses = bundle / "licenses"
     licenses.mkdir()
@@ -80,6 +80,9 @@ def main():
     subprocess.run([bundle / "bin/metal", "-c", ROOT / "tests/Untyped.metal", "-target",
                     "air64-apple-macosx27.0", "-o", air], env=environment, check=True)
     subprocess.run([bundle / "bin/metallib", air, "-o", lib], env=environment, check=True)
+    subprocess.run([bundle / "bin/metal", "--native-only", "-std=metal4.1", "-c", ROOT / "tests/PlacementConstruction.metal",
+                    "-target", "air64-apple-macosx27.0", "-o", air], env=environment, check=True)
+    subprocess.run([bundle / "bin/metallib", "--native-only", air, "-o", lib], env=environment, check=True)
     revision = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip()
     (bundle / "manifest.json").write_text(json.dumps({
         "version": version, "host": host, "commit": revision,

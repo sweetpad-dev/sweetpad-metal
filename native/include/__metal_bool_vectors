@@ -1,0 +1,26 @@
+#ifndef SWEETPAD_METAL_BOOL_VECTORS
+#define SWEETPAD_METAL_BOOL_VECTORS
+
+namespace metal {
+using bool2 = vec<bool, 2>;
+using bool3 = vec<bool, 3>;
+using bool4 = vec<bool, 4>;
+
+inline constexpr bool any(bool value) { return value; }
+inline constexpr bool all(bool value) { return value; }
+namespace __traits {
+#define SWEETPAD_BOOL_REDUCE(N) \
+    bool any_lanes(bool##N) asm("air.any.v" #N "i1") __attribute__((const)); \
+    bool all_lanes(bool##N) asm("air.all.v" #N "i1") __attribute__((const));
+SWEETPAD_BOOL_REDUCE(2)
+SWEETPAD_BOOL_REDUCE(3)
+SWEETPAD_BOOL_REDUCE(4)
+#undef SWEETPAD_BOOL_REDUCE
+}
+template<int N> inline bool any(vec<bool, N> value) { return __traits::any_lanes(value); }
+template<int N> inline bool all(vec<bool, N> value) { return __traits::all_lanes(value); }
+template<class T, int N> inline vec<T, N> select(vec<T, N> a, vec<T, N> b, vec<bool, N> mask) {
+    return mask ? b : a;
+}
+}
+#endif

@@ -1,0 +1,121 @@
+#ifndef SWEETPAD_METAL_MATRIX
+#define SWEETPAD_METAL_MATRIX
+
+#include <metal_address_spaces>
+#include <metal_type_traits>
+
+namespace metal {
+#ifndef __OPENCL_CPP_VERSION__
+using half = _Float16;
+#endif
+template<class T, int C, int R> struct matrix {
+    static_assert((__is_same(T, float) || __is_same(T, _Float16)) &&
+                  C >= 2 && C <= 4 && R >= 2 && R <= 4, "invalid Metal matrix type");
+    using column_type = __traits::vector<T, R>;
+    using row_type = __traits::vector<T, C>;
+    column_type columns[C];
+
+    matrix() = default;
+    constexpr explicit matrix(T diagonal) : columns{} {
+        #pragma clang loop unroll(full)
+        for (int i = 0; i < C && i < R; ++i)
+            columns[i][i] = diagonal;
+    }
+    template<class... Columns, typename enable_if<sizeof...(Columns) == C, int>::type = 0>
+    constexpr matrix(Columns... values) : columns{column_type(values)...} {}
+
+    column_type &operator[](int i) thread { return columns[i]; }
+    const column_type &operator[](int i) const thread { return columns[i]; }
+    device column_type &operator[](int i) device { return columns[i]; }
+    const device column_type &operator[](int i) const device { return columns[i]; }
+    constant column_type &operator[](int i) constant { return columns[i]; }
+    threadgroup column_type &operator[](int i) threadgroup { return columns[i]; }
+    const threadgroup column_type &operator[](int i) const threadgroup { return columns[i]; }
+
+    // Templates leave the ordinary thread copy constructor and assignment trivial.
+    template<class = void> constexpr matrix(const matrix &value) __attribute__((address_space(2))) : columns{} {
+        #pragma clang loop unroll(full)
+        for (int c = 0; c < C; ++c) columns[c] = value.columns[c];
+    }
+    template<class = void> matrix(const device matrix &other) {
+        #pragma clang loop unroll(full)
+        for (int i = 0; i < C; ++i) columns[i] = other.columns[i];
+    }
+    template<class = void> matrix(constant matrix &other) {
+        #pragma clang loop unroll(full)
+        for (int i = 0; i < C; ++i) columns[i] = other.columns[i];
+    }
+    template<class = void> matrix(const threadgroup matrix &other) {
+        #pragma clang loop unroll(full)
+        for (int i = 0; i < C; ++i) columns[i] = other.columns[i];
+    }
+    template<class = void> device matrix &operator=(matrix value) device {
+        #pragma clang loop unroll(full)
+        for (int i = 0; i < C; ++i) columns[i] = value.columns[i];
+        return *this;
+    }
+    template<class = void> threadgroup matrix &operator=(matrix value) threadgroup {
+        #pragma clang loop unroll(full)
+        for (int i = 0; i < C; ++i) columns[i] = value.columns[i];
+        return *this;
+    }
+};
+
+template<class T, int C, int R>
+__attribute__((always_inline)) inline typename matrix<T,C,R>::column_type operator*(matrix<T,C,R> m, typename matrix<T,C,R>::row_type v) {
+    typename matrix<T,C,R>::column_type result{};
+    #pragma clang loop unroll(full)
+    for (int c = 0; c < C; ++c) result += m[c] * v[c];
+    return result;
+}
+
+template<class T, int C, int R>
+__attribute__((always_inline)) inline typename matrix<T,C,R>::row_type operator*(typename matrix<T,C,R>::column_type v, matrix<T,C,R> m) {
+    typename matrix<T,C,R>::row_type result{};
+    #pragma clang loop unroll(full)
+    for (int c = 0; c < C; ++c)
+        #pragma clang loop unroll(full)
+        for (int r = 0; r < R; ++r) result[c] += v[r] * m[c][r];
+    return result;
+}
+
+template<class T, int C, int R>
+__attribute__((always_inline)) inline matrix<T,C,R> operator*(matrix<T,C,R> m, T scale) {
+    #pragma clang loop unroll(full)
+    for (int c = 0; c < C; ++c) m[c] *= scale;
+    return m;
+}
+template<class T, int C, int R>
+__attribute__((always_inline)) inline matrix<T,C,R> operator*(T scale, matrix<T,C,R> m) { return m * scale; }
+
+template<class T, int C, int R, int K>
+__attribute__((always_inline)) inline matrix<T,K,R> operator*(matrix<T,C,R> a, matrix<T,K,C> b) {
+    matrix<T,K,R> result;
+    #pragma clang loop unroll(full)
+    for (int c = 0; c < K; ++c) result[c] = a * b[c];
+    return result;
+}
+
+template<class T, int C, int R>
+__attribute__((always_inline)) inline matrix<T,R,C> transpose(matrix<T,C,R> m) {
+    matrix<T,R,C> result;
+    #pragma clang loop unroll(full)
+    for (int c = 0; c < C; ++c)
+        #pragma clang loop unroll(full)
+        for (int r = 0; r < R; ++r) result[r][c] = m[c][r];
+    return result;
+}
+
+#define SWEETPAD_MATRIX_COLUMNS(T,C) \
+    using T##C##x2 = matrix<T,C,2>; \
+    using T##C##x3 = matrix<T,C,3>; \
+    using T##C##x4 = matrix<T,C,4>;
+SWEETPAD_MATRIX_COLUMNS(float,2)
+SWEETPAD_MATRIX_COLUMNS(float,3)
+SWEETPAD_MATRIX_COLUMNS(float,4)
+SWEETPAD_MATRIX_COLUMNS(half,2)
+SWEETPAD_MATRIX_COLUMNS(half,3)
+SWEETPAD_MATRIX_COLUMNS(half,4)
+#undef SWEETPAD_MATRIX_COLUMNS
+}
+#endif

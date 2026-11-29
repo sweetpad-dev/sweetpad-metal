@@ -1,0 +1,455 @@
+diff --git a/clang/include/clang/Basic/AddressSpaces.h b/clang/include/clang/Basic/AddressSpaces.h
+--- a/clang/include/clang/Basic/AddressSpaces.h
++++ b/clang/include/clang/Basic/AddressSpaces.h
+@@ -56,6 +56,9 @@
+   ptr32_uptr,
+   ptr64,
+ 
++  // Metal device storage accessed with device-wide memory coherence.
++  metal_device_coherent,
++
+   // This denotes the count of language-specific address spaces and also
+   // the offset added to the target-specific address spaces, which are usually
+   // specified by address space attributes __attribute__(address_space(n))).
+diff --git a/clang/include/clang/Basic/Attr.td b/clang/include/clang/Basic/Attr.td
+--- a/clang/include/clang/Basic/Attr.td
++++ b/clang/include/clang/Basic/Attr.td
+@@ -1313,6 +1313,13 @@
+   let Documentation = [Undocumented];
+ }
+ 
++def MetalCoherent : TypeAttr {
++  let Spellings = [Keyword<"coherent">];
++  let Args = [UnsignedArgument<"DeviceScope">];
++  let LangOpts = [Metal];
++  let Documentation = [Undocumented];
++}
++
+ def MetalMeshStage : InheritableAttr {
+   let Spellings = [CXX11<"", "object", 2>, CXX11<"", "mesh", 2>];
+   let Subjects = SubjectList<[Function], ErrorDiag>;
+diff --git a/clang/include/clang/Basic/BuiltinsMetalTexels.def b/clang/include/clang/Basic/BuiltinsMetalTexels.def
+--- a/clang/include/clang/Basic/BuiltinsMetalTexels.def
++++ b/clang/include/clang/Basic/BuiltinsMetalTexels.def
+@@ -9,9 +9,13 @@
+ // builtin returns the texel. Its ordinary operands retain their declared types.
+ // METAL_TEXEL(ID, Clang builtin type, AIR texture handle, AIR intrinsic)
+ METAL_TEXEL(__builtin_metal_read_2d_f32, "E4fv*1v*2E2UiE2iUiUi", "struct._texture_2d_t", "air.read_texture_2d.v4f32")
++METAL_TEXEL(__builtin_metal_read_coherent_2d_f32, "E4fv*1v*2E2UiE2iUiUi", "struct._texture_2d_t", "air.read_texture_2d.device_coherent.v4f32")
+ METAL_TEXEL(__builtin_metal_read_2d_f16, "E4xv*1v*2E2UiE2iUiUi", "struct._texture_2d_t", "air.read_texture_2d.v4f16")
++METAL_TEXEL(__builtin_metal_read_coherent_2d_f16, "E4xv*1v*2E2UiE2iUiUi", "struct._texture_2d_t", "air.read_texture_2d.device_coherent.v4f16")
+ METAL_TEXEL(__builtin_metal_read_2d_i16_f32, "E4fv*1v*2E2UsE2sUsUi", "struct._texture_2d_t", "air.read_texture_2d.i16.v4f32")
++METAL_TEXEL(__builtin_metal_read_coherent_2d_i16_f32, "E4fv*1v*2E2UsE2sUsUi", "struct._texture_2d_t", "air.read_texture_2d.device_coherent.i16.v4f32")
+ METAL_TEXEL(__builtin_metal_read_2d_i16_f16, "E4xv*1v*2E2UsE2sUsUi", "struct._texture_2d_t", "air.read_texture_2d.i16.v4f16")
++METAL_TEXEL(__builtin_metal_read_coherent_2d_i16_f16, "E4xv*1v*2E2UsE2sUsUi", "struct._texture_2d_t", "air.read_texture_2d.device_coherent.i16.v4f16")
+ METAL_TEXEL(__builtin_metal_read_ms_f32, "E4fv*1v*2E2UiUiUi", "struct._texture_2d_ms_t", "air.read_texture_2d_ms.v4f32")
+ METAL_TEXEL(__builtin_metal_read_ms_i16_f32, "E4fv*1v*2E2UsUsUi", "struct._texture_2d_ms_t", "air.read_texture_2d_ms.i16.v4f32")
+ METAL_TEXEL(__builtin_metal_read_ms_array_f32, "E4fv*1v*2E2UiUiUiUi", "struct._texture_2d_ms_array_t", "air.read_texture_2d_ms_array.v4f32")
+@@ -25,7 +29,9 @@
+ // Signedness selects distinct AIR intrinsics even when the LLVM value type is identical.
+ #define METAL_INTEGER_TEXELS(ID, TYPE, AIR) \
+   METAL_TEXEL(__builtin_metal_read_2d_##ID, "E4" TYPE "v*1v*2E2UiE2iUiUi", "struct._texture_2d_t", "air.read_texture_2d." AIR) \
++  METAL_TEXEL(__builtin_metal_read_coherent_2d_##ID, "E4" TYPE "v*1v*2E2UiE2iUiUi", "struct._texture_2d_t", "air.read_texture_2d.device_coherent." AIR) \
+   METAL_TEXEL(__builtin_metal_read_2d_i16_##ID, "E4" TYPE "v*1v*2E2UsE2sUsUi", "struct._texture_2d_t", "air.read_texture_2d.i16." AIR) \
++  METAL_TEXEL(__builtin_metal_read_coherent_2d_i16_##ID, "E4" TYPE "v*1v*2E2UsE2sUsUi", "struct._texture_2d_t", "air.read_texture_2d.device_coherent.i16." AIR) \
+   METAL_TEXEL(__builtin_metal_sample_2d_##ID, "E4" TYPE "v*1v*2E2fbE2ibffUi", "struct._texture_2d_t", "air.sample_texture_2d." AIR) \
+   METAL_TEXEL(__builtin_metal_sample_grad_2d_##ID, "E4" TYPE "v*1v*2E2fE2fE2ffbE2iUi", "struct._texture_2d_t", "air.sample_texture_2d_grad." AIR) \
+   METAL_TEXEL(__builtin_metal_gather_2d_##ID, "E4" TYPE "v*1v*2E2fbE2iUiUi", "struct._texture_2d_t", "air.gather_texture_2d." AIR)
+diff --git a/clang/include/clang/Basic/TokenKinds.def b/clang/include/clang/Basic/TokenKinds.def
+--- a/clang/include/clang/Basic/TokenKinds.def
++++ b/clang/include/clang/Basic/TokenKinds.def
+@@ -580,6 +580,8 @@
+ ALIAS("generic", __generic          , KEYOPENCLC | KEYOPENCLCXX)
+ // OpenCL function qualifiers
+ KEYWORD(__kernel                    , KEYOPENCLC | KEYOPENCLCXX)
++KEYWORD(coherent                  , KEYMETAL)
++ALIAS("device", __global           , KEYMETAL)
+ KEYWORD(vertex                    , KEYMETAL)
+ KEYWORD(fragment                  , KEYMETAL)
+ ALIAS("thread", __private         , KEYMETAL)
+diff --git a/clang/lib/AST/ASTContext.cpp b/clang/lib/AST/ASTContext.cpp
+--- a/clang/lib/AST/ASTContext.cpp
++++ b/clang/lib/AST/ASTContext.cpp
+@@ -930,7 +930,7 @@
+   if (LOpts.FakeAddressSpaceMap) {
+     // The fake address space map must have a distinct entry for each
+     // language-specific address space.
+-    static const unsigned FakeAddrSpaceMap[] = {
++    static const LangASMap FakeAddrSpaceMap = {
+         0,  // Default
+         1,  // opencl_global
+         3,  // opencl_local
+@@ -949,7 +949,8 @@
+         0,  // sycl_private
+         10, // ptr32_sptr
+         11, // ptr32_uptr
+-        12  // ptr64
++        12, // ptr64
++        1   // metal_device_coherent
+     };
+     return &FakeAddrSpaceMap;
+   } else {
+diff --git a/clang/lib/AST/ItaniumMangle.cpp b/clang/lib/AST/ItaniumMangle.cpp
+--- a/clang/lib/AST/ItaniumMangle.cpp
++++ b/clang/lib/AST/ItaniumMangle.cpp
+@@ -2589,7 +2589,9 @@
+     SmallString<64> ASString;
+     LangAS AS = Quals.getAddressSpace();
+ 
+-    if (Context.getASTContext().addressSpaceMapManglingFor(AS)) {
++    if (AS == LangAS::metal_device_coherent) {
++      ASString = "MTLcoherent_device";
++    } else if (Context.getASTContext().addressSpaceMapManglingFor(AS)) {
+       //  <target-addrspace> ::= "AS" <address-space-number>
+       unsigned TargetAS = Context.getASTContext().getTargetAddressSpace(AS);
+       if (TargetAS != 0 ||
+diff --git a/clang/lib/AST/TypePrinter.cpp b/clang/lib/AST/TypePrinter.cpp
+--- a/clang/lib/AST/TypePrinter.cpp
++++ b/clang/lib/AST/TypePrinter.cpp
+@@ -2177,6 +2177,8 @@
+     return "__sptr __ptr32";
+   case LangAS::ptr32_uptr:
+     return "__uptr __ptr32";
++  case LangAS::metal_device_coherent:
++    return "coherent device";
+   case LangAS::ptr64:
+     return "__ptr64";
+   default:
+diff --git a/clang/lib/Basic/Targets/NVPTX.h b/clang/lib/Basic/Targets/NVPTX.h
+--- a/clang/lib/Basic/Targets/NVPTX.h
++++ b/clang/lib/Basic/Targets/NVPTX.h
+@@ -22,7 +22,7 @@
+ namespace clang {
+ namespace targets {
+ 
+-static const unsigned NVPTXAddrSpaceMap[] = {
++static const LangASMap NVPTXAddrSpaceMap = {
+     0, // Default
+     1, // opencl_global
+     3, // opencl_local
+diff --git a/clang/lib/Basic/Targets/SPIR.h b/clang/lib/Basic/Targets/SPIR.h
+--- a/clang/lib/Basic/Targets/SPIR.h
++++ b/clang/lib/Basic/Targets/SPIR.h
+@@ -22,7 +22,7 @@
+ namespace targets {
+ 
+ // Used by both the SPIR and SPIR-V targets.
+-static const unsigned SPIRDefIsPrivMap[] = {
++static const LangASMap SPIRDefIsPrivMap = {
+     0, // Default
+     1, // opencl_global
+     3, // opencl_local
+@@ -42,11 +42,12 @@
+     0, // sycl_private
+     0, // ptr32_sptr
+     0, // ptr32_uptr
+-    0  // ptr64
++    0, // ptr64
++    1  // metal_device_coherent
+ };
+ 
+ // Used by both the SPIR and SPIR-V targets.
+-static const unsigned SPIRDefIsGenMap[] = {
++static const LangASMap SPIRDefIsGenMap = {
+     4, // Default
+     // OpenCL address space values for this map are dummy and they can't be used
+     0, // opencl_global
+@@ -71,7 +72,8 @@
+     0, // sycl_private
+     0, // ptr32_sptr
+     0, // ptr32_uptr
+-    0  // ptr64
++    0, // ptr64
++    1  // metal_device_coherent
+ };
+ 
+ // Base class for SPIR and SPIR-V target info.
+diff --git a/clang/lib/Basic/Targets/TCE.h b/clang/lib/Basic/Targets/TCE.h
+--- a/clang/lib/Basic/Targets/TCE.h
++++ b/clang/lib/Basic/Targets/TCE.h
+@@ -29,7 +29,7 @@
+ // target processor and program binary. TCE co-design environment is
+ // publicly available in http://tce.cs.tut.fi
+ 
+-static const unsigned TCEOpenCLAddrSpaceMap[] = {
++static const LangASMap TCEOpenCLAddrSpaceMap = {
+     0, // Default
+     3, // opencl_global
+     4, // opencl_local
+diff --git a/clang/lib/Basic/Targets/X86.h b/clang/lib/Basic/Targets/X86.h
+--- a/clang/lib/Basic/Targets/X86.h
++++ b/clang/lib/Basic/Targets/X86.h
+@@ -23,7 +23,7 @@
+ namespace clang {
+ namespace targets {
+ 
+-static const unsigned X86AddrSpaceMap[] = {
++static const LangASMap X86AddrSpaceMap = {
+     0,   // Default
+     0,   // opencl_global
+     0,   // opencl_local
+diff --git a/clang/lib/CodeGen/CGExpr.cpp b/clang/lib/CodeGen/CGExpr.cpp
+--- a/clang/lib/CodeGen/CGExpr.cpp
++++ b/clang/lib/CodeGen/CGExpr.cpp
+@@ -1587,8 +1587,41 @@
+   return Constant.getValue();
+ }
+ 
++// Device-coherent accesses observe writes from other GPU threads. Keep them as
++// external AIR operations throughout optimization, even on an unchanged pointer.
++static llvm::Value *emitMetalCoherentAccess(CodeGenFunction &CGF, LValue LV, llvm::Value *Value = nullptr) {
++  llvm::Type *Ty = CGF.ConvertTypeForMem(LV.getType());
++  auto *Vector = llvm::dyn_cast<llvm::FixedVectorType>(Ty);
++  llvm::Type *Element = Vector ? Vector->getElementType() : Ty;
++  if (!Element->isIntegerTy() && !Element->isFloatingPointTy()) {
++    CGF.CGM.Error(SourceLocation(), "unsupported device-coherent memory type");
++    return Value ? nullptr : llvm::UndefValue::get(Ty);
++  }
++  std::string Suffix = Vector ? "v" + std::to_string(Vector->getNumElements()) : "";
++  Suffix += Element->isFloatingPointTy() ? "f" : "i";
++  Suffix += std::to_string(Element->getPrimitiveSizeInBits().getFixedValue());
++  std::string Name = (Value ? "air.store.device_coherent." : "air.load.device_coherent.") +
++                     Suffix + ".p1" + Suffix;
++  SmallVector<llvm::Type *, 2> Params;
++  SmallVector<llvm::Value *, 2> Args;
++  if (Value) {
++    Params.push_back(Ty);
++    Args.push_back(CGF.EmitToMemory(Value, LV.getType()));
++  }
++  auto *Ptr = Ty->getPointerTo(1);
++  Params.push_back(Ptr);
++  Args.push_back(CGF.Builder.CreateBitCast(LV.getPointer(CGF), Ptr));
++  auto Callee = CGF.CGM.getModule().getOrInsertFunction(Name,
++      llvm::FunctionType::get(Value ? CGF.VoidTy : Ty, Params, false));
++  auto *Call = CGF.Builder.CreateCall(Callee, Args);
++  Call->setDoesNotThrow();
++  return Value ? nullptr : CGF.EmitFromMemory(Call, LV.getType());
++}
++
+ llvm::Value *CodeGenFunction::EmitLoadOfScalar(LValue lvalue,
+                                                SourceLocation Loc) {
++  if (lvalue.getAddressSpace() == LangAS::metal_device_coherent)
++    return emitMetalCoherentAccess(*this, lvalue);
+   return EmitLoadOfScalar(lvalue.getAddress(*this), lvalue.isVolatile(),
+                           lvalue.getType(), Loc, lvalue.getBaseInfo(),
+                           lvalue.getTBAAInfo(), lvalue.isNontemporal());
+@@ -1868,6 +1901,10 @@
+ 
+ void CodeGenFunction::EmitStoreOfScalar(llvm::Value *value, LValue lvalue,
+                                         bool isInit) {
++  if (lvalue.getAddressSpace() == LangAS::metal_device_coherent) {
++    emitMetalCoherentAccess(*this, lvalue, value);
++    return;
++  }
+   if (lvalue.getType()->isConstantMatrixType()) {
+     EmitStoreOfMatrixScalar(value, lvalue, isInit, *this);
+     return;
+@@ -2907,7 +2944,9 @@
+     Address Addr = EmitPointerWithAlignment(E->getSubExpr(), &BaseInfo,
+                                             &TBAAInfo);
+     LValue LV = MakeAddrLValue(Addr, T, BaseInfo, TBAAInfo);
+-    LV.getQuals().setAddressSpace(ExprTy.getAddressSpace());
++    // In Metal the pointee determines the coherence of a dereference.
++    if (!getLangOpts().Metal)
++      LV.getQuals().setAddressSpace(ExprTy.getAddressSpace());
+ 
+     // We should not generate __weak write barrier on indirect reference
+     // of a pointer to object; as in void foo (__weak id *param); *param = 0;
+@@ -4456,6 +4495,8 @@
+ 
+   LValue LV = MakeAddrLValue(addr, FieldType, FieldBaseInfo, FieldTBAAInfo);
+   LV.getQuals().addCVRQualifiers(RecordCVR);
++  if (!field->getType()->isReferenceType() && base.getAddressSpace() == LangAS::metal_device_coherent)
++    LV.getQuals().setAddressSpace(LangAS::metal_device_coherent);
+ 
+   // __weak attribute on a field is ignored.
+   if (LV.getQuals().getObjCGCAttr() == Qualifiers::Weak)
+diff --git a/clang/lib/CodeGen/CGMetal.cpp b/clang/lib/CodeGen/CGMetal.cpp
+--- a/clang/lib/CodeGen/CGMetal.cpp
++++ b/clang/lib/CodeGen/CGMetal.cpp
+@@ -130,7 +130,8 @@
+     ResourceType R{"sampler", "", "sampler", Width};
+     if (RD->getName() != "sampler") {
+       const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
+-      if (!Spec || Spec->getTemplateArgs().size() != 2)
++      if (!Spec || (Spec->getTemplateArgs().size() != 2 &&
++                    !(Spec->getName() == "texture2d" && Spec->getTemplateArgs().size() == 3)))
+         return llvm::None;
+       const auto &Args = Spec->getTemplateArgs();
+       if (Args[0].getKind() != TemplateArgument::Type || Args[1].getKind() != TemplateArgument::Integral)
+diff --git a/clang/lib/Frontend/InitPreprocessor.cpp b/clang/lib/Frontend/InitPreprocessor.cpp
+--- a/clang/lib/Frontend/InitPreprocessor.cpp
++++ b/clang/lib/Frontend/InitPreprocessor.cpp
+@@ -464,6 +464,7 @@
+       Builder.defineMacro("__SWEETPAD_METAL_BOOL_VECTORS__", "1");
+       Builder.defineMacro("__SWEETPAD_METAL_THREADGROUP_KEYWORD__", "1");
+       Builder.defineMacro("__SWEETPAD_METAL_CONSTANT_KEYWORD__", "1");
++      Builder.defineMacro("__SWEETPAD_METAL_DEVICE_KEYWORD__", "1");
+     }
+   }
+ 
+diff --git a/clang/lib/Parse/ParseDecl.cpp b/clang/lib/Parse/ParseDecl.cpp
+--- a/clang/lib/Parse/ParseDecl.cpp
++++ b/clang/lib/Parse/ParseDecl.cpp
+@@ -858,10 +858,41 @@
+ void Parser::ParseOpenCLQualifiers(ParsedAttributes &Attrs) {
+   IdentifierInfo *AttrName = Tok.getIdentifierInfo();
+   SourceLocation AttrNameLoc = Tok.getLocation();
+-  if (getLangOpts().Metal && !getLangOpts().OpenCL && AttrName->isStr("threadgroup")) {
++  if (getLangOpts().Metal && Tok.is(tok::kw_coherent)) {
++    if (const auto *Version = PP.getMacroInfo(PP.getIdentifierInfo("__METAL_VERSION__"))) {
++      unsigned V;
++      if (Version->getNumTokens() == 1 &&
++          !StringRef(PP.getSpelling(Version->tokens().front())).getAsInteger(10, V) && V < 320)
++        Diag(AttrNameLoc, PP.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "device coherence requires MSL 3.2"));
++    }
++    bool Device = true;
++    if (NextToken().is(tok::l_paren)) {
++      ConsumeToken();
++      ConsumeParen();
++      Device = Tok.is(tok::kw___global);
++      if (!Device && !Tok.is(tok::kw___local)) {
++        Diag(Tok, PP.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "expected 'device' or 'threadgroup' coherence scope"));
++        SkipUntil(tok::r_paren, StopBeforeMatch);
++        return;
++      }
++      ConsumeToken();
++      if (!Tok.is(tok::r_paren)) {
++        Diag(Tok, diag::err_expected) << tok::r_paren;
++        return;
++      }
++    }
++    ArgsUnion Scope = IntegerLiteral::Create(Actions.Context, llvm::APInt(32, Device),
++                                              Actions.Context.UnsignedIntTy, AttrNameLoc);
++    Attrs.addNew(AttrName, AttrNameLoc, nullptr, AttrNameLoc, &Scope, 1, ParsedAttr::AS_Keyword);
++    return;
++  }
++  if (getLangOpts().Metal && !getLangOpts().OpenCL &&
++      (AttrName->isStr("threadgroup") || AttrName->isStr("device"))) {
+     // Keep the keyword's storage type identical to address_space(3), including
+     // qualified member functions. The same token is an attribute name in [[threadgroup(n)]].
+-    ArgsUnion Index = IntegerLiteral::Create(Actions.Context, llvm::APInt(32, 3),
++    ArgsUnion Index = IntegerLiteral::Create(Actions.Context, llvm::APInt(32, AttrName->isStr("device") ? 1 : 3),
+                                               Actions.Context.IntTy, AttrNameLoc);
+     Attrs.addNew(PP.getIdentifierInfo("address_space"), AttrNameLoc, nullptr, AttrNameLoc,
+                  &Index, 1, ParsedAttr::AS_GNU);
+@@ -4182,6 +4213,7 @@
+         goto DoneWithDeclSpec;
+       LLVM_FALLTHROUGH;
+     case tok::kw___private:
++    case tok::kw_coherent:
+     case tok::kw___global:
+     case tok::kw___local:
+     case tok::kw___constant:
+@@ -5197,7 +5229,8 @@
+ 
+   case tok::kw___private:
+   case tok::kw___local:
+-  case tok::kw___global:
++  case tok::kw_coherent:
++    case tok::kw___global:
+   case tok::kw___constant:
+   case tok::kw___generic:
+   case tok::kw___read_only:
+@@ -5429,7 +5462,8 @@
+ 
+   case tok::kw___private:
+   case tok::kw___local:
+-  case tok::kw___global:
++  case tok::kw_coherent:
++    case tok::kw___global:
+   case tok::kw___constant:
+   case tok::kw___generic:
+   case tok::kw___read_only:
+@@ -5651,6 +5685,10 @@
+         goto DoneWithTypeQuals;
+       LLVM_FALLTHROUGH;
+     case tok::kw___private:
++    case tok::kw_coherent:
++      ParseOpenCLQualifiers(DS.getAttributes());
++      EndLoc = ConsumeAnyToken();
++      continue;
+     case tok::kw___global:
+     case tok::kw___local:
+     case tok::kw___constant:
+diff --git a/clang/lib/Parse/ParseTentative.cpp b/clang/lib/Parse/ParseTentative.cpp
+--- a/clang/lib/Parse/ParseTentative.cpp
++++ b/clang/lib/Parse/ParseTentative.cpp
+@@ -1402,6 +1402,7 @@
+     if (!getLangOpts().OpenCL)
+       return TPResult::False;
+     LLVM_FALLTHROUGH;
++  case tok::kw_coherent:
+   case tok::kw___private:
+   case tok::kw___local:
+   case tok::kw___global:
+diff --git a/clang/lib/Sema/SemaType.cpp b/clang/lib/Sema/SemaType.cpp
+--- a/clang/lib/Sema/SemaType.cpp
++++ b/clang/lib/Sema/SemaType.cpp
+@@ -8200,6 +8200,7 @@
+   ParsedAttributesView AttrsCopy{attrs};
+ 
+   state.setParsedNoDeref(false);
++  ParsedAttr *Coherence = nullptr;
+ 
+   for (ParsedAttr &attr : AttrsCopy) {
+ 
+@@ -8264,6 +8265,10 @@
+       // it it breaks large amounts of Linux software.
+       attr.setUsedAsTypeAttr();
+       break;
++    case ParsedAttr::AT_MetalCoherent:
++      Coherence = &attr;
++      attr.setUsedAsTypeAttr();
++      break;
+     case ParsedAttr::AT_OpenCLPrivateAddressSpace:
+     case ParsedAttr::AT_OpenCLGlobalAddressSpace:
+     case ParsedAttr::AT_OpenCLGlobalDeviceAddressSpace:
+@@ -8438,6 +8443,21 @@
+       state.setExpansionLocForMacroQualifiedType(
+           cast<MacroQualifiedType>(type.getTypePtr()),
+           attr.getMacroExpansionLoc());
++    }
++  }
++  // Apply coherence after the storage qualifier, in either source order.
++  if (Coherence) {
++    auto &S = state.getSema();
++    bool Device = !cast<IntegerLiteral>(Coherence->getArgAsExpr(0))->getValue().isZero();
++    unsigned AS = S.Context.getTargetAddressSpace(type);
++    if (AS != 1 && (Device || AS != 3)) {
++      S.Diag(Coherence->getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "coherence qualifier requires a compatible device or threadgroup address space"));
++      Coherence->setInvalid();
++    } else if (Device) {
++      auto Q = type.getQualifiers();
++      Q.setAddressSpace(LangAS::metal_device_coherent);
++      type = S.Context.getQualifiedType(type.getUnqualifiedType(), Q);
+     }
+   }
+ }
+diff --git a/clang/test/CodeGen/sweetpad-metal-device-coherence.metal b/clang/test/CodeGen/sweetpad-metal-device-coherence.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-device-coherence.metal
+@@ -0,0 +1,19 @@
++// RUN: %clang -x metal -target spir64 -D__METAL_VERSION__=320 -O1 -S -emit-llvm %s -o - | FileCheck %s
++// RUN: %clang -x metal -target spir64 -D__METAL_VERSION__=310 -DOLD -fsyntax-only -Xclang -verify %s
++#ifdef OLD
++void unavailable(coherent device unsigned &value) {} // expected-error {{device coherence requires MSL 3.2}}
++#else
++struct Counter { unsigned value; };
++void advance(coherent device Counter &r, device coherent(device) bool *flag) {
++  r.value += 2;
++  *flag = !*flag;
++}
++// CHECK-DAG: call i32 @air.load.device_coherent.i32.p1i32
++// CHECK-DAG: call void @air.store.device_coherent.i32.p1i32
++// CHECK-DAG: call i8 @air.load.device_coherent.i8.p1i8
++// CHECK-DAG: call void @air.store.device_coherent.i8.p1i8
++void localScope(device coherent(threadgroup) unsigned &r) { r += 1; }
++// CHECK-LABEL: define {{.*}}localScope
++// CHECK: load i32, i32 addrspace(1)*
++// CHECK: store i32 {{.*}}, i32 addrspace(1)*
++#endif

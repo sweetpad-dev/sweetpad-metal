@@ -1,0 +1,112 @@
+diff --git a/clang/include/clang/Basic/Builtins.def b/clang/include/clang/Basic/Builtins.def
+--- a/clang/include/clang/Basic/Builtins.def
++++ b/clang/include/clang/Basic/Builtins.def
+@@ -1679,15 +1679,20 @@
+ LANGBUILTIN(__builtin_metal_atomic_fence, "vUiUiUi", "n", METAL_LANG)
+ 
+ LANGBUILTIN(__builtin_metal_read_2d_f32, "E4fv*1v*2E2UiE2iUiUi", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_read_2d_f16, "E4xv*1v*2E2UiE2iUiUi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_read_2d_i16_f32, "E4fv*1v*2E2UsE2sUsUi", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_read_2d_i16_f16, "E4xv*1v*2E2UsE2sUsUi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_read_ms_f32, "E4fv*1v*2E2UiUiUi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_read_ms_i16_f32, "E4fv*1v*2E2UsUsUi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_read_ms_array_f32, "E4fv*1v*2E2UiUiUiUi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_read_ms_array_i16_f32, "E4fv*1v*2E2UsUsUsUi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_sample_2d_f32, "E4fv*1v*2E2fbE2ibffUi", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_sample_2d_f16, "E4xv*1v*2E2fbE2ibffUi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_sample_grad_2d_f32, "E4fv*1v*2E2fE2fE2ffbE2iUi", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_sample_grad_2d_f16, "E4xv*1v*2E2fE2fE2ffbE2iUi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_ray_transform_column, "E3fv*IiIi", "n", METAL_LANG)
+ LANGBUILTIN(__builtin_metal_gather_2d_f32, "E4fv*1v*2E2fbE2iUiUi", "n", METAL_LANG)
++LANGBUILTIN(__builtin_metal_gather_2d_f16, "E4xv*1v*2E2fbE2iUiUi", "n", METAL_LANG)
+ 
+ // Builtins for os_log/os_trace
+ BUILTIN(__builtin_os_log_format_buffer_size, "zcC*.", "p:0:nut")
+diff --git a/clang/lib/CodeGen/CGBuiltin.cpp b/clang/lib/CodeGen/CGBuiltin.cpp
+--- a/clang/lib/CodeGen/CGBuiltin.cpp
++++ b/clang/lib/CodeGen/CGBuiltin.cpp
+@@ -3045,14 +3045,19 @@
+     Call->setAttributes(Fn->getAttributes());
+     return RValue::get(Builder.CreateExtractValue(Call, static_cast<unsigned>(Column)));
+   }
++  case Builtin::BI__builtin_metal_read_2d_f16:
+   case Builtin::BI__builtin_metal_read_2d_f32:
++  case Builtin::BI__builtin_metal_read_2d_i16_f16:
+   case Builtin::BI__builtin_metal_read_2d_i16_f32:
+   case Builtin::BI__builtin_metal_read_ms_f32:
+   case Builtin::BI__builtin_metal_read_ms_i16_f32:
+   case Builtin::BI__builtin_metal_read_ms_array_f32:
+   case Builtin::BI__builtin_metal_read_ms_array_i16_f32:
++  case Builtin::BI__builtin_metal_sample_grad_2d_f16:
+   case Builtin::BI__builtin_metal_sample_grad_2d_f32:
++  case Builtin::BI__builtin_metal_gather_2d_f16:
+   case Builtin::BI__builtin_metal_gather_2d_f32:
++  case Builtin::BI__builtin_metal_sample_2d_f16:
+   case Builtin::BI__builtin_metal_sample_2d_f32: {
+     StringRef Handle, Operation;
+     switch (BuiltinID) {
+@@ -3060,10 +3065,18 @@
+       Handle = "struct._texture_2d_t";
+       Operation = "air.read_texture_2d.v4f32";
+       break;
++    case Builtin::BI__builtin_metal_read_2d_f16:
++      Handle = "struct._texture_2d_t";
++      Operation = "air.read_texture_2d.v4f16";
++      break;
+     case Builtin::BI__builtin_metal_read_2d_i16_f32:
+       Handle = "struct._texture_2d_t";
+       Operation = "air.read_texture_2d.i16.v4f32";
+       break;
++    case Builtin::BI__builtin_metal_read_2d_i16_f16:
++      Handle = "struct._texture_2d_t";
++      Operation = "air.read_texture_2d.i16.v4f16";
++      break;
+     case Builtin::BI__builtin_metal_read_ms_f32:
+       Handle = "struct._texture_2d_ms_t";
+       Operation = "air.read_texture_2d_ms.v4f32";
+@@ -3084,13 +3097,25 @@
+       Handle = "struct._texture_2d_t";
+       Operation = "air.sample_texture_2d.v4f32";
+       break;
++    case Builtin::BI__builtin_metal_sample_2d_f16:
++      Handle = "struct._texture_2d_t";
++      Operation = "air.sample_texture_2d.v4f16";
++      break;
+     case Builtin::BI__builtin_metal_sample_grad_2d_f32:
+       Handle = "struct._texture_2d_t";
+       Operation = "air.sample_texture_2d_grad.v4f32";
+       break;
++    case Builtin::BI__builtin_metal_sample_grad_2d_f16:
++      Handle = "struct._texture_2d_t";
++      Operation = "air.sample_texture_2d_grad.v4f16";
++      break;
+     case Builtin::BI__builtin_metal_gather_2d_f32:
+       Handle = "struct._texture_2d_t";
+       Operation = "air.gather_texture_2d.v4f32";
++      break;
++    case Builtin::BI__builtin_metal_gather_2d_f16:
++      Handle = "struct._texture_2d_t";
++      Operation = "air.gather_texture_2d.v4f16";
+       break;
+     default: llvm_unreachable("not a Metal texel operation");
+     }
+diff --git a/clang/test/CodeGen/sweetpad-metal-half-texels.metal b/clang/test/CodeGen/sweetpad-metal-half-texels.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-half-texels.metal
+@@ -0,0 +1,15 @@
++// RUN: %clang -target spir64 -x metal -O1 -S -emit-llvm %s -o - | FileCheck %s
++using half4 = _Float16 __attribute__((ext_vector_type(4)));
++using float2 = float __attribute__((ext_vector_type(2)));
++using int2 = int __attribute__((ext_vector_type(2)));
++using uint2 = unsigned __attribute__((ext_vector_type(2)));
++using texture = __attribute__((address_space(1))) void *;
++using sampler = __attribute__((address_space(2))) void *;
++half4 pixels(texture t, sampler s, float2 uv, uint2 xy) {
++  return __builtin_metal_sample_2d_f16(t, s, uv, true, int2{}, false, 0.f, 0.f, 0u) +
++         __builtin_metal_read_2d_f16(t, s, xy, int2{}, 0u, 0u) +
++         __builtin_metal_gather_2d_f16(t, s, uv, true, int2{}, 2u, 0u);
++}
++// CHECK-DAG: call { <4 x half>, i8 } @air.sample_texture_2d.v4f16
++// CHECK-DAG: call { <4 x half>, i8 } @air.read_texture_2d.v4f16
++// CHECK-DAG: call { <4 x half>, i8 } @air.gather_texture_2d.v4f16

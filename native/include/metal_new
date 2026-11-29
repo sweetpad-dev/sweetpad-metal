@@ -1,0 +1,21 @@
+#ifndef SWEETPAD_METAL_NEW
+#define SWEETPAD_METAL_NEW
+
+#include <metal_address_spaces>
+
+#if __METAL_VERSION__ >= 410
+#define SWEETPAD_PLACEMENT_NEW(AS) \
+  inline AS void *operator new(__SIZE_TYPE__, AS void *storage) noexcept { return storage; } \
+  inline AS void *operator new[](__SIZE_TYPE__, AS void *storage) noexcept { return storage; }
+SWEETPAD_PLACEMENT_NEW()
+#ifdef __SWEETPAD_METAL_DEVICE_KEYWORD__
+SWEETPAD_PLACEMENT_NEW(device)
+SWEETPAD_PLACEMENT_NEW(device coherent(device))
+SWEETPAD_PLACEMENT_NEW(threadgroup)
+SWEETPAD_PLACEMENT_NEW(__attribute__((address_space(4))))
+SWEETPAD_PLACEMENT_NEW(__attribute__((address_space(6))))
+#endif
+#undef SWEETPAD_PLACEMENT_NEW
+#endif
+
+#endif

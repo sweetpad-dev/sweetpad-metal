@@ -1,0 +1,251 @@
+diff --git a/clang/lib/CodeGen/CGExpr.cpp b/clang/lib/CodeGen/CGExpr.cpp
+--- a/clang/lib/CodeGen/CGExpr.cpp
++++ b/clang/lib/CodeGen/CGExpr.cpp
+@@ -1697,13 +1697,18 @@
+   return true;
+ }
+ 
++static bool isMetalBoolVector(const CodeGenFunction &CGF, QualType T) {
++  const auto *V = T->getAs<VectorType>();
++  return CGF.getLangOpts().Metal && V && V->getElementType()->isBooleanType();
++}
++
+ llvm::Value *CodeGenFunction::EmitLoadOfScalar(Address Addr, bool Volatile,
+                                                QualType Ty,
+                                                SourceLocation Loc,
+                                                LValueBaseInfo BaseInfo,
+                                                TBAAAccessInfo TBAAInfo,
+                                                bool isNontemporal) {
+-  if (!CGM.getCodeGenOpts().PreserveVec3Type) {
++  if (!CGM.getCodeGenOpts().PreserveVec3Type && !isMetalBoolVector(*this, Ty)) {
+     // For better performance, handle vector loads differently.
+     if (Ty->isVectorType()) {
+       const llvm::Type *EltTy = Addr.getElementType();
+@@ -1754,6 +1759,8 @@
+ }
+ 
+ llvm::Value *CodeGenFunction::EmitToMemory(llvm::Value *Value, QualType Ty) {
++  if (isMetalBoolVector(*this, Ty))
++    return Builder.CreateZExt(Value, ConvertTypeForMem(Ty), "frombool");
+   // Bool has a different representation in memory than in registers.
+   if (hasBooleanRepresentation(Ty)) {
+     // This should really always be an i1, but sometimes it's already
+@@ -1768,6 +1775,8 @@
+ }
+ 
+ llvm::Value *CodeGenFunction::EmitFromMemory(llvm::Value *Value, QualType Ty) {
++  if (isMetalBoolVector(*this, Ty))
++    return Builder.CreateTrunc(Value, ConvertType(Ty), "tobool");
+   // Bool has a different representation in memory than in registers.
+   if (hasBooleanRepresentation(Ty)) {
+     assert(Value->getType()->isIntegerTy(getContext().getTypeSize(Ty)) &&
+@@ -1818,7 +1827,7 @@
+                                         LValueBaseInfo BaseInfo,
+                                         TBAAAccessInfo TBAAInfo,
+                                         bool isInit, bool isNontemporal) {
+-  if (!CGM.getCodeGenOpts().PreserveVec3Type) {
++  if (!CGM.getCodeGenOpts().PreserveVec3Type && !isMetalBoolVector(*this, Ty)) {
+     // Handle vectors differently to get better performance.
+     if (Ty->isVectorType()) {
+       llvm::Type *SrcTy = Value->getType();
+@@ -1914,8 +1923,10 @@
+   if (LV.isVectorElt()) {
+     llvm::LoadInst *Load = Builder.CreateLoad(LV.getVectorAddress(),
+                                               LV.isVolatileQualified());
+-    return RValue::get(Builder.CreateExtractElement(Load, LV.getVectorIdx(),
+-                                                    "vecext"));
++    llvm::Value *Elt = Builder.CreateExtractElement(Load, LV.getVectorIdx(), "vecext");
++    if (getLangOpts().Metal && LV.getType()->isBooleanType())
++      Elt = EmitFromMemory(Elt, LV.getType());
++    return RValue::get(Elt);
+   }
+ 
+   // If this is a reference to a subset of the elements of a vector, either
+@@ -1993,7 +2004,10 @@
+   if (!ExprVT) {
+     unsigned InIdx = getAccessedFieldNo(0, Elts);
+     llvm::Value *Elt = llvm::ConstantInt::get(SizeTy, InIdx);
+-    return RValue::get(Builder.CreateExtractElement(Vec, Elt));
++    llvm::Value *Result = Builder.CreateExtractElement(Vec, Elt);
++    if (getLangOpts().Metal && LV.getType()->isBooleanType())
++      Result = EmitFromMemory(Result, LV.getType());
++    return RValue::get(Result);
+   }
+ 
+   // Always use shuffle vector to try to retain the original program structure
+@@ -2004,6 +2018,8 @@
+     Mask.push_back(getAccessedFieldNo(i, Elts));
+ 
+   Vec = Builder.CreateShuffleVector(Vec, Mask);
++  if (isMetalBoolVector(*this, LV.getType()))
++    Vec = EmitFromMemory(Vec, LV.getType());
+   return RValue::get(Vec);
+ }
+ 
+@@ -2059,8 +2075,10 @@
+       // Read/modify/write the vector, inserting the new element.
+       llvm::Value *Vec = Builder.CreateLoad(Dst.getVectorAddress(),
+                                             Dst.isVolatileQualified());
+-      Vec = Builder.CreateInsertElement(Vec, Src.getScalarVal(),
+-                                        Dst.getVectorIdx(), "vecins");
++      llvm::Value *Elt = Src.getScalarVal();
++      if (getLangOpts().Metal && Dst.getType()->isBooleanType())
++        Elt = EmitToMemory(Elt, Dst.getType());
++      Vec = Builder.CreateInsertElement(Vec, Elt, Dst.getVectorIdx(), "vecins");
+       Builder.CreateStore(Vec, Dst.getVectorAddress(),
+                           Dst.isVolatileQualified());
+       return;
+@@ -2252,6 +2270,8 @@
+   const llvm::Constant *Elts = Dst.getExtVectorElts();
+ 
+   llvm::Value *SrcVal = Src.getScalarVal();
++  if (getLangOpts().Metal && (Dst.getType()->isBooleanType() || isMetalBoolVector(*this, Dst.getType())))
++    SrcVal = EmitToMemory(SrcVal, Dst.getType());
+ 
+   if (const VectorType *VTy = Dst.getType()->getAs<VectorType>()) {
+     unsigned NumSrcElts = VTy->getNumElements();
+diff --git a/clang/lib/CodeGen/CGExprConstant.cpp b/clang/lib/CodeGen/CGExprConstant.cpp
+--- a/clang/lib/CodeGen/CGExprConstant.cpp
++++ b/clang/lib/CodeGen/CGExprConstant.cpp
+@@ -1704,8 +1704,9 @@
+     return llvm::ConstantStruct::getAnon(elts);
+   }
+ 
+-  // Zero-extend bool.
+-  if (C->getType()->isIntegerTy(1)) {
++  // Metal stores each boolean vector lane in one byte.
++  if (C->getType()->isIntegerTy(1) || (CGM.getLangOpts().Metal && C->getType()->isVectorTy() &&
++                                        C->getType()->getScalarType()->isIntegerTy(1))) {
+     llvm::Type *boolTy = CGM.getTypes().ConvertTypeForMem(destType);
+     return llvm::ConstantExpr::getZExt(C, boolTy);
+   }
+diff --git a/clang/lib/CodeGen/CGExprScalar.cpp b/clang/lib/CodeGen/CGExprScalar.cpp
+--- a/clang/lib/CodeGen/CGExprScalar.cpp
++++ b/clang/lib/CodeGen/CGExprScalar.cpp
+@@ -4614,6 +4614,8 @@
+     llvm::Type *elemType = vecTy->getElementType();
+ 
+     llvm::Value *zeroVec = llvm::Constant::getNullValue(vecTy);
++    if (CGF.getLangOpts().Metal && CondV->getType()->getScalarType()->isIntegerTy(1))
++      return Builder.CreateSelect(CondV, LHS, RHS);
+     llvm::Value *TestMSB = Builder.CreateICmpSLT(CondV, zeroVec);
+     llvm::Value *tmp = Builder.CreateSExt(
+         TestMSB, llvm::FixedVectorType::get(elemType, numElem), "sext");
+diff --git a/clang/lib/CodeGen/CodeGenTypes.cpp b/clang/lib/CodeGen/CodeGenTypes.cpp
+--- a/clang/lib/CodeGen/CodeGenTypes.cpp
++++ b/clang/lib/CodeGen/CodeGenTypes.cpp
+@@ -107,6 +107,10 @@
+   }
+ 
+   llvm::Type *R = ConvertType(T);
++  if (Context.getLangOpts().Metal && R->isVectorTy() && R->getScalarType()->isIntegerTy(1)) {
++    auto *V = cast<llvm::FixedVectorType>(R);
++    return llvm::FixedVectorType::get(llvm::Type::getInt8Ty(getLLVMContext()), V->getNumElements());
++  }
+ 
+   // If this is a bool type, or a bit-precise integer type in a bitfield
+   // representation, map this integer to the target-specified size.
+diff --git a/clang/lib/Frontend/InitPreprocessor.cpp b/clang/lib/Frontend/InitPreprocessor.cpp
+--- a/clang/lib/Frontend/InitPreprocessor.cpp
++++ b/clang/lib/Frontend/InitPreprocessor.cpp
+@@ -461,6 +461,7 @@
+     if (!LangOpts.OpenCL) {
+       Builder.defineMacro("__SWEETPAD_METAL_THREAD_KEYWORD__", "1");
+       Builder.defineMacro("__SWEETPAD_METAL_MATRIX__", "1");
++      Builder.defineMacro("__SWEETPAD_METAL_BOOL_VECTORS__", "1");
+     }
+   }
+ 
+diff --git a/clang/lib/Sema/SemaExpr.cpp b/clang/lib/Sema/SemaExpr.cpp
+--- a/clang/lib/Sema/SemaExpr.cpp
++++ b/clang/lib/Sema/SemaExpr.cpp
+@@ -12397,7 +12397,8 @@
+     CheckFloatComparison(Loc, LHS.get(), RHS.get());
+   }
+ 
+-  // Return a signed type for the vector.
++  if (getLangOpts().Metal)
++    return Context.getExtVectorType(Context.BoolTy, vType->castAs<VectorType>()->getNumElements());
+   return GetSignedVectorType(vType);
+ }
+ 
+@@ -12543,6 +12544,11 @@
+       !(isa<ExtVectorType>(vType->getAs<VectorType>())))
+     return InvalidLogicalVectorOperands(Loc, LHS, RHS);
+ 
++  if (getLangOpts().Metal) {
++    if (!vType->castAs<VectorType>()->getElementType()->isBooleanType())
++      return InvalidLogicalVectorOperands(Loc, LHS, RHS);
++    return vType;
++  }
+   return GetSignedVectorType(LHS.get()->getType());
+ }
+ 
+@@ -14987,6 +14993,12 @@
+                            << resultType << Input.get()->getSourceRange());
+       }
+     } else if (resultType->isExtVectorType()) {
++      if (getLangOpts().Metal) {
++        if (!resultType->castAs<VectorType>()->getElementType()->isBooleanType())
++          return ExprError(Diag(OpLoc, diag::err_typecheck_unary_expr)
++                           << resultType << Input.get()->getSourceRange());
++        break;
++      }
+       if (Context.getLangOpts().OpenCL &&
+           Context.getLangOpts().getOpenCLCompatibleVersion() < 120) {
+         // OpenCL v1.1 6.3.h: The logical operator not (!) does not
+diff --git a/clang/lib/Sema/SemaExprCXX.cpp b/clang/lib/Sema/SemaExprCXX.cpp
+--- a/clang/lib/Sema/SemaExprCXX.cpp
++++ b/clang/lib/Sema/SemaExprCXX.cpp
+@@ -6201,8 +6201,8 @@
+     return {};
+   }
+ 
+-  if (Context.getTypeSize(ResultElementTy) !=
+-      Context.getTypeSize(CondElementTy)) {
++  if (!(getLangOpts().Metal && CondElementTy->isBooleanType()) &&
++      Context.getTypeSize(ResultElementTy) != Context.getTypeSize(CondElementTy)) {
+     Diag(QuestionLoc, diag::err_conditional_vector_element_size) << CondType
+                                                                  << ResultType;
+     return {};
+diff --git a/clang/lib/Sema/SemaType.cpp b/clang/lib/Sema/SemaType.cpp
+--- a/clang/lib/Sema/SemaType.cpp
++++ b/clang/lib/Sema/SemaType.cpp
+@@ -2643,7 +2643,7 @@
+   // of bool aren't allowed.
+   if ((!T->isDependentType() && !T->isIntegerType() &&
+        !T->isRealFloatingType()) ||
+-      T->isBooleanType()) {
++      (T->isBooleanType() && !getLangOpts().Metal)) {
+     Diag(AttrLoc, diag::err_attribute_invalid_vector_type) << T;
+     return QualType();
+   }
+diff --git a/clang/test/CodeGen/sweetpad-metal-boolean-lanes.metal b/clang/test/CodeGen/sweetpad-metal-boolean-lanes.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-boolean-lanes.metal
+@@ -0,0 +1,24 @@
++// RUN: %clang -target spir64 -x metal -O1 -S -emit-llvm %s -o - | FileCheck %s
++// RUN: %clang -target spir64 -x metal -DINVALID -fsyntax-only -Xclang -verify %s
++#define device __attribute__((address_space(1)))
++#define constant const __attribute__((address_space(2)))
++using bool3 = bool __attribute__((ext_vector_type(3)));
++using int3 = int __attribute__((ext_vector_type(3)));
++using float3 = float __attribute__((ext_vector_type(3)));
++#ifdef INVALID
++void bad(int3 i) { (void)!i; } // expected-error {{invalid argument type}}
++#else
++static_assert(sizeof(bool3) == 4 && alignof(bool3) == 4, "three byte lanes with four-byte alignment");
++extern "C" constant bool3 anchor = bool3(true, false, true);
++void store(device bool3 *dst, float3 a, float3 b) { *dst = a < b; }
++int3 pick(constant bool3 &mask, int3 a, int3 b) { return mask ? b : a; }
++bool3 invert(bool3 mask) { return !mask; }
++// CHECK: @{{.*}}anchor = {{.*}}constant <3 x i8>
++// CHECK: fcmp
++// CHECK: zext <3 x i1>
++// CHECK: store <3 x i8>
++// CHECK: load <3 x i8>
++// CHECK: trunc <3 x i8>
++// CHECK: select <3 x i1>
++// CHECK: xor <3 x i1>
++#endif

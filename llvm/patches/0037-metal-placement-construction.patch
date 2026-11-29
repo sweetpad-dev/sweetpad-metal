@@ -1,0 +1,174 @@
+diff --git a/clang/lib/AST/Decl.cpp b/clang/lib/AST/Decl.cpp
+--- a/clang/lib/AST/Decl.cpp
++++ b/clang/lib/AST/Decl.cpp
+@@ -3122,7 +3122,11 @@
+ 
+   // The result type and first argument type are constant across all
+   // these operators.  The second argument must be exactly void*.
+-  return (proto->getParamType(1).getCanonicalType() == Context.VoidPtrTy);
++  QualType Storage = proto->getParamType(1);
++  if (Context.getLangOpts().Metal && Storage->isVoidPointerType() &&
++      Context.hasSameType(Storage, proto->getReturnType()))
++    return true;
++  return Storage.getCanonicalType() == Context.VoidPtrTy;
+ }
+ 
+ bool FunctionDecl::isReplaceableGlobalAllocationFunction(
+diff --git a/clang/lib/CodeGen/CGExprCXX.cpp b/clang/lib/CodeGen/CGExprCXX.cpp
+--- a/clang/lib/CodeGen/CGExprCXX.cpp
++++ b/clang/lib/CodeGen/CGExprCXX.cpp
+@@ -1584,6 +1584,13 @@
+ 
+     LValueBaseInfo BaseInfo;
+     allocation = EmitPointerWithAlignment(arg, &BaseInfo);
++    if (getLangOpts().Metal) {
++      unsigned ResultAS = getContext().getTargetAddressSpace(allocType);
++      if (ResultAS != allocation.getAddressSpace()) {
++        auto *Pointer = llvm::PointerType::getWithSamePointeeType(allocation.getType(), ResultAS);
++        allocation = allocation.withPointer(Builder.CreateAddrSpaceCast(allocation.getPointer(), Pointer));
++      }
++    }
+ 
+     // The pointer expression will, in many cases, be an opaque void*.
+     // In these cases, discard the computed alignment and use the
+diff --git a/clang/lib/Sema/SemaDeclCXX.cpp b/clang/lib/Sema/SemaDeclCXX.cpp
+--- a/clang/lib/Sema/SemaDeclCXX.cpp
++++ b/clang/lib/Sema/SemaDeclCXX.cpp
+@@ -15679,9 +15679,11 @@
+   QualType ResultType =
+       FnDecl->getType()->castAs<FunctionType>()->getReturnType();
+ 
+-  if (SemaRef.getLangOpts().OpenCLCPlusPlus) {
+-    // The operator is valid on any address space for OpenCL.
+-    // Drop address space from actual and expected result types.
++  const bool MetalPlacement = SemaRef.getLangOpts().Metal &&
++      FnDecl->getNumParams() == 2 && ResultType->isPointerType() &&
++      SemaRef.Context.hasSameType(ResultType, FnDecl->getParamDecl(1)->getType());
++  if (SemaRef.getLangOpts().OpenCLCPlusPlus || MetalPlacement) {
++    // Placement construction returns storage in the supplied address space.
+     if (const auto *PtrTy = ResultType->getAs<PointerType>())
+       ResultType = RemoveAddressSpaceFromPtr(SemaRef, PtrTy);
+ 
+diff --git a/clang/lib/Sema/SemaExprCXX.cpp b/clang/lib/Sema/SemaExprCXX.cpp
+--- a/clang/lib/Sema/SemaExprCXX.cpp
++++ b/clang/lib/Sema/SemaExprCXX.cpp
+@@ -1992,6 +1992,20 @@
+   SourceRange TypeRange = AllocTypeInfo->getTypeLoc().getSourceRange();
+   SourceLocation StartLoc = Range.getBegin();
+ 
++  if (getLangOpts().Metal) {
++    auto &PP = getPreprocessor();
++    unsigned Version = 0;
++    const auto *Macro = PP.getMacroInfo(PP.getIdentifierInfo("__METAL_VERSION__"));
++    if (Macro && Macro->getNumTokens() == 1)
++      StringRef(PP.getSpelling(Macro->tokens().front())).getAsInteger(10, Version);
++    if (Version < 410)
++      return ExprError(Diag(StartLoc, getDiagnostics().getCustomDiagID(
++          DiagnosticsEngine::Error, "new expressions are not supported before MSL 4.1")));
++    if (PlacementArgs.empty())
++      return ExprError(Diag(StartLoc, getDiagnostics().getCustomDiagID(
++          DiagnosticsEngine::Error, "only placement new expressions are supported")));
++  }
++
+   CXXNewExpr::InitializationStyle initStyle;
+   if (DirectInitRange.isValid()) {
+     assert(Initializer && "Have parens but no initializer.");
+@@ -2474,7 +2488,7 @@
+     return Diag(Loc, diag::err_variably_modified_new_type)
+              << AllocType;
+   else if (AllocType.getAddressSpace() != LangAS::Default &&
+-           !getLangOpts().OpenCLCPlusPlus)
++           !getLangOpts().OpenCLCPlusPlus && !getLangOpts().Metal)
+     return Diag(Loc, diag::err_address_space_qualified_new)
+       << AllocType.getUnqualifiedType()
+       << AllocType.getQualifiers().getAddressSpaceAttributePrintValue();
+@@ -2568,8 +2582,14 @@
+       if (!R.isClassLookup() && Args.size() == 2 &&
+           (Args[1]->getType()->isObjectPointerType() ||
+            Args[1]->getType()->isArrayType())) {
+-        S.Diag(R.getNameLoc(), diag::err_need_header_before_placement_new)
+-            << R.getLookupName() << Range;
++        if (S.getLangOpts().Metal)
++          S.Diag(R.getNameLoc(), S.getDiagnostics().getCustomDiagID(
++              DiagnosticsEngine::Error,
++              "no matching %0 function for placement construction; include <metal_new>"))
++              << R.getLookupName() << Range;
++        else
++          S.Diag(R.getNameLoc(), diag::err_need_header_before_placement_new)
++              << R.getLookupName() << Range;
+         // Listing the candidates is unlikely to be useful; skip it.
+         return true;
+       }
+@@ -3539,6 +3559,9 @@
+ ExprResult
+ Sema::ActOnCXXDelete(SourceLocation StartLoc, bool UseGlobal,
+                      bool ArrayForm, Expr *ExE) {
++  if (getLangOpts().Metal)
++    return ExprError(Diag(StartLoc, getDiagnostics().getCustomDiagID(
++        DiagnosticsEngine::Error, "delete expressions are not supported")));
+   // C++ [expr.delete]p1:
+   //   The operand shall have a pointer type, or a class type having a single
+   //   non-explicit conversion function to a pointer type. The result has type
+diff --git a/clang/lib/Sema/SemaInit.cpp b/clang/lib/Sema/SemaInit.cpp
+--- a/clang/lib/Sema/SemaInit.cpp
++++ b/clang/lib/Sema/SemaInit.cpp
+@@ -4142,6 +4142,24 @@
+                                         /*OnlyListConstructors=*/false,
+                                         IsListInit);
+   }
++  // A Metal placement expression selects constructors for its written type.
++  // An unqualified constructor can initialize storage in any address space.
++  if (Result == OR_No_Viable_Function && S.getLangOpts().Metal &&
++      Entity.getKind() == InitializedEntity::EK_New && DestType.hasAddressSpace()) {
++    QualType Unqualified = S.Context.removeAddrSpaceQualType(DestType);
++    if (IsListInit && !IsInitListCopy)
++      Result = ResolveConstructorOverload(S, Kind.getLocation(), Args, CandidateSet,
++                                          Unqualified, Ctors, Best, CopyInitialization,
++                                          AllowExplicit, true, IsListInit);
++    if (Result == OR_No_Viable_Function) {
++      AsInitializerList = false;
++      Result = ResolveConstructorOverload(S, Kind.getLocation(), UnwrappedArgs,
++                                          CandidateSet, Unqualified, Ctors, Best,
++                                          CopyInitialization, AllowExplicit, false, IsListInit);
++    } else {
++      AsInitializerList = true;
++    }
++  }
+   // Metal implicitly copies trivial records between its disjoint storage
+   // address spaces. First allow an explicitly address-qualified constructor
+   // to win normal overload resolution.
+diff --git a/clang/test/CodeGen/sweetpad-metal-placement.metal b/clang/test/CodeGen/sweetpad-metal-placement.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-placement.metal
+@@ -0,0 +1,30 @@
++// RUN: %clang -x metal -target spir64 -std=c++17 -D__METAL_VERSION__=410 -fno-exceptions -O1 -S -emit-llvm %s -o - | FileCheck %s
++// RUN: %clang -x metal -target spir64 -std=c++17 -D__METAL_VERSION__=400 -DOLD -fsyntax-only -Xclang -verify %s
++// RUN: %clang -x metal -target spir64 -std=c++17 -D__METAL_VERSION__=410 -DINVALID -fsyntax-only -Xclang -verify %s
++inline void *operator new(__SIZE_TYPE__, void *p) noexcept { return p; }
++inline device void *operator new(__SIZE_TYPE__, device void *p) noexcept { return p; }
++inline device void *operator new[](__SIZE_TYPE__, device void *p) noexcept { return p; }
++#ifdef OLD
++void early(unsigned *p) { new (p) unsigned(9); } // expected-error {{new expressions are not supported before MSL 4.1}}
++#elif defined(INVALID)
++void heap() { (void)new unsigned; } // expected-error {{only placement new expressions are supported}}
++void destroy(unsigned *p) { delete p; } // expected-error {{delete expressions are not supported}}
++#else
++struct Value {
++  unsigned v;
++  Value(unsigned x) : v(x + 1) {}
++  Value(unsigned x) device : v(x + 2) {}
++};
++static_assert(__is_same(decltype(new ((device void *)0) Value(1)), Value *), "unqualified written type");
++static_assert(__is_same(decltype(new ((device void *)0) device Value(1)), device Value *), "qualified written type");
++extern "C" void writeDefault(device Value *p, unsigned x) { new (p) Value(x); }
++extern "C" void writeDevice(device Value *p, unsigned x) { new (p) device Value(x); }
++extern "C" void writeArray(device unsigned *p, unsigned x) { new (p) device unsigned[2]{x, x + 1}; }
++// CHECK-LABEL: define {{.*}}@writeDefault(
++// CHECK: add {{.*}}i32 {{.*}}, 1
++// CHECK-LABEL: define {{.*}}@writeDevice(
++// CHECK: add {{.*}}i32 {{.*}}, 2
++// CHECK: store i32 {{.*}}, i32 addrspace(1)*
++// CHECK-LABEL: define {{.*}}@writeArray(
++// CHECK: store i32 {{.*}}, i32 addrspace(1)*
++#endif

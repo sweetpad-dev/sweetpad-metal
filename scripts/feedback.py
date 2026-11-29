@@ -46,9 +46,10 @@ def reduce_shader(args):
     dump = verify.check("xcrun", "--sdk", "iphoneos", "--find", "metal-objdump")
     controls, tools = args.xcode.resolve(), args.tools.resolve()
     reference = [apple, "-isysroot", sdk]
+    flags = ["--native-only"] if args.native_only else []
     compilers = {"xcode": ([*reference, "-x", "metal", "-fmodules-cache-path=" + str((controls / "modules").resolve())],
                           [*reference, "-target", oracle["target"]]),
-                 "candidate": ([*args.executor, tools / "metal"], [*args.executor, tools / "metallib"])}
+                 "candidate": ([*args.executor, tools / "metal", *flags], [*args.executor, tools / "metallib", *flags])}
     failures = 0
     with tempfile.TemporaryDirectory(prefix="metal-reduction-", dir=args.work) as temp:
         scratch = Path(temp).resolve()
@@ -70,7 +71,7 @@ def reduce_shader(args):
             else:
                 paths = [str((Path(mode) / label / "probe.metallib")) for label in compilers]
                 exports = [verify.exports(scratch / path, public=True) for path in paths]
-                interfaces = bindings.extract(dump, scratch, paths)
+                interfaces = bindings.extract(dump, scratch, paths, full=args.native_only)
                 match = exports[0] == exports[1] and interfaces[paths[0]] == interfaces[paths[1]]
                 detail = "matches exports and resources" if match else "different exports or resources"
                 if args.runtime:
@@ -88,11 +89,11 @@ def reduce_shader(args):
     return int(bool(failures))
 
 
-def binding_difference(xcode, key, mode, actual, expected_signature):
+def binding_difference(xcode, key, mode, actual, expected_signature, *, full=False):
     part, stem = key.split("/", 1)
     name = f"{part}/{mode}-{stem}.metallib"
     objdump = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--find", "metal-objdump"], text=True).strip()
-    expected = bindings.extract(objdump, xcode, [name])[name]
+    expected = bindings.extract(objdump, xcode, [name], full=full)[name]
     if bindings.signature(expected) != expected_signature:
         raise ValueError(f"{name}: local Xcode control differs from the pinned oracle")
     def lines(reg):
@@ -162,7 +163,17 @@ def probe(args):
     dis = args.llvm_dis or (tools.parent / "libexec/llvm/llvm-dis")
     if not args.llvm_dis and not dis.is_file():
         dis = "llvm-dis-14"
+    disassembler = [args.host_llvm_dis] if args.host_llvm_dis else [*args.executor, dis]
+    rejection_rules = {name: rule for rule in read(ROOT / "tests/rejections.json") for name in rule["paths"]}
+    flags = ["--native-only"] if args.native_only else []
     exe = list(args.executor)
+    if args.report:
+        version = verify.check(*exe, str(tools / "metal"), "--version")
+        compiler = argparse.Namespace(compiler="candidate", tools=tools, target=oracle["oracle"]["target"])
+        def identity():
+            return build_cache.fingerprint(compiler, [str(tools / "metal")], [str(tools / "metallib")],
+                                           version, verify.HERE)
+        before = identity()
     gpu_reference = read(args.gpu_report / "comparison.json") if args.gpu_report else None
     if gpu_reference and (gpu_reference["failures"] or gpu_reference["target"] != oracle["oracle"]["target"] or
                           gpu_reference["xcode"] != oracle["oracle"]["xcode"]):
@@ -174,24 +185,37 @@ def probe(args):
             mode, key, path, label, defines = job
             work = Path(temp).resolve() / (mode + "-" + key.replace("/", "-"))
             work.mkdir()
-            _, result, lib = compile_shader([*exe, tools / "metal"], [*exe, tools / "metallib"],
-                                            work, path, mode, oracle["oracle"]["target"], defines)
+            phase, result, lib = compile_shader([*exe, tools / "metal", *flags], [*exe, tools / "metallib", *flags],
+                                                work, path, mode, oracle["oracle"]["target"], defines)
             expected = next((d for d, modes in oracle["registrations"].get(key, {}).items() if mode in modes), None)
             known_reject = label in baseline["xcodeRejected"][mode] or verify.gated_probe(label, mode)
             if not expected and not known_reject:
                 raise ValueError(f"unclassified oracle cell {key} {mode}; refresh the Xcode controls")
             if result.returncode:
-                return (mode, label, "both rejected" if known_reject else "candidate rejected",
-                        verify.rejection({"diagnostic": result.stderr}), bool(known_reject))
+                message = verify.rejection({"diagnostic": result.stderr})
+                if not known_reject:
+                    return mode, label, "candidate rejected at " + phase, message, False
+                rule = rejection_rules.get(label)
+                if label in verify.PROBE_REJECTION_DIAGNOSTICS:
+                    rule = {"phase": "compile-rejected", "diagnostic": verify.PROBE_REJECTION_DIAGNOSTICS[label]}
+                if rule and (rule["phase"] != phase + "-rejected" or not re.search(rule["diagnostic"], message)):
+                    return mode, label, "different rejection", message, False
+                return mode, label, "both rejected", message, True
             if not expected:
                 return mode, label, "candidate-only acceptance", "", False
             public = bindings.export_signature(lib, mode)
             if mode not in oracle["exports"].get(key, {}).get(public, []):
                 return mode, label, "different exports", "", False
-            registration = bindings.disassemble_candidate([*exe, dis], lib)
+            try:
+                registration = bindings.disassemble_candidate(disassembler, lib, full=args.native_only)
+            except (ValueError, subprocess.CalledProcessError) as error:
+                return mode, label, "library inspection failed", str(error), False
+            if args.native_only:
+                expected = next(d for d, modes in oracle["stageInterfaces"][key].items() if mode in modes)
             if bindings.signature(registration) != expected:
-                detail = binding_difference(args.xcode, key, mode, registration, expected) if args.xcode else ""
-                return mode, label, "different resource registrations", detail, False
+                detail = binding_difference(args.xcode, key, mode, registration, expected, full=args.native_only) if args.xcode else ""
+                status = "different stage interfaces" if args.native_only else "different resource registrations"
+                return mode, label, status, detail, False
             if gpu_reference:
                 folder_name, stem = key.split("/", 1)
                 kind = stem if folder_name == "stages" else verify.KHRONOS_RUNTIME.get(label)
@@ -202,7 +226,10 @@ def probe(args):
                     if not cached or not cached.get("match"):
                         raise ValueError(f"missing passing GPU control for {kind} in {mode}; run the full comparison")
                     runtime = [args.gpu_report / "Runtime", kind, lib, args.xcode / "stages", mode, args.gpu_report / "Consumer.metallib"]
-                    observed = json.loads(subprocess.check_output(runtime))["values"]
+                    execution = subprocess.run(runtime, capture_output=True, text=True)
+                    if execution.returncode:
+                        return mode, label, "GPU observer failed", execution.stderr.strip(), False
+                    observed = json.loads(execution.stdout)["values"]
                     if observed != cached["xcode"]["values"]:
                         return mode, label, "different GPU values", str(observed), False
                     return mode, label, "matches exports, bindings and GPU", "", True
@@ -212,6 +239,15 @@ def probe(args):
     for mode, label, status, message, ok in results:
         if not args.failures_only or not ok:
             print(f"{mode} {label}  {status}" + (f"  {message}" if not ok else ""))
+    if args.report:
+        if identity() != before:
+            raise ValueError("compiler inputs changed during the focused run")
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        rows = [{"mode": mode, "source": label, "status": status, "detail": detail, "match": ok}
+                for mode, label, status, detail, ok in results]
+        build_cache.atomic_json(args.report, {"oracle": oracle["oracle"], "revision": verify.REVISION,
+                                             "inventorySha256": baseline["inventorySha256"],
+                                             "nativeOnly": args.native_only, "fullStageInterfaces": args.native_only, "compilerIdentity": before, "cases": rows})
     count = sum(row[-1] for row in results)
     print(f"{count}/{len(selected)} focused cells matched in {time.monotonic()-start:.2f}s")
     return int(count != len(selected))
@@ -227,7 +263,10 @@ def main():
     r.add_argument("--json", action="store_true", help="emit paths and classifications for scripting")
     r.add_argument("--limit", type=int, default=10)
     b = commands.add_parser("probe")
-    b.add_argument("--llvm-dis", type=Path)
+    dis = b.add_mutually_exclusive_group()
+    dis.add_argument("--llvm-dis", type=Path, help="candidate LLVM disassembler, run through the executor")
+    dis.add_argument("--host-llvm-dis", type=Path, help="read shared candidate libraries with a host LLVM disassembler")
+    b.add_argument("--report", type=Path, help="write a per-source and per-mode JSON report")
     b.add_argument("--path", action="append", default=[])
     b.add_argument("--case", action="append", default=[])
     b.add_argument("--diagnostic", help="regular expression over outstanding diagnostics")
@@ -238,6 +277,7 @@ def main():
     d.add_argument("--runtime", help="name of the GPU observer for the reduced shader")
     for parser in (b, d):
         parser.add_argument("--tools", type=Path, required=True)
+        parser.add_argument("--native-only", action="store_true", help="require native compilation and native linking")
         parser.add_argument("--modes", nargs="+", choices=verify.VERSIONS, default=["4.1"])
         parser.add_argument("--executor", action="append", default=[])
         parser.add_argument("--jobs", type=int, default=4)

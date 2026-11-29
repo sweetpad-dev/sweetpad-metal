@@ -12,6 +12,7 @@ jobs:
           bash native/build.sh llvm-config-14 build/metal-air-opt
           echo "SWEETPAD_AIR_OPT=$PWD/build/metal-air-opt" >> "$GITHUB_ENV"
       - run: python3 tests/test_build_cache.py
+      - run: python3 tests/test_bindings.py
       - run: python3 scripts/build-local.py --output build/local
       - run: install -D build/metal-air-opt build/local/libexec/llvm/metal-air-opt
       - run: SWEETPAD_METAL_TOOLS="$PWD/build/local/bin" python3 tests/test_driver.py

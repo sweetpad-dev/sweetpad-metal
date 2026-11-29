@@ -1,0 +1,259 @@
+diff --git a/clang/include/clang/Basic/Attr.td b/clang/include/clang/Basic/Attr.td
+--- a/clang/include/clang/Basic/Attr.td
++++ b/clang/include/clang/Basic/Attr.td
+@@ -1238,6 +1238,29 @@
+   let SimpleHandler = 1;
+ }
+ 
++def MetalColor : InheritableAttr {
++  let Spellings = [CXX11<"", "color", 2>];
++  let Subjects = SubjectList<[Field], ErrorDiag>;
++  let LangOpts = [Metal];
++  let Args = [UnsignedArgument<"Attachment">];
++  let Documentation = [Undocumented];
++}
++
++def MetalColorIndex : InheritableAttr {
++  let Spellings = [CXX11<"", "index", 2>];
++  let Subjects = SubjectList<[Field], ErrorDiag>;
++  let LangOpts = [Metal];
++  let Args = [UnsignedArgument<"Index">];
++  let Documentation = [Undocumented];
++}
++
++def MetalStencil : InheritableAttr {
++  let Spellings = [CXX11<"", "stencil", 2>];
++  let Subjects = SubjectList<[Field], ErrorDiag>;
++  let LangOpts = [Metal];
++  let Documentation = [Undocumented];
++}
++
+ def MetalPosition : InheritableAttr {
+   let Spellings = [CXX11<"", "position", 2>];
+   let Subjects = SubjectList<[Field], ErrorDiag>;
+diff --git a/clang/lib/Sema/SemaDeclAttr.cpp b/clang/lib/Sema/SemaDeclAttr.cpp
+--- a/clang/lib/Sema/SemaDeclAttr.cpp
++++ b/clang/lib/Sema/SemaDeclAttr.cpp
+@@ -8458,6 +8458,58 @@
+     D->addAttr(::new (S.Context) MetalThreadInputAttr(S.Context, AL));
+     break;
+   }
++  case ParsedAttr::AT_MetalColor:
++  case ParsedAttr::AT_MetalColorIndex:
++  case ParsedAttr::AT_MetalStencil: {
++    bool Color = AL.getKind() == ParsedAttr::AT_MetalColor;
++    bool Stencil = AL.getKind() == ParsedAttr::AT_MetalStencil;
++    if ((Color && D->hasAttr<MetalColorAttr>()) ||
++        (Stencil && D->hasAttr<MetalStencilAttr>()) ||
++        (!Color && !Stencil && D->hasAttr<MetalColorIndexAttr>())) {
++      S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "attribute '%0' cannot appear more than once on a declaration")) << AL.getAttrName()->getName();
++      break;
++    }
++    QualType Ty = cast<FieldDecl>(D)->getType();
++    if ((Color || Stencil) && !Ty->isDependentType()) {
++      const auto *Vec = Ty->getAs<VectorType>();
++      QualType Element = Vec ? Vec->getElementType() : Ty;
++      const auto *Builtin = Element->getAs<BuiltinType>();
++      bool Valid = Builtin && (Builtin->getKind() == BuiltinType::UShort ||
++                              Builtin->getKind() == BuiltinType::UInt);
++      if (Stencil)
++        Valid = Valid && !Vec;
++      else
++        Valid = Builtin && (Valid || Builtin->getKind() == BuiltinType::Short ||
++            Builtin->getKind() == BuiltinType::Int || Builtin->getKind() == BuiltinType::Float ||
++            Builtin->getKind() == BuiltinType::Half || Builtin->getKind() == BuiltinType::Float16) &&
++            (!Vec || (Vec->getNumElements() >= 2 && Vec->getNumElements() <= 4));
++      if (!Valid) {
++        S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++               "type %0 is not valid for attribute '%1'")) << Ty << AL.getAttrName()->getName();
++        break;
++      }
++    }
++    if (Stencil) {
++      D->addAttr(::new (S.Context) MetalStencilAttr(S.Context, AL));
++      break;
++    }
++    uint32_t Value;
++    if (!checkUInt32Argument(S, AL, AL.getArgAsExpr(0), Value))
++      break;
++    unsigned Max = Color ? 7 : 1;
++    if (Value > Max) {
++      S.Diag(AL.getLoc(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++             "'%0' attribute parameter is out of bounds: must be between 0 and %1"))
++          << AL.getAttrName()->getName() << Max;
++      break;
++    }
++    if (Color)
++      D->addAttr(::new (S.Context) MetalColorAttr(S.Context, AL, Value));
++    else
++      D->addAttr(::new (S.Context) MetalColorIndexAttr(S.Context, AL, Value));
++    break;
++  }
+   case ParsedAttr::AT_MetalResourceBinding: {
+     uint32_t Index;
+     if (checkUInt32Argument(S, AL, AL.getArgAsExpr(0), Index, 1, true))
+diff --git a/clang/lib/Sema/SemaDecl.cpp b/clang/lib/Sema/SemaDecl.cpp
+--- a/clang/lib/Sema/SemaDecl.cpp
++++ b/clang/lib/Sema/SemaDecl.cpp
+@@ -9110,6 +9110,51 @@
+   return S;
+ }
+ 
++// Dual-source blending exposes two values of the same type at attachment zero.
++// Check the complete result so that field and attribute order are immaterial.
++static void checkMetalFragmentResult(Sema &S, FunctionDecl *Fn) {
++  auto *Stage = Fn->getAttr<MetalRasterStageAttr>();
++  if (!Stage || StringRef(Stage->getSpelling()) != "fragment")
++    return;
++  QualType Return = Fn->getReturnType();
++  auto *Record = Return->getAsCXXRecordDecl();
++  if (!Record || !(Record = Record->getDefinition()) || Return->isDependentType())
++    return;
++  QualType Attachments[8][2];
++  bool HasStencil = false, Invalid = false;
++  for (const auto *F : Record->fields()) {
++    const auto *Color = F->getAttr<MetalColorAttr>();
++    const auto *Index = F->getAttr<MetalColorIndexAttr>();
++    if (F->hasAttr<MetalStencilAttr>()) {
++      if (Color || Index || HasStencil)
++        Invalid = true;
++      HasStencil = true;
++    } else if (!Color) {
++      if (Index)
++        S.Diag(F->getLocation(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++               "attribute 'index' requires attribute 'color'"));
++      Invalid = true;
++    } else {
++      unsigned Location = Color->getAttachment(), Source = Index ? Index->getIndex() : 0;
++      if (Location && Source) {
++        S.Diag(F->getLocation(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++               "a secondary color source requires color attachment zero"));
++        Invalid = true;
++      }
++      QualType &Current = Attachments[Location][Source];
++      QualType Other = Attachments[Location][1 - Source];
++      if (!Current.isNull() || (!Other.isNull() && !S.Context.hasSameUnqualifiedType(Other, F->getType())))
++        Invalid = true;
++      Current = F->getType();
++    }
++  }
++  if (Invalid) {
++    S.Diag(Fn->getLocation(), S.getDiagnostics().getCustomDiagID(DiagnosticsEngine::Error,
++           "invalid return type %0 for fragment function")) << Return;
++    Fn->setInvalidDecl();
++  }
++}
++
+ NamedDecl*
+ Sema::ActOnFunctionDeclarator(Scope *S, Declarator &D, DeclContext *DC,
+                               TypeSourceInfo *TInfo, LookupResult &Previous,
+@@ -9661,6 +9706,8 @@
+ 
+   // Handle attributes.
+   ProcessDeclAttributes(S, NewFD, D);
++  if (getLangOpts().Metal)
++    checkMetalFragmentResult(*this, NewFD);
+ 
+   if (getLangOpts().OpenCL) {
+     // OpenCL v1.1 s6.5: Using an address space qualifier in a function return
+diff --git a/clang/lib/CodeGen/CGMetal.cpp b/clang/lib/CodeGen/CGMetal.cpp
+--- a/clang/lib/CodeGen/CGMetal.cpp
++++ b/clang/lib/CodeGen/CGMetal.cpp
+@@ -379,6 +379,9 @@
+           Element->isSpecificBuiltinType(BuiltinType::Float16)) ||
+         (V && (V->getNumElements() < 2 || V->getNumElements() > 4)))
+       return nullptr;
++    if (F->hasAttr<MetalColorAttr>() || F->hasAttr<MetalColorIndexAttr>() ||
++        F->hasAttr<MetalStencilAttr>())
++      return nullptr;
+     bool Position = F->hasAttr<MetalPositionAttr>();
+     std::string Type = Buffers.valueName(T);
+     if (Position && (Type != "float4" || ++Positions != 1))
+@@ -409,19 +412,38 @@
+     return RD;
+   };
+   llvm::Type *ReturnType = Body.getReturnType();
+-  if (Vertex) {
+-    ReturnRecord = PlainRecord(D.getReturnType());
++  ReturnRecord = PlainRecord(D.getReturnType());
++  if (Vertex || ReturnRecord) {
+     if (!ReturnRecord || Body.arg_empty() || !Body.getArg(0)->hasStructRetAttr() ||
+         !Body.getReturnType()->isVoidTy())
+       return;
+     for (const auto *F : ReturnRecord->fields()) {
+-      auto *MD = FieldDescriptor(F, true);
++      llvm::MDNode *MD = nullptr;
++      if (Vertex) {
++        MD = FieldDescriptor(F, true);
++      } else {
++        if (!F->getIdentifier() || F->isBitField())
++          return;
++        Descriptor Fields;
++        if (const auto *Color = F->getAttr<MetalColorAttr>()) {
++          const auto *Index = F->getAttr<MetalColorIndexAttr>();
++          Fields.append({Text("air.render_target"), Number(Color->getAttachment()),
++                         Number(Index ? Index->getIndex() : 0)});
++        } else if (F->hasAttr<MetalStencilAttr>()) {
++          Fields.push_back(Text("air.stencil"));
++        } else {
++          return;
++        }
++        Fields.append({Text("air.arg_type_name"), Text(Buffers.valueName(F->getType())),
++                       Text("air.arg_name"), Text(F->getName())});
++        MD = llvm::MDNode::get(C, Fields);
++      }
+       if (!MD)
+         return;
+       Outputs.push_back(MD);
+       ReturnTypes.push_back(Types.ConvertType(F->getType()));
+     }
+-    if (Positions != 1)
++    if (Vertex && Positions != 1)
+       return;
+     ReturnType = llvm::StructType::get(C, ReturnTypes, true);
+   } else {
+@@ -431,7 +453,7 @@
+     Outputs.push_back(llvm::MDNode::get(C, {Text("air.render_target"), Number(0), Number(0),
+                                             Text("air.arg_type_name"), Text(Type)}));
+   }
+-  unsigned Offset = Vertex ? 1 : 0;
++  unsigned Offset = ReturnRecord ? 1 : 0;
+   if (Body.arg_size() != D.getNumParams() + Offset)
+     return;
+   bool HasStageIn = false, HasVertexID = false;
+diff --git a/clang/test/CodeGen/sweetpad-metal-attachments.metal b/clang/test/CodeGen/sweetpad-metal-attachments.metal
+new file mode 100644
+--- /dev/null
++++ b/clang/test/CodeGen/sweetpad-metal-attachments.metal
+@@ -0,0 +1,30 @@
++// RUN: %clang -target spir64 -x metal -O1 -S -emit-llvm %s -o - | FileCheck %s
++// RUN: %clang -target spir64 -x metal -DINVALID -fsyntax-only -Xclang -verify %s
++
++using float4 = float __attribute__((ext_vector_type(4)));
++
++#ifdef INVALID
++struct Repeated { float4 p [[color(1)]]; float4 q [[color(1),index(0)]]; };
++fragment Repeated duplicate() { return {}; } // expected-error {{invalid return type}}
++struct Mismatched { float4 p [[color(0)]]; float q [[color(0),index(1)]]; };
++fragment Mismatched mismatched() { return {}; } // expected-error {{invalid return type}}
++struct Limits {
++  int a [[color(8)]]; // expected-error {{'color' attribute parameter is out of bounds}}
++  int b [[index(2)]]; // expected-error {{'index' attribute parameter is out of bounds}}
++  float c [[stencil]]; // expected-error {{is not valid for attribute 'stencil'}}
++};
++#else
++enum { attachment = 2, secondary = 1 };
++struct Colors {
++  float4 b [[index(secondary), color(0)]];
++  unsigned short reference [[stencil]];
++  float4 a [[color(0)]];
++  int extra [[color(attachment)]];
++};
++fragment Colors paint() { return {float4(2), 7, float4(1), 8}; }
++// CHECK: define <{ <4 x float>, i16, <4 x float>, i32 }> @paint()
++// CHECK: !"air.render_target", i32 0, i32 1, !"air.arg_type_name", !"float4", !"air.arg_name", !"b"
++// CHECK: !"air.stencil", !"air.arg_type_name", !"ushort", !"air.arg_name", !"reference"
++// CHECK: !"air.render_target", i32 0, i32 0, !"air.arg_type_name", !"float4", !"air.arg_name", !"a"
++// CHECK: !"air.render_target", i32 2, i32 0, !"air.arg_type_name", !"int", !"air.arg_name", !"extra"
++#endif
