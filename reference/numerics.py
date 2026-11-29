@@ -134,13 +134,13 @@ def aggregates(source, storage_copies=False):
                     f"{space} {name}& operator=(unpacked v) {space} {{ {writes} return *this; }}"
                 )
         lines.append("};")
-        for space in ("constant", "device", "threadgroup", ""):
+        for qualifiers in ("SP_READONLY_CONSTANT", "const device", "const threadgroup", "const"):
             lines.append(
-                f"SP_INLINE {vec} __sp_value(const {space} {name}& p) {{ return {{{values}}}; }}"
+                f"SP_INLINE {vec} __sp_value({qualifiers} {name}& p) {{ return {{{values}}}; }}"
             )
             # A packed value occupies N scalars, including when selected from
             # an array or a nested structure in a different address space.
-            lines.append(f"SP_INLINE {vec} __sp_make_{vec}(const {space} {name}& p) "
+            lines.append(f"SP_INLINE {vec} __sp_make_{vec}({qualifiers} {name}& p) "
                          f"{{ return __sp_value(p); }}")
     return "\n".join(lines) + "\n"
 

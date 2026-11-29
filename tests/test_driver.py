@@ -147,6 +147,24 @@ class DriverTests(unittest.TestCase):
         src.write_text(prefix + "fetch(t,s,component::w); }")
         self.compile(src,"-std=metal4.1")
 
+    def test_readonly_vector_helpers_preserve_source_diagnostics(self):
+        sources = {
+            "packed": ("struct Positions { packed_float3 xyz; packed_float2 uv; };\n"
+                       "vertex float4 start(constant Positions& v [[buffer(0)]]) { "
+                       "float3 pos = float3(v.xyz); "
+                       "return float4(pos.xy + float2(v.uv), pos.z, 1.0f); }", 0),
+            "boolean": ("vertex float4 start(constant float2& v [[buffer(0)]]) { "
+                        "bool2 mask = bool2(v); return float4(float2(mask), 0.0f, 1.0f); }", 0),
+            "authored": ("vertex float4 start() { const const float v = 0.5f; return float4(v); }", 1),
+        }
+        for name, (source, count) in sources.items():
+            with self.subTest(shader=name):
+                path = self.work / (name + ".metal")
+                diagnostics = path.with_suffix(".dia")
+                path.write_text("#include <metal_stdlib>\nusing namespace metal;\n" + source + "\n")
+                self.compile(path, "-std=metal4.1", "-serialize-diagnostics", diagnostics)
+                self.assertEqual(diagnostics.read_bytes().count(b"duplicate 'const' declaration specifier"), count)
+
     def test_swift_build_flags_dependencies_and_link_target(self):
         header = self.work / "value.h"
         header.write_text("#define STEP 3u\n")

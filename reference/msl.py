@@ -93,8 +93,8 @@ def boolean_vectors(scalars):
         lines += [f"template<class T> SP_INLINE T select(T a,T b,{name} m) {{return T{{{values}}};}}", "}"]
         for base in scalars:
             values = ", ".join(base + "(a." + c + ")" for c in fields)
-            for space in ("thread", "device", "constant"):
-                lines.append(f"SP_INLINE {base}{n} __sp_make_{base}{n}(const {space} {name} &a) {{ return {{{values}}}; }}")
+            for qualifiers in ("const thread", "const device", "SP_READONLY_CONSTANT"):
+                lines.append(f"SP_INLINE {base}{n} __sp_make_{base}{n}({qualifiers} {name} &a) {{ return {{{values}}}; }}")
             # Stock CLC++ leaves a returned record prvalue in the default space.
             lines.append(f"SP_INLINE {base}{n} __sp_make_{base}{n}(const {name} &&a) {{ return {{{values}}}; }}")
     return "\n".join(lines)
@@ -142,6 +142,7 @@ namespace metal {
 #define local __sp_msl_local
 #define device __global
 #define constant __constant
+#define SP_READONLY_CONSTANT const __constant
 #define threadgroup __local
 #define thread __private
 """)
@@ -150,6 +151,7 @@ namespace metal {
 typedef _Float16 half;
 #define device __attribute__((address_space(1)))
 #define constant const __attribute__((address_space(2)))
+#define SP_READONLY_CONSTANT constant
 #define threadgroup __attribute__((address_space(3)))
 #define thread
 """)
